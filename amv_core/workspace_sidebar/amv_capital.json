@@ -1,0 +1,37 @@
+{
+ "app": "amv_core",
+ "creation": "2026-07-22 00:03:53.142723",
+ "docstatus": 0,
+ "doctype": "Workspace Sidebar",
+ "header_icon": "wallet",
+ "idx": 0,
+ "items": [
+  {
+   "child": 0,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Setup",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Section Break"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Partner",
+   "link_to": "Partner",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-07-22 01:57:09.723613",
+ "modified_by": "Administrator",
+ "name": "AMV Capital",
+ "owner": "Administrator",
+ "standard": 1,
+ "title": "AMV Capital"
+}
