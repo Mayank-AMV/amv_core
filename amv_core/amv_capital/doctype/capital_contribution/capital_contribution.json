@@ -6,30 +6,42 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "section_break_tptz",
-  "amended_from",
+  "basic_information_section",
   "company",
   "posting_date",
-  "column_break_rt4o",
+  "column_break_7cr6",
   "partner",
   "amount",
-  "remarks"
+  "received_in",
+  "mode_of_payment",
+  "remarks",
+  "accounting_section",
+  "journal_entry",
+  "system_information_section",
+  "amended_from"
  ],
  "fields": [
   {
-   "fieldname": "section_break_tptz",
-   "fieldtype": "Section Break",
-   "label": "Basic Information"
-  },
-  {
    "fieldname": "amended_from",
    "fieldtype": "Link",
+   "hidden": 1,
    "label": "Amended From",
    "no_copy": 1,
    "options": "Capital Contribution",
-   "print_hide": 1,
    "read_only": 1,
    "search_index": 1
+  },
+  {
+   "fieldname": "system_information_section",
+   "fieldtype": "Section Break",
+   "hidden": 1,
+   "label": "System Information",
+   "read_only": 1
+  },
+  {
+   "fieldname": "basic_information_section",
+   "fieldtype": "Section Break",
+   "label": "Basic Information"
   },
   {
    "fieldname": "company",
@@ -40,20 +52,19 @@
    "reqd": 1
   },
   {
+   "default": "Today",
    "fieldname": "posting_date",
    "fieldtype": "Date",
-   "in_list_view": 1,
    "label": "Posting Date",
    "reqd": 1
   },
   {
-   "fieldname": "column_break_rt4o",
+   "fieldname": "column_break_7cr6",
    "fieldtype": "Column Break"
   },
   {
    "fieldname": "partner",
    "fieldtype": "Link",
-   "in_list_view": 1,
    "label": "Partner",
    "options": "Partner",
    "reqd": 1
@@ -61,7 +72,6 @@
   {
    "fieldname": "amount",
    "fieldtype": "Currency",
-   "in_list_view": 1,
    "label": "Amount",
    "reqd": 1
   },
@@ -69,13 +79,39 @@
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Remarks"
+  },
+  {
+   "fieldname": "accounting_section",
+   "fieldtype": "Section Break",
+   "label": "Accounting"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Journal Entry",
+   "options": "Journal Entry",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mode_of_payment",
+   "fieldtype": "Link",
+   "label": "Mode of Payment",
+   "options": "Mode of Payment"
+  },
+  {
+   "fieldname": "received_in",
+   "fieldtype": "Link",
+   "label": "Received In",
+   "options": "Account",
+   "reqd": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-07-22 02:23:29.855727",
+ "modified": "2026-07-23 00:53:26.012234",
  "modified_by": "Administrator",
  "module": "AMV Capital",
  "name": "Capital Contribution",
