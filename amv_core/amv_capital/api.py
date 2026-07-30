@@ -1,5 +1,5 @@
 import frappe
-
+from amv_core.accounting.balance import get_business_balance
 
 @frappe.whitelist()
 def get_all_partner_accounts(company=None):
@@ -115,3 +115,60 @@ def get_profit_source_accounts(company):
         for account in accounts
         if account.name not in partner_accounts
     ]
+
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def profit_source_account_query(
+    doctype,
+    txt,
+    searchfield,
+    start,
+    page_len,
+    filters,
+):
+    company = filters.get("company")
+
+    if not company:
+        return []
+
+    accounts = get_profit_source_accounts(company)
+
+    results = []
+
+    txt = (txt or "").lower()
+
+    for account in accounts:
+        if (
+            txt in account["name"].lower()
+            or txt in account["account_name"].lower()
+        ):
+            results.append(
+                (
+                    account["name"],
+                    account["account_name"],
+                )
+            )
+
+    return results[start : start + page_len]
+
+@frappe.whitelist()
+def get_account_balance(company, account=None, posting_date=None):
+    if not company:
+        frappe.throw("Company is required.")
+
+    if not account:
+        return {
+            "account": None,
+            "balance": 0,
+        }
+
+    return {
+        "account": account,
+        "balance": get_business_balance(
+            account=account,
+            company=company,
+            as_on_date=posting_date,
+        ),
+    }

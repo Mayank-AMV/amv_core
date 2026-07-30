@@ -1,0 +1,205 @@
+{
+ "actions": [],
+ "allow_bulk_edit": 1,
+ "autoname": "naming_series:",
+ "creation": "2026-07-25 14:52:04.438818",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "basic_information_section",
+  "company",
+  "posting_date",
+  "source_account",
+  "available_balance",
+  "amount_to_appropriate",
+  "remarks",
+  "appropriation_details",
+  "interest_on_capital_rate_percentage",
+  "calculate",
+  "total_interest_on_capital",
+  "interest_allocation",
+  "remaining_profit",
+  "profit_sharing",
+  "partner_appropriation",
+  "summary_section",
+  "total_interest_allocated",
+  "total_profit_shared",
+  "total_profit_appropriated",
+  "system_information",
+  "amended_from",
+  "naming_series"
+ ],
+ "fields": [
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Profit Appropriation",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Naming Series",
+   "options": "PA-.YYYY.-.####",
+   "read_only": 1
+  },
+  {
+   "fieldname": "basic_information_section",
+   "fieldtype": "Section Break",
+   "label": "Basic Information"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Posting Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "source_account",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Source Account",
+   "options": "Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "available_balance",
+   "fieldtype": "Currency",
+   "label": "Available Balance",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount_to_appropriate",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Amount to Appropriate",
+   "reqd": 1
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  },
+  {
+   "fieldname": "total_interest_on_capital",
+   "fieldtype": "Currency",
+   "label": "Total Interest on Capital",
+   "read_only": 1
+  },
+  {
+   "fieldname": "remaining_profit",
+   "fieldtype": "Currency",
+   "label": "Remaining Profit",
+   "read_only": 1
+  },
+  {
+   "fieldname": "interest_allocation",
+   "fieldtype": "Table",
+   "label": "Interest Allocation",
+   "options": "Interest on Capital Detail",
+   "read_only": 1
+  },
+  {
+   "fieldname": "profit_sharing",
+   "fieldtype": "Table",
+   "label": "Profit Sharing",
+   "options": "Profit Sharing Detail",
+   "read_only": 1
+  },
+  {
+   "fieldname": "partner_appropriation",
+   "fieldtype": "Table",
+   "label": "Partner Appropriation",
+   "options": "Partner Appropriation Detail",
+   "read_only": 1
+  },
+  {
+   "fieldname": "summary_section",
+   "fieldtype": "Section Break",
+   "label": "Summary"
+  },
+  {
+   "fieldname": "total_interest_allocated",
+   "fieldtype": "Currency",
+   "label": "Total Interest Allocated",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_profit_shared",
+   "fieldtype": "Currency",
+   "label": "Total Profit Shared",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_profit_appropriated",
+   "fieldtype": "Currency",
+   "label": "Total Profit Appropriated",
+   "read_only": 1
+  },
+  {
+   "fieldname": "appropriation_details",
+   "fieldtype": "Section Break",
+   "label": "Appropriation Details"
+  },
+  {
+   "fieldname": "interest_on_capital_rate_percentage",
+   "fieldtype": "Percent",
+   "label": "Interest on Capital Rate (%)"
+  },
+  {
+   "fieldname": "system_information",
+   "fieldtype": "Section Break",
+   "label": "System Information"
+  },
+  {
+   "fieldname": "calculate",
+   "fieldtype": "Button",
+   "label": "Calculate"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-07-28 15:34:51.947861",
+ "modified_by": "Administrator",
+ "module": "AMV Capital",
+ "name": "Profit Appropriation",
+ "naming_rule": "By \"Naming Series\" field",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

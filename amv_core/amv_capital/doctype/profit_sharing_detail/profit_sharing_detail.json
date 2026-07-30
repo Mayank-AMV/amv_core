@@ -1,0 +1,60 @@
+{
+ "actions": [],
+ "allow_bulk_edit": 1,
+ "allow_rename": 1,
+ "creation": "2026-07-25 16:40:55.255051",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "profit_sharing_section",
+  "column_break_ptun",
+  "partner",
+  "profit_share_percentage",
+  "profit_share"
+ ],
+ "fields": [
+  {
+   "fieldname": "profit_sharing_section",
+   "fieldtype": "Section Break",
+   "label": "Profit Sharing"
+  },
+  {
+   "fieldname": "column_break_ptun",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "partner",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Partner",
+   "options": "Partner",
+   "read_only": 1
+  },
+  {
+   "fieldname": "profit_share_percentage",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "Profit Share (%)"
+  },
+  {
+   "fieldname": "profit_share",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Profit Share",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "module": "AMV Capital",
+ "name": "Profit Sharing Detail",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
