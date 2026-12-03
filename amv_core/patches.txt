@@ -2,7 +2,9 @@
 # Patches added in this section will be executed before doctypes are migrated
 # Read docs to understand patches: https://frappeframework.com/docs/v14/user/en/database-migrations
 amv_core.patches.v0_3_0.create_ai_roles
+amv_core.patches.v0_4_0.rename_capital_contributions
 
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
 amv_core.patches.v0_3_0.drop_app_custom_docperms
+amv_core.patches.v0_4_0.link_journal_entries

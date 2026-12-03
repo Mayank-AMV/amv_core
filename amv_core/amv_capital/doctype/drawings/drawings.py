@@ -35,3 +35,6 @@ class Drawings(Document):
 
 	def on_cancel(self):
 		cancel_drawing(self)
+
+	def before_amend(self):
+		self.journal_entry = None  # 0.4.0: an amended copy gets its own Journal Entry on submit
