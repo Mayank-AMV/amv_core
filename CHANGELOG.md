@@ -3,6 +3,14 @@
 amv_core is the ONE Frappe app for every Lantav addition to the ERPNext stack. Each need is its own module; pieces several
 modules use live in the shared module "AMV Core". One version number for the whole app (the Git tag).
 
+## 0.4.1 - Approvals page on a new site (December 2026)
+
+### Module AMV Core
+- Fix: on a site that did not have the Approvals page yet, the after-migrate set-up failed with "[Workspace, Approvals]: module"
+  (Frappe 16.62 requires a module on every Workspace). A new page now gets module "AMV Core" and is marked non-standard, so
+  Frappe's migrate clean-up (which removes standard pages without an app file) leaves it alone. An existing page keeps its module.
+- New test: the dashboard page, left menu and home icon are built as for a new site and checked for empty required fields.
+
 ## 0.4.0 - partnership firm complete: bank, deed, year-end (December 2026)
 
 ### Module AMV Capital

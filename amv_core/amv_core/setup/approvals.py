@@ -63,14 +63,39 @@ def card_names(doctypes):
 	return [f"{short} - {dt}" for _l, short, *_ in sections("x") for dt in doctypes]
 
 
-def _upsert(doctype, name, values):
+def _upsert(doctype, name, values, new_only=None):
+	"""new_only: values used only when the record is made (an existing record keeps them as they are)."""
 	if frappe.db.exists(doctype, name):
 		doc = frappe.get_doc(doctype, name)
 		doc.update(values)
 		doc.save(ignore_permissions=True)
 		return "updated"
-	frappe.get_doc({"doctype": doctype, **values}).insert(ignore_permissions=True)
+	frappe.get_doc({"doctype": doctype, **values, **(new_only or {})}).insert(ignore_permissions=True)
 	return "made"
+
+
+# A new Workspace needs a module (Frappe 16.62 makes it mandatory - 3 Dec 2026 the first live run failed here; the sandbox page
+# was made under Frappe 16.29, which did not ask). standard 0 = a page of this site, not of an app's files: Frappe's migrate removes
+# public STANDARD pages that have no file in an app, so a standard page would be deleted on every migrate.
+APPROVALS_MODULE = "AMV Core"
+
+
+def workspace_values(content, cards):
+	"""(values set every time, values set only when the page is made) for the Approvals dashboard page."""
+	values = {
+		"label": APPROVALS, "title": APPROVALS, "public": 1, "type": "Workspace", "icon": "inbox",
+		"content": json.dumps(content), "number_cards": [{"number_card_name": c, "label": c} for c in cards],
+	}
+	return values, {"module": APPROVALS_MODULE, "standard": 0}
+
+
+def sidebar_values(items):
+	return {"title": APPROVALS, "header_icon": "inbox", "standard": 0, "items": items}
+
+
+def icon_values():
+	return {"label": APPROVALS, "icon_type": "Link", "link_type": "Workspace Sidebar", "link_to": APPROVALS, "sidebar": APPROVALS,
+	        "icon": "inbox", "standard": 0, "hidden": 0, "bg_color": "blue"}
 
 
 def ensure_approvals(doctypes, ai_user):
@@ -111,18 +136,11 @@ def ensure_approvals(doctypes, ai_user):
 	              "label": "AI Access", "icon": "shield-lock"})
 
 	report = [f"Approvals: {len(doctypes)} entry types, {len(cards)} count cards ({len(made)} new, {updated} updated)"]
-	report.append("Approvals dashboard " + _upsert("Workspace", APPROVALS, {
-		"label": APPROVALS, "title": APPROVALS, "public": 1, "type": "Workspace", "icon": "inbox",
-		"content": json.dumps(content), "number_cards": [{"number_card_name": c, "label": c} for c in cards],
-	}))
-	report.append("Approvals left menu " + _upsert("Workspace Sidebar", APPROVALS, {
-		"title": APPROVALS, "header_icon": "inbox", "standard": 0, "items": items,
-	}))
+	ws_values, ws_new = workspace_values(content, cards)
+	report.append("Approvals dashboard " + _upsert("Workspace", APPROVALS, ws_values, new_only=ws_new))
+	report.append("Approvals left menu " + _upsert("Workspace Sidebar", APPROVALS, sidebar_values(items)))
 	if not frappe.db.exists("Desktop Icon", APPROVALS):
-		frappe.get_doc({
-			"doctype": "Desktop Icon", "label": APPROVALS, "icon_type": "Link", "link_type": "Workspace Sidebar",
-			"link_to": APPROVALS, "sidebar": APPROVALS, "icon": "inbox", "standard": 0, "hidden": 0, "bg_color": "blue",
-		}).insert(ignore_permissions=True)
+		frappe.get_doc({"doctype": "Desktop Icon", **icon_values()}).insert(ignore_permissions=True)
 		report.append("Approvals home icon made")
 	if frappe.db.exists("Desktop Icon", OLD_TEST_ICON) and not frappe.db.get_value("Desktop Icon", OLD_TEST_ICON, "hidden"):
 		frappe.db.set_value("Desktop Icon", OLD_TEST_ICON, "hidden", 1)
