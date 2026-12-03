@@ -1,0 +1,60 @@
+{
+ "actions": [],
+ "creation": "2026-12-03 18:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "area",
+  "entry_type",
+  "ai_role",
+  "show_on_approvals"
+ ],
+ "fields": [
+  {
+   "description": "e.g. Accounts, Sales, Buying, HR - one AI role per area",
+   "fieldname": "area",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Area",
+   "length": 40,
+   "reqd": 1
+  },
+  {
+   "description": "Only types with a Submit step (the AI saves drafts; you submit)",
+   "fieldname": "entry_type",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Entry Type",
+   "options": "DocType",
+   "reqd": 1
+  },
+  {
+   "fieldname": "ai_role",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "AI Role",
+   "read_only": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "show_on_approvals",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "On Approvals"
+  }
+ ],
+ "grid_page_length": 50,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-03 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "AMV Core",
+ "name": "AI Access Rule",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

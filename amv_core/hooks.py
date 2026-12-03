@@ -256,41 +256,28 @@ app_license = "mit"
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
+# Migration
+# ---------
+# 0.3.0: after every migrate - the AI Access settings page (area roles + rights) and the Approvals page (module AMV Core, shared by all modules)
+after_migrate = ["amv_core.amv_core.setup.after_migrate.run"]
+
+# Fixtures
+# --------
+# Only the roles. Rights live in each doctype's own file (0.3.0): a "Custom DocPerm" fixture makes Frappe ignore a doctype's
+# standard rights on a fresh site (it carried only 2 roles, so System Manager would have lost access).
 fixtures = [
-    {
-        "dt": "Role",
-        "filters": [
-            [
-                "role_name",
-                "in",
-                [
-                    "AMV Capital Manager",
-                    "AMV Capital Viewer",
-                ],
-            ]
-        ],
-    },
-    {
-        "dt": "Custom DocPerm",
-        "filters": [
-            [
-                "parent",
-                "in",
-                [
-                    "Partner",
-                    "Capital Contribution",
-                    "Drawings",
-                    "Profit Appropriation",
-                ],
-            ],
-            [
-                "role",
-                "in",
-                [
-                    "AMV Capital Manager",
-                    "AMV Capital Viewer",
-                ],
-            ],
-        ],
-    },
+	{
+		"dt": "Role",
+		"filters": [
+			[
+				"role_name",
+				"in",
+				[
+					"AMV Capital Manager",
+					"AMV Capital Viewer",
+					"AI Reader",
+				],
+			]
+		],
+	},
 ]

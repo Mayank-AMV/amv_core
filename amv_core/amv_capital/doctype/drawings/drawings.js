@@ -18,24 +18,11 @@ frappe.ui.form.on("Drawings", {
     },
 
     onload(frm) {
-        frappe.call({
-            method: "amv_core.amv_capital.api.get_all_partner_accounts",
-            callback(r) {
-                frm.partner_accounts = r.message || [];
-                frm.refresh_field("partner_account");
-            },
-        });
-
-        frappe.call({
-            method: "amv_core.amv_capital.api.get_payment_accounts",
-            callback(r) {
-                frm.payment_accounts = r.message || [];
-                frm.refresh_field("paid_from");
-            },
-        });
+        load_company_accounts(frm);
     },
 
     company(frm) {
+        load_company_accounts(frm);
         refresh_partner_account_balance(frm);
         refresh_funds_available(frm);
     },
@@ -56,13 +43,7 @@ frappe.ui.form.on("Drawings", {
         frm.set_value("partner_account_balance_after_drawing", 0);
 
         if (!frm.doc.partner) {
-            frappe.call({
-                method: "amv_core.amv_capital.api.get_all_partner_accounts",
-                callback(r) {
-                    frm.partner_accounts = r.message || [];
-                    frm.refresh_field("partner_account");
-                },
-            });
+            load_company_accounts(frm);
             return;
         }
 
@@ -125,6 +106,28 @@ frappe.ui.form.on("Drawings", {
         calculate_partner_account_balance_after_drawing(frm);
     },
 });
+
+
+// 0.3.0: partner and bank/cash lists only for the chosen company (before: every company's accounts)
+function load_company_accounts(frm) {
+    frappe.call({
+        method: "amv_core.amv_capital.api.get_all_partner_accounts",
+        args: { company: frm.doc.company || null },
+        callback(r) {
+            frm.partner_accounts = r.message || [];
+            frm.refresh_field("partner_account");
+        },
+    });
+
+    frappe.call({
+        method: "amv_core.amv_capital.api.get_payment_accounts",
+        args: { company: frm.doc.company || null },
+        callback(r) {
+            frm.payment_accounts = r.message || [];
+            frm.refresh_field("paid_from");
+        },
+    });
+}
 
 
 function refresh_partner_account_balance(frm) {

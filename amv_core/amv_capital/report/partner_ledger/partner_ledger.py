@@ -2,7 +2,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days
 
-from amv_core.accounting.balance import get_business_balance
+from amv_core.accounting.balance import get_normal_balance
 
 
 def execute(filters=None):
@@ -77,16 +77,19 @@ def get_data(filters):
         return []
 
     partner = frappe.get_doc("Partner", filters.partner)
+    partner.check_permission("read")
+
+    # 0.3.0: the opening balance keeps its sign (credit = plus), like the running balance below
 
     opening_date = add_days(filters.from_date, -1)
 
-    opening_capital = get_business_balance(
+    opening_capital = get_normal_balance(
         partner.capital_account,
         filters.company,
         opening_date,
     )
 
-    opening_current = get_business_balance(
+    opening_current = get_normal_balance(
         partner.current_account,
         filters.company,
         opening_date,
