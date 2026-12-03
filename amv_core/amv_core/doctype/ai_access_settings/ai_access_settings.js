@@ -1,4 +1,4 @@
-// Copyright (c) 2026, AMV Sandbox and contributors
+// Copyright (c) 2026, AMV LIVING and contributors
 // For license information, please see license.txt
 
 frappe.ui.form.on("AI Access Settings", {

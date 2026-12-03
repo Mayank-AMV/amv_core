@@ -43,6 +43,7 @@ def create_linked_journal_entry(doc, rows, bank_account, remark):
 	je.cheque_no = doc.get("reference_no") or None
 	je.cheque_date = doc.get("reference_date") or (doc.posting_date if doc.get("reference_no") else None)
 	je.user_remark = remark
+	je.mode_of_payment = doc.get("mode_of_payment") or None  # 0.4.0: the form's Mode of Payment reaches the ledger entry
 	je.title = f"{doc.doctype} {doc.name}"
 	for row in rows:
 		je.append(

@@ -1,7 +1,7 @@
 [project]
 name = "amv_core"
 authors = [
-    { name = "AMV Sandbox", email = "amvlivingind@gmail.com"}
+    { name = "AMV LIVING", email = "amvlivingind@gmail.com"}
 ]
 description = "Core custom application for Lantav ERP"
 requires-python = ">=3.14"

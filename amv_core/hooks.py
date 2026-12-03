@@ -1,6 +1,6 @@
 app_name = "amv_core"
 app_title = "AMV Core"
-app_publisher = "AMV Sandbox"
+app_publisher = "AMV LIVING"
 app_description = "Core custom application for Lantav ERP"
 app_email = "amvlivingind@gmail.com"
 app_license = "mit"
