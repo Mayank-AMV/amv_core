@@ -36,3 +36,14 @@ def validate_bank_or_cash_account(account, company, label):
 		frappe.throw(f"{label}: account {account} is a group or disabled.")
 	if a.account_type not in ("Bank", "Cash"):
 		frappe.throw(f"{label}: account {account} is not a Bank or Cash account.")
+	return a
+
+
+def validate_bank_reference(doc, account):
+	"""0.4.0: money through a BANK account needs the bank's Reference No. (UTR / transaction id) and Reference Date - the linked
+	Journal Entry is a Bank Entry (ERPNext requires both) and Bank Reconciliation matches on them. Checked at Submit only, so a
+	draft can be saved before the bank statement is at hand."""
+	if doc.docstatus != 1 or frappe.db.get_value("Account", account, "account_type") != "Bank":
+		return
+	if not (doc.get("reference_no") or "").strip() or not doc.get("reference_date"):
+		frappe.throw("Reference No. (the bank's UTR / transaction id) and Reference Date are required to submit a bank entry.")

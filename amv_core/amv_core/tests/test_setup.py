@@ -17,7 +17,14 @@ from amv_core.amv_core.setup.ai_access import (
 from amv_core.amv_core.setup.approvals import card_names, route_of
 from amv_core.amv_core.setup.constants import AI_DRAFTER_NEVER, AI_DRAFTER_RIGHTS, APPROVALS, ROLE_AI_READER
 
-APP_DOCTYPES = ("Partner", "Capital Contribution", "Drawings", "Profit Appropriation")
+APP_DOCTYPES = (
+	"Partner",
+	"Capital Contribution",
+	"Drawings",
+	"Profit Appropriation",
+	"Partnership Deed",
+	"Partner Interest and Remuneration",
+)
 SETTINGS = "AI Access Settings"
 
 
@@ -137,7 +144,7 @@ class TestAppRights(UnitTestCase):
 				self.assertFalse(r.write or r.submit or r.cancel or r.delete, f"{role} on {dt}")
 
 	def test_reports_open_for_the_capital_roles(self):
-		for report in ("Partner Balance Summary", "Partner Ledger"):
+		for report in ("Partner Balance Summary", "Partner Ledger", "Partners Capital Statement"):
 			roles = set(frappe.get_all("Has Role", filters={"parent": report, "parenttype": "Report"}, pluck="role"))
 			for role in ("AMV Capital Manager", "AMV Capital Viewer", ROLE_AI_READER):
 				self.assertIn(role, roles, f"{report}: {role}")

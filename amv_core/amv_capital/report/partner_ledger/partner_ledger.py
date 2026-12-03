@@ -143,7 +143,17 @@ def get_data(filters):
         order_by="posting_date asc, creation asc",
     )
 
+    # 0.4.0: Capital Contribution / Drawings post through a linked Journal Entry - show the partner document, not the Journal Entry
+    source = {}
+    je_names = [gl.voucher_no for gl in gl_entries if gl.voucher_type == "Journal Entry"]
+    if je_names:
+        for dt in ("Capital Contribution", "Drawings"):
+            for row in frappe.get_all(dt, filters={"journal_entry": ["in", je_names]}, fields=["name", "journal_entry"]):
+                source[row.journal_entry] = (dt, row.name)
+
     for gl in gl_entries:
+        if gl.voucher_type == "Journal Entry" and gl.voucher_no in source:
+            gl.voucher_type, gl.voucher_no = source[gl.voucher_no]
 
         if gl.account == partner.capital_account:
             account_name = "Capital"

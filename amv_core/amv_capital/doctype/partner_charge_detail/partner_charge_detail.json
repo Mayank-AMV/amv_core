@@ -1,0 +1,105 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-03 22:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "partner",
+  "capital_account",
+  "current_account",
+  "capital_days",
+  "interest",
+  "remuneration",
+  "gross",
+  "tds",
+  "net"
+ ],
+ "fields": [
+  {
+   "fieldname": "partner",
+   "fieldtype": "Link",
+   "label": "Partner",
+   "options": "Partner",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "capital_account",
+   "fieldtype": "Link",
+   "label": "Capital Account",
+   "options": "Account",
+   "read_only": 1
+  },
+  {
+   "fieldname": "current_account",
+   "fieldtype": "Link",
+   "label": "Current Account",
+   "options": "Account",
+   "read_only": 1
+  },
+  {
+   "fieldname": "capital_days",
+   "fieldtype": "Float",
+   "label": "Capital x Days",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Capital balance on each day, added up over the period (only days the balance is above zero)."
+  },
+  {
+   "fieldname": "interest",
+   "fieldtype": "Currency",
+   "label": "Interest",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "remuneration",
+   "fieldtype": "Currency",
+   "label": "Remuneration",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "gross",
+   "fieldtype": "Currency",
+   "label": "Gross",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "tds",
+   "fieldtype": "Currency",
+   "label": "TDS",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "net",
+   "fieldtype": "Currency",
+   "label": "Net to Current A/c",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 22:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "AMV Capital",
+ "name": "Partner Charge Detail",
+ "owner": "Administrator",
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": []
+}

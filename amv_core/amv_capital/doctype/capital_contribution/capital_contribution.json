@@ -1,7 +1,7 @@
 {
  "actions": [],
  "allow_bulk_edit": 1,
- "autoname": "autoincrement",
+ "autoname": "naming_series:",
  "creation": "2026-07-22 02:14:26.010341",
  "doctype": "DocType",
  "engine": "InnoDB",
@@ -14,11 +14,14 @@
   "amount",
   "received_in",
   "mode_of_payment",
+  "reference_no",
+  "reference_date",
   "remarks",
   "accounting_section",
   "journal_entry",
   "system_information_section",
-  "amended_from"
+  "amended_from",
+  "naming_series"
  ],
  "fields": [
   {
@@ -90,11 +93,37 @@
   },
   {
    "allow_on_submit": 1,
+   "description": "Made by the system on Submit - the entry Bank Reconciliation matches",
    "fieldname": "journal_entry",
    "fieldtype": "Link",
    "label": "Journal Entry",
+   "no_copy": 1,
    "options": "Journal Entry",
    "read_only": 1
+  },
+  {
+   "description": "The bank's UTR / transaction id - needed to submit when Received In is a bank account",
+   "fieldname": "reference_no",
+   "fieldtype": "Data",
+   "label": "Reference No.",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "reference_date",
+   "fieldtype": "Date",
+   "label": "Reference Date",
+   "no_copy": 1
+  },
+  {
+   "default": "CC-.YYYY.-.#####",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Naming Series",
+   "no_copy": 1,
+   "options": "CC-.YYYY.-.#####",
+   "read_only": 1,
+   "reqd": 1
   },
   {
    "fieldname": "mode_of_payment",
@@ -114,11 +143,11 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-03 18:00:00.000000",
+ "modified": "2026-12-03 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "AMV Capital",
  "name": "Capital Contribution",
- "naming_rule": "Autoincrement",
+ "naming_rule": "By \"Naming Series\" field",
  "owner": "Administrator",
  "permissions": [
   {

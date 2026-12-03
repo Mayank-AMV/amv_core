@@ -1,27 +1,38 @@
+"""Profit Appropriation - shares the year's profit OR LOSS among the partners after the year is closed.
+
+0.4.0 wave 3 (AI CA booking ruling 3 Dec 2026): interest on capital and remuneration are no longer taken here - they are booked
+as expenses BEFORE the year is closed (Partner Interest and Remuneration). This document has a From / To period, takes the shares
+from the Partnership Deed valid for that period (profit shares for a profit, loss shares for a loss), and refuses a period that
+was already shared. Old entries (made before 0.4.0, without a period) keep their figures; cancelling one reverses what it posted."""
+
 import frappe
-from frappe.utils import flt
+from frappe.utils import flt, getdate
 
 from amv_core.accounting.balance import get_normal_balance
 from amv_core.accounting.posting import cancel_entries, post_entries
-from amv_core.amv_capital.validation.partner import check_shares_total_100
+from amv_core.amv_capital.services.deed import check_no_overlap, get_deed_for_period
 
 
 def calculate_profit_appropriation(doc):
 	"""Fill every figure from the server's own data. Runs on Calculate AND in validate(), so what is submitted is never a
-	stale or caller-supplied figure (0.3.0: the old code trusted the browser's 'available balance')."""
+	stale or caller-supplied figure."""
 	_validate_inputs(doc)
-	_load_partners(doc)
-	_calculate_interest(doc)
-	_validate_interest_limit(doc)
+	deed = get_deed_for_period(doc.company, doc.from_date, doc.to_date)
+	doc.partnership_deed = deed.name
+	_load_partners(doc, deed)
 	_calculate_profit_share(doc)
 	_calculate_partner_appropriation(doc)
 	_update_summary(doc)
 
 
 def get_account_entries(doc):
-	entries = [{"account": doc.source_account, "debit": doc.total_profit_appropriated}]
+	"""Profit: debit the source (reserves) and credit each partner's current account. Loss: the other way round.
+	Works for old entries too (their figures are all plus)."""
+	total = flt(doc.total_profit_appropriated)
+	entries = [{"account": doc.source_account, "debit": total} if total >= 0 else {"account": doc.source_account, "credit": -total}]
 	for row in doc.partner_appropriation:
-		entries.append({"account": row.current_account, "credit": row.total_allocation})
+		amt = flt(row.total_allocation)
+		entries.append({"account": row.current_account, "credit": amt} if amt >= 0 else {"account": row.current_account, "debit": -amt})
 	return entries
 
 
@@ -34,7 +45,7 @@ def cancel_profit_appropriation(doc):
 
 
 def split_by_percent(amount, percents, precision=2):
-	"""Split amount by the percentages; the last share takes the rounding rest so the parts add up exactly.
+	"""Split amount (plus or minus) by the percentages; the last share takes the rounding rest so the parts add up exactly.
 
 	Pure function (no database) - tested in tests/test_calculations.py.
 	"""
@@ -51,8 +62,24 @@ def split_by_percent(amount, percents, precision=2):
 
 
 def interest_on_capital(capital_balance, rate, precision=2):
-	"""Simple interest for the period on the capital balance; a capital in minus earns nothing (never negative)."""
+	"""Kept for old callers / tests: simple interest for a full year on one balance (0.4.0 counts by days instead -
+	services/partner_charges.py)."""
 	return flt(max(flt(capital_balance), 0) * flt(rate) / 100, precision)
+
+
+def amount_problem(amount, available):
+	"""Profit or loss to share must have the same sign as the source account's balance and not be bigger. Pure function."""
+	amount, available = flt(amount), flt(available)
+	if not amount:
+		return None
+	if (amount > 0) != (available > 0):
+		return (
+			f"Amount to Appropriate ({amount}) and the Available Balance ({available}) must both be a profit (plus) or both a "
+			"loss (minus)."
+		)
+	if abs(amount) > abs(available):
+		return f"Amount to Appropriate ({amount}) cannot be more than the Available Balance ({available})."
+	return None
 
 
 def _validate_inputs(doc):
@@ -60,10 +87,14 @@ def _validate_inputs(doc):
 		frappe.throw("Company is required.")
 	if not doc.source_account:
 		frappe.throw("Source Account is required.")
+	if not doc.from_date or not doc.to_date:
+		frappe.throw("From Date and To Date are required (the period whose profit or loss is shared).")
+	if getdate(doc.to_date) < getdate(doc.from_date):
+		frappe.throw("To Date cannot be before From Date.")
+	# the period first: a second entry for the same days gets that reason, not a balance message (sandbox check A4, 3 Dec)
+	check_no_overlap(doc.doctype, doc, "from_date", "to_date", "Profit Appropriation")
 	if doc.amount_to_appropriate is None:
 		frappe.throw("Amount to Appropriate is required.")
-	if flt(doc.amount_to_appropriate) < 0:
-		frappe.throw("Amount to Appropriate cannot be negative.")
 
 	src_company = frappe.db.get_value("Account", doc.source_account, "company")
 	if src_company != doc.company:
@@ -71,108 +102,48 @@ def _validate_inputs(doc):
 
 	# the server reads the balance itself, at the posting date
 	doc.available_balance = get_normal_balance(doc.source_account, doc.company, doc.posting_date)
-	if flt(doc.amount_to_appropriate) > flt(doc.available_balance):
-		frappe.throw(
-			f"Amount to Appropriate ({flt(doc.amount_to_appropriate)}) cannot exceed the Available Balance "
-			f"of {doc.source_account} ({flt(doc.available_balance)})."
-		)
-
-	if doc.interest_on_capital_rate_percentage is None:
-		frappe.throw("Interest on Capital Rate is required.")
-	if flt(doc.interest_on_capital_rate_percentage) < 0:
-		frappe.throw("Interest on Capital Rate cannot be negative.")
+	problem = amount_problem(doc.amount_to_appropriate, doc.available_balance)
+	if problem:
+		frappe.throw(problem)
+	doc.interest_on_capital_rate_percentage = 0  # interest is an expense since 0.4.0 (Partner Interest and Remuneration)
 
 
-def _load_partners(doc):
-	partners = frappe.get_all(
-		"Partner",
-		filters={"company": doc.company, "status": "Active"},
-		fields=["name", "partner_name", "capital_account", "current_account", "profit_share_percentage"],
-		order_by="partner_name",
-	)
-	if not partners:
-		frappe.throw("No active partners found for the selected company.")
-	check_shares_total_100(partners)
-
+def _load_partners(doc, deed):
+	loss = flt(doc.amount_to_appropriate) < 0
 	doc.set("interest_allocation", [])
 	doc.set("profit_sharing", [])
 	doc.set("partner_appropriation", [])
-
-	for partner in partners:
-		if not partner.capital_account:
-			frappe.throw(f"Capital Account is not configured for Partner '{partner.partner_name}'.")
-		if not partner.current_account:
-			frappe.throw(f"Current Account is not configured for Partner '{partner.partner_name}'.")
-
-		capital_balance = get_normal_balance(partner.capital_account, doc.company, doc.posting_date)
-
-		doc.append(
-			"interest_allocation",
-			{
-				"partner": partner.name,
-				"capital_account": partner.capital_account,
-				"capital_balance": capital_balance,
-				"interest_rate": doc.interest_on_capital_rate_percentage,
-				"interest_on_capital": 0,
-			},
-		)
+	for row in deed.partners:
+		current_account = frappe.db.get_value("Partner", row.partner, "current_account")
+		if not current_account:
+			frappe.throw(f"Current Account is not configured for Partner '{row.partner}'.")
 		doc.append(
 			"profit_sharing",
-			{"partner": partner.name, "profit_share_percentage": partner.profit_share_percentage, "profit_share": 0},
+			{"partner": row.partner, "profit_share_percentage": row.loss_share if loss else row.profit_share, "profit_share": 0},
 		)
 		doc.append(
 			"partner_appropriation",
-			{
-				"partner": partner.name,
-				"current_account": partner.current_account,
-				"interest_on_capital": 0,
-				"profit_share": 0,
-				"total_allocation": 0,
-			},
-		)
-
-
-def _calculate_interest(doc):
-	total_interest = 0
-	for row in doc.interest_allocation:
-		row.interest_on_capital = interest_on_capital(row.capital_balance, row.interest_rate)
-		total_interest += row.interest_on_capital
-	doc.total_interest_on_capital = flt(total_interest, 2)
-
-
-def _validate_interest_limit(doc):
-	if flt(doc.total_interest_on_capital) > flt(doc.amount_to_appropriate):
-		frappe.throw(
-			(
-				"Total Interest on Capital ({0}) exceeds the Amount to Appropriate ({1}).<br><br>"
-				"Either:<br>"
-				"- Reduce the Interest on Capital Rate, or<br>"
-				"- Set the Interest on Capital Rate to 0% if you only want to distribute profit."
-			).format(
-				frappe.format_value(doc.total_interest_on_capital, {"fieldtype": "Currency"}),
-				frappe.format_value(doc.amount_to_appropriate, {"fieldtype": "Currency"}),
-			),
-			title="Interest exceeds Amount to Appropriate",
+			{"partner": row.partner, "current_account": current_account, "interest_on_capital": 0, "profit_share": 0, "total_allocation": 0},
 		)
 
 
 def _calculate_profit_share(doc):
-	doc.remaining_profit = flt(flt(doc.amount_to_appropriate) - flt(doc.total_interest_on_capital), 2)
+	doc.total_interest_on_capital = 0
+	doc.remaining_profit = flt(doc.amount_to_appropriate, 2)
 	shares = split_by_percent(doc.remaining_profit, [row.profit_share_percentage for row in doc.profit_sharing])
 	for row, share in zip(doc.profit_sharing, shares, strict=True):
 		row.profit_share = share
 
 
 def _calculate_partner_appropriation(doc):
-	interest_map = {row.partner: row.interest_on_capital for row in doc.interest_allocation}
 	profit_map = {row.partner: row.profit_share for row in doc.profit_sharing}
 	for row in doc.partner_appropriation:
-		row.interest_on_capital = interest_map.get(row.partner, 0)
+		row.interest_on_capital = 0
 		row.profit_share = profit_map.get(row.partner, 0)
-		row.total_allocation = flt(flt(row.interest_on_capital) + flt(row.profit_share), 2)
+		row.total_allocation = flt(row.profit_share, 2)
 
 
 def _update_summary(doc):
 	doc.total_profit_shared = flt(sum(flt(row.profit_share) for row in doc.profit_sharing), 2)
-	doc.total_interest_allocated = flt(sum(flt(row.interest_on_capital) for row in doc.interest_allocation), 2)
-	doc.total_profit_appropriated = flt(doc.total_interest_allocated + doc.total_profit_shared, 2)
+	doc.total_interest_allocated = 0
+	doc.total_profit_appropriated = flt(doc.total_profit_shared, 2)

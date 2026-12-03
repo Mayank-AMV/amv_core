@@ -1,4 +1,4 @@
-# Copyright (c) 2026, AMV Sandbox and contributors
+# Copyright (c) 2026, AMV LIVING and contributors
 # For license information, please see license.txt
 
 from frappe.model.document import Document
@@ -24,5 +24,4 @@ class CapitalContribution(Document):
 		cancel_capital_contribution(self)
 
 	def before_amend(self):
-		# journal_entry is kept for release 0.4.0 (linked Journal Entry for bank reconciliation); an amended copy starts empty
-		self.journal_entry = None
+		self.journal_entry = None  # 0.4.0: an amended copy gets its own Journal Entry on submit

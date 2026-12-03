@@ -1,0 +1,79 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-03 22:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "partner",
+  "profit_share",
+  "loss_share",
+  "working_partner",
+  "remuneration_method",
+  "monthly_amount"
+ ],
+ "fields": [
+  {
+   "fieldname": "partner",
+   "fieldtype": "Link",
+   "label": "Partner",
+   "options": "Partner",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "profit_share",
+   "fieldtype": "Percent",
+   "label": "Profit %",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "loss_share",
+   "fieldtype": "Percent",
+   "label": "Loss %",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "The deed's loss share; left empty = the same as the profit share."
+  },
+  {
+   "fieldname": "working_partner",
+   "fieldtype": "Check",
+   "label": "Working Partner",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "remuneration_method",
+   "fieldtype": "Select",
+   "label": "Remuneration",
+   "options": "None\nFixed per month\nLegal maximum\nLower of fixed and legal maximum",
+   "default": "None",
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "monthly_amount",
+   "fieldtype": "Currency",
+   "label": "Monthly Amount",
+   "in_list_view": 1,
+   "columns": 1,
+   "depends_on": "eval:[\"Fixed per month\",\"Lower of fixed and legal maximum\"].includes(doc.remuneration_method)"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 22:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "AMV Capital",
+ "name": "Partnership Deed Partner",
+ "owner": "Administrator",
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": []
+}

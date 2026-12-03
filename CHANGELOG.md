@@ -3,6 +3,40 @@
 amv_core is the ONE Frappe app for every Lantav addition to the ERPNext stack. Each need is its own module; pieces several
 modules use live in the shared module "AMV Core". One version number for the whole app (the Git tag).
 
+## 0.4.0 - partnership firm complete: bank, deed, year-end (December 2026)
+
+### Module AMV Capital
+**Numbers + bank**
+- Capital Contribution numbers become `CC-<year>-#####`; the migrate renames every existing entry (1, 2, 3 ... -> CC-<year>-00001
+  ...) with its ledger lines, versions, comments and files; amended copies get `-1`, `-2`.
+- Capital Contribution and Drawings post through a linked ERPNext **Journal Entry** (Bank Entry / Cash Entry) instead of their
+  own ledger lines, so the Bank Reconciliation Tool, the General Ledger and every standard report see the partners' money. New
+  fields Reference No. (the bank's UTR) and Reference Date - required for a bank entry. The migrate gives every submitted entry
+  its Journal Entry (the reference taken from Remarks where one was typed); balances do not change. Cancelling the document
+  cancels its Journal Entry; the Journal Entry cannot be cancelled on its own. Mode of Payment reaches the Journal Entry.
+- Partner Ledger shows the Capital Contribution / Drawings behind each Journal Entry line.
+
+**Partners**
+- Renaming a partner renames their Capital and Current accounts; merging partners is refused.
+- Status "Retired" and Date Retired go together; Date Retired not before Date Joined.
+- Partner button **Capital / Current Transfer** makes a draft Journal Entry.
+
+**Deed + year-end** (Indian Partnership Act 1932 s.13; Income-tax Act 2025 s.35(e) and s.393(3))
+- New **Partnership Deed** (`PD-<year>-####`): profit and loss shares, interest on capital (rate within the deed's ceiling and
+  12 %, only out of profit), each working partner's remuneration method, valid from / to; deeds may not overlap; the deed in
+  force sets the Partner records' shares.
+- New **Partner Interest and Remuneration** (`PIR-<year>-####`), made before the year is closed: interest counted day by day on
+  each partner's capital, cut to the period's profit when the deed says so; remuneration within the s.35(e) limit; TDS 10 %
+  once a partner's year total passes 20,000; booked as expenses through a linked Journal Entry; a period only once.
+- **Profit Appropriation**: From / To dates, shares from the deed of the period, shares a **loss** too, a period only once;
+  interest is no longer taken here (entries made before 0.4.0 keep their figures).
+- New report **Partners Capital Statement**: per partner, capital and current accounts from opening to closing (brought in,
+  interest, remuneration, TDS, profit / loss share, drawings, transfers), each amount opens the account's General Ledger.
+
+### Other
+- Publisher AMV LIVING; README describes the app.
+- Tests: `test_journal.py`, `test_partner.py`, `test_deed.py` (no records are made).
+
 ## 0.3.1 - drafts can be filled in (December 2026)
 
 ### Module AMV Core (shared)

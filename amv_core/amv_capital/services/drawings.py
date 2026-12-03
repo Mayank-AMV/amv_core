@@ -1,4 +1,9 @@
-from amv_core.accounting.posting import cancel_entries, post_entries
+from amv_core.accounting.posting import cancel_entries
+from amv_core.amv_capital.services.journal import (
+	cancel_linked_journal_entry,
+	create_linked_journal_entry,
+	default_remark,
+)
 
 
 def get_account_entries(doc):
@@ -9,9 +14,12 @@ def get_account_entries(doc):
 
 
 def create_drawing(doc):
-	# the checks run in Drawings.validate() (before save and again before submit)
-	post_entries(doc, get_account_entries(doc))
+	# the checks run in Drawings.validate() (before save and again before submit); 0.4.0: through a linked Journal Entry
+	create_linked_journal_entry(doc, get_account_entries(doc), doc.paid_from, default_remark(doc, "drawing by"))
 
 
 def cancel_drawing(doc):
-	cancel_entries(doc, get_account_entries(doc))
+	if doc.journal_entry:
+		cancel_linked_journal_entry(doc.journal_entry)
+	else:
+		cancel_entries(doc, get_account_entries(doc))
