@@ -32,7 +32,8 @@ def execute():
 	rows = frappe.get_all(DT, fields=["name", "posting_date", "amended_from"])
 	plan, counters = plan_new_names(rows)
 	for old, new in plan:
-		frappe.rename_doc(DT, old, new, force=True, show_alert=False, ignore_permissions=True, rebuild_search=False)
+		# migrate runs as Administrator, so no permission flag is needed (Frappe 16's rename_doc has none - 3 Dec run 1 stopped on it)
+		frappe.rename_doc(DT, old, new, force=True, show_alert=False, rebuild_search=False)
 	for key, last in counters.items():
 		found = frappe.db.sql("select `current` from `tabSeries` where `name` = %s", key)
 		current = found[0][0] if found else None
