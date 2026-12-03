@@ -2,7 +2,7 @@
 lines gets a linked Journal Entry, so Bank Reconciliation sees it too. For each one: its own ledger lines are reversed by ERPNext
 (make_reverse_gl_entries - both the old lines and the reversal are marked cancelled, so balances and reports do not change), then
 the same lines are posted through a Journal Entry with the same date. Reference No.: the one on the document, else the bank id
-found in Remarks (e.g. "INFT FJP0114027"), else "<doctype> <name>" (it can be corrected on the Journal Entry before reconciling).
+found in Remarks (e.g. "INFT ABC0012345"), else "<doctype> <name>" (it can be corrected on the Journal Entry before reconciling).
 Also fills the naming series field of renamed Capital Contributions. Safe to run twice."""
 
 import frappe

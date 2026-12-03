@@ -21,7 +21,7 @@ def voucher_type_for(account_type):
 
 
 def utr_from_remarks(remarks):
-	"""The bank's transaction id typed into Remarks before 0.4.0 had a Reference No. field, e.g. "INFT FJP0114027" -> "FJP0114027".
+	"""The bank's transaction id typed into Remarks before 0.4.0 had a Reference No. field, e.g. "INFT ABC0012345" -> "ABC0012345".
 	Returns None when nothing looks like one. Pure function (tests/test_journal.py)."""
 	m = UTR_PATTERN.search(remarks or "")
 	return m.group(1).upper() if m else None

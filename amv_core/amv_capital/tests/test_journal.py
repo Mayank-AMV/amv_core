@@ -20,7 +20,7 @@ class TestVoucherType(UnitTestCase):
 
 class TestUtrFromRemarks(UnitTestCase):
 	def test_inft_reference_found(self):
-		self.assertEqual(utr_from_remarks("Capital from Mayank INFT FJP0114027 ICICI"), "FJP0114027")
+		self.assertEqual(utr_from_remarks("Capital from partner INFT ABC0012345 bank"), "ABC0012345")
 
 	def test_neft_and_utr(self):
 		self.assertEqual(utr_from_remarks("NEFT/HDFCN52026120312345"), "HDFCN52026120312345")
