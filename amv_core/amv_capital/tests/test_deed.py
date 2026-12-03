@@ -113,6 +113,17 @@ class TestTds(UnitTestCase):
 		self.assertEqual(tds_due(10000, 15000, 0), 2500)
 
 
+class TestCapitalStatementLines(UnitTestCase):
+	def test_lines(self):
+		from amv_core.amv_capital.report.partners_capital_statement.partners_capital_statement import classify
+
+		self.assertEqual(classify("cap", 50000, "contribution"), "cap_in")
+		self.assertEqual(classify("cur", -2000, "drawings"), "cur_drawn")
+		self.assertEqual(classify("cap", 500, "transfer"), "cap_transfer")
+		self.assertEqual(classify("cur", -9999, "appropriation"), "cur_share")
+		self.assertEqual(classify("cur", 10, None), "cur_other")
+
+
 class TestLossSharing(UnitTestCase):
 	def test_loss_split_adds_up(self):
 		parts = split_by_percent(-100000, [33.34, 33.33, 33.33])

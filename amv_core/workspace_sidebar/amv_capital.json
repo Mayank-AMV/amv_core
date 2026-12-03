@@ -134,9 +134,21 @@
    "link_type": "Report",
    "show_arrow": 0,
    "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "table",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Partners Capital Statement",
+   "link_to": "Partners Capital Statement",
+   "link_type": "Report",
+   "show_arrow": 0,
+   "type": "Link"
   }
  ],
- "modified": "2026-12-03 22:00:00.000000",
+ "modified": "2026-12-03 22:30:00.000000",
  "modified_by": "Administrator",
  "module": "AMV Core",
  "name": "AMV Capital",
