@@ -17,7 +17,14 @@ from amv_core.amv_core.setup.ai_access import (
 from amv_core.amv_core.setup.approvals import card_names, route_of
 from amv_core.amv_core.setup.constants import AI_DRAFTER_NEVER, AI_DRAFTER_RIGHTS, APPROVALS, ROLE_AI_READER
 
-APP_DOCTYPES = ("Partner", "Capital Contribution", "Drawings", "Profit Appropriation")
+APP_DOCTYPES = (
+	"Partner",
+	"Capital Contribution",
+	"Drawings",
+	"Profit Appropriation",
+	"Partnership Deed",
+	"Partner Interest and Remuneration",
+)
 SETTINGS = "AI Access Settings"
 
 

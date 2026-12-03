@@ -15,8 +15,8 @@ class ProfitAppropriation(Document):
 		calculate_profit_appropriation(self)
 
 	def before_submit(self):
-		if flt(self.total_profit_appropriated) <= 0:
-			frappe.throw("Nothing to appropriate: the total is zero.")
+		if not flt(self.total_profit_appropriated):
+			frappe.throw("Nothing to appropriate: the total is zero.")  # 0.4.0: a loss (minus) is shared too
 
 	def on_submit(self):
 		create_profit_appropriation(self)

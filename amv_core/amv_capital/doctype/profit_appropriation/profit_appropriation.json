@@ -9,6 +9,9 @@
   "basic_information_section",
   "company",
   "posting_date",
+  "from_date",
+  "to_date",
+  "partnership_deed",
   "source_account",
   "available_balance",
   "amount_to_appropriate",
@@ -90,7 +93,8 @@
    "fieldtype": "Currency",
    "in_list_view": 1,
    "label": "Amount to Appropriate",
-   "reqd": 1
+   "reqd": 1,
+   "description": "The period's profit (plus) or loss (minus) after the year is closed. Interest and remuneration are booked before closing (Partner Interest and Remuneration)."
   },
   {
    "fieldname": "remarks",
@@ -101,12 +105,13 @@
    "fieldname": "total_interest_on_capital",
    "fieldtype": "Currency",
    "label": "Total Interest on Capital",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "remaining_profit",
    "fieldtype": "Currency",
-   "label": "Remaining Profit",
+   "label": "Profit (or Loss) to Share",
    "read_only": 1
   },
   {
@@ -114,7 +119,8 @@
    "fieldtype": "Table",
    "label": "Interest Allocation",
    "options": "Interest on Capital Detail",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "profit_sharing",
@@ -139,7 +145,8 @@
    "fieldname": "total_interest_allocated",
    "fieldtype": "Currency",
    "label": "Total Interest Allocated",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "total_profit_shared",
@@ -161,7 +168,8 @@
   {
    "fieldname": "interest_on_capital_rate_percentage",
    "fieldtype": "Percent",
-   "label": "Interest on Capital Rate (%)"
+   "label": "Interest on Capital Rate (%)",
+   "hidden": 1
   },
   {
    "depends_on": "eval:doc.amended_from",
@@ -174,13 +182,34 @@
    "fieldname": "calculate",
    "fieldtype": "Button",
    "label": "Calculate"
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "label": "From Date",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "To Date",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "partnership_deed",
+   "fieldtype": "Link",
+   "label": "Partnership Deed",
+   "options": "Partnership Deed",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-03 18:00:00.000000",
+ "modified": "2026-12-03 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "AMV Capital",
  "name": "Profit Appropriation",

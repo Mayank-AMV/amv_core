@@ -33,11 +33,14 @@ def default_remark(doc, verb):
 	return f"{text} - {doc.remarks}" if doc.get("remarks") else text
 
 
-def create_linked_journal_entry(doc, rows, bank_account, remark):
-	"""Make + submit the Journal Entry for doc and store its name on doc.journal_entry. rows = [{"account", "debit"|"credit"}]."""
-	account_type = frappe.db.get_value("Account", bank_account, "account_type")
+def create_linked_journal_entry(doc, rows, bank_account, remark, voucher_type=None):
+	"""Make + submit the Journal Entry for doc and store its name on doc.journal_entry. rows = [{"account", "debit"|"credit"}].
+	bank_account decides Bank Entry / Cash Entry; without one (wave 3: interest + remuneration) give voucher_type."""
 	je = frappe.new_doc("Journal Entry")
-	je.voucher_type = voucher_type_for(account_type)
+	if voucher_type:
+		je.voucher_type = voucher_type
+	else:
+		je.voucher_type = voucher_type_for(frappe.db.get_value("Account", bank_account, "account_type"))
 	je.company = doc.company
 	je.posting_date = doc.posting_date
 	je.cheque_no = doc.get("reference_no") or None

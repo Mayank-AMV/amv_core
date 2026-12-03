@@ -13,7 +13,14 @@ Custom Frappe / ERPNext (v16) app for a partnership firm in India.
   makes and links an ERPNext Journal Entry (Bank Entry or Cash Entry), so the Bank Reconciliation Tool, the General Ledger and
   every standard report see it. A bank entry needs the bank's reference number (UTR) and date. Cancelling the document
   cancels its Journal Entry; the Journal Entry cannot be cancelled on its own.
-- **Profit Appropriation** - shares the year's profit among the partners by their profit share.
+- **Partnership Deed** (`PD-<year>-####`) - the deed's terms with the dates they are valid for: profit and loss shares,
+  interest on capital (rate, ceiling of 12 %, only out of profit) and each working partner's remuneration method. A new deed
+  never changes an earlier year's split.
+- **Partner Interest and Remuneration** (`PIR-<year>-####`) - at year-end, before the year is closed: interest on each
+  partner's capital counted by days, and remuneration within the Income-tax Act 2025 s.35(e) limit, booked as expenses through
+  a linked Journal Entry and credited to the partners' current accounts less TDS (s.393(3): 10 % above 20,000 a year).
+- **Profit Appropriation** - after the year is closed, shares the period's profit, or loss, by the deed's shares; a period
+  can be shared only once.
 - Reports: **Partner Ledger**, **Partner Balance Summary**.
 
 **AI Access** - an *AI Access Settings* page that says which entry types an AI helper user may draft, and an *AI Drafter*

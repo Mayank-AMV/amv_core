@@ -1,0 +1,262 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-03 22:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "basic_section",
+  "company",
+  "deed_type",
+  "deed_file",
+  "column_break_dates",
+  "signed_on",
+  "valid_from",
+  "valid_to",
+  "interest_section",
+  "interest_cap",
+  "interest_rate",
+  "column_break_interest",
+  "interest_only_out_of_profit",
+  "partners_section",
+  "partners",
+  "total_profit_share",
+  "column_break_totals",
+  "total_loss_share",
+  "other_section",
+  "remarks",
+  "amended_from",
+  "naming_series"
+ ],
+ "fields": [
+  {
+   "fieldname": "basic_section",
+   "fieldtype": "Section Break",
+   "label": "Deed"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "deed_type",
+   "fieldtype": "Select",
+   "label": "Deed Type",
+   "options": "Original deed\nSupplementary deed",
+   "default": "Original deed",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "deed_file",
+   "fieldtype": "Attach",
+   "label": "Deed File"
+  },
+  {
+   "fieldname": "column_break_dates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "signed_on",
+   "fieldtype": "Date",
+   "label": "Signed On",
+   "reqd": 1
+  },
+  {
+   "fieldname": "valid_from",
+   "fieldtype": "Date",
+   "label": "Valid From",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Counts only from this date - a deed is never back-dated."
+  },
+  {
+   "fieldname": "valid_to",
+   "fieldtype": "Date",
+   "label": "Valid To",
+   "allow_on_submit": 1,
+   "in_list_view": 1,
+   "description": "Empty while the deed is in force; fill it when a new deed replaces this one."
+  },
+  {
+   "fieldname": "interest_section",
+   "fieldtype": "Section Break",
+   "label": "Interest on Capital"
+  },
+  {
+   "fieldname": "interest_cap",
+   "fieldtype": "Percent",
+   "label": "Deed Allows Up To (%)",
+   "default": "12",
+   "reqd": 1
+  },
+  {
+   "fieldname": "interest_rate",
+   "fieldtype": "Percent",
+   "label": "Rate Used (%)",
+   "reqd": 1,
+   "description": "Simple interest, counted by days, on the partners' capital accounts only. At most the deed's ceiling and never above 12 % (Income-tax Act 2025 s.35(e))."
+  },
+  {
+   "fieldname": "column_break_interest",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "interest_only_out_of_profit",
+   "fieldtype": "Check",
+   "label": "Only Out of Profit",
+   "default": "1",
+   "description": "Partnership Act s.13: interest is paid only out of profit - never more than the period's profit, none in a loss year."
+  },
+  {
+   "fieldname": "partners_section",
+   "fieldtype": "Section Break",
+   "label": "Partners"
+  },
+  {
+   "fieldname": "partners",
+   "fieldtype": "Table",
+   "label": "Partners",
+   "options": "Partnership Deed Partner",
+   "reqd": 1
+  },
+  {
+   "fieldname": "total_profit_share",
+   "fieldtype": "Percent",
+   "label": "Total Profit %",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_totals",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_loss_share",
+   "fieldtype": "Percent",
+   "label": "Total Loss %",
+   "read_only": 1
+  },
+  {
+   "fieldname": "other_section",
+   "fieldtype": "Section Break",
+   "label": "Other Terms"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks",
+   "description": "Other clauses in plain words, e.g. books closed 31 March; no interest on drawings."
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "options": "Partnership Deed",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Naming Series",
+   "options": "PD-.YYYY.-.####",
+   "default": "PD-.YYYY.-.####",
+   "reqd": 1,
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 22:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "AMV Capital",
+ "name": "Partnership Deed",
+ "owner": "Administrator",
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "permissions": [
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "select": 1,
+   "share": 1,
+   "submit": 1,
+   "write": 1,
+   "role": "System Manager"
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 0,
+   "export": 0,
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "select": 1,
+   "share": 0,
+   "submit": 1,
+   "write": 1,
+   "role": "AMV Capital Manager"
+  },
+  {
+   "amend": 0,
+   "cancel": 0,
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 0,
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "select": 1,
+   "share": 0,
+   "submit": 0,
+   "write": 0,
+   "role": "AMV Capital Viewer"
+  },
+  {
+   "amend": 0,
+   "cancel": 0,
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 0,
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "select": 1,
+   "share": 0,
+   "submit": 0,
+   "write": 0,
+   "role": "AI Reader"
+  }
+ ],
+ "track_changes": 1,
+ "is_submittable": 1,
+ "autoname": "naming_series:",
+ "naming_rule": "By \"Naming Series\" field",
+ "title_field": "company"
+}

@@ -17,7 +17,9 @@ class Partner(Document):
 		ensure_partner_accounts(self)
 
 	def on_update(self):
-		# the title (partner name) can be edited without a rename: the accounts follow the name either way
+		# safety net only: Frappe 16 resets Partner Name to the record name on every save (Document._sync_autoname_field, autoname
+		# field:partner_name), so a name changes only through Rename (after_rename below); this keeps the accounts right if not
+		# (sandbox check P5, 3 Dec 2026: an edited name went back to the record name, accounts unchanged)
 		sync_partner_account_names(self)
 
 	def before_rename(self, old, new, merge=False):

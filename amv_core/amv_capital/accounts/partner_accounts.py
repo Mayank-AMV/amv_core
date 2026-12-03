@@ -55,7 +55,7 @@ def ensure_partner_accounts(partner):
 
 
 def sync_partner_account_names(partner):
-    """0.4.0: when a partner's name changes (Rename, or the title edited), their Capital / Current accounts follow, so the Chart
+    """0.4.0: when a partner is renamed (the form's title / Rename - the only way Frappe 16 lets the name change), their Capital / Current accounts follow, so the Chart
     of Accounts and every report show the new name. The accounts keep their ledger lines; only the name changes (Frappe's
     rename also updates every entry that points to the account). Does nothing when the names already match."""
     abbr = frappe.get_cached_value("Company", partner.company, "abbr")

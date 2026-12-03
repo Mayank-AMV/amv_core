@@ -65,29 +65,19 @@ frappe.ui.form.on("Profit Appropriation", {
         },
 
         amount_to_appropriate(frm) {
+                // 0.4.0: a loss (minus) is shared too - the amount must have the same sign as the balance and not be bigger;
+                // the server checks it again on save
                 const available = flt(frm.doc.available_balance);
                 const amount = flt(frm.doc.amount_to_appropriate);
-
-                if (amount < 0) {
-                        frappe.msgprint({
-                                title: __("Invalid Amount"),
-                                message: __("Amount to Appropriate cannot be negative."),
-                                indicator: "red",
-                        });
-
-                        frm.set_value("amount_to_appropriate", 0);
-                        return;
-                }
-
-                if (amount > available) {
+                if (!amount) return;
+                if ((amount > 0) !== (available > 0) || Math.abs(amount) > Math.abs(available)) {
                         frappe.msgprint({
                                 title: __("Invalid Amount"),
                                 message: __(
-                                        "Amount to Appropriate cannot exceed the Available Balance."
+                                        "Amount to Appropriate must be a profit (plus) or a loss (minus) like the Available Balance, and not bigger than it."
                                 ),
                                 indicator: "red",
                         });
-
                         frm.set_value("amount_to_appropriate", available);
                 }
         },
