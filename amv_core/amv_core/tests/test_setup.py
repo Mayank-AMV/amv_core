@@ -14,7 +14,7 @@ from amv_core.amv_core.setup.ai_access import (
 	read_refusal,
 	refusal_reason,
 )
-from amv_core.amv_core.setup.approvals import card_names, route_of
+from amv_core.amv_core.setup.approvals import card_names, icon_values, route_of, sidebar_values, workspace_values
 from amv_core.amv_core.setup.constants import AI_DRAFTER_NEVER, AI_DRAFTER_RIGHTS, APPROVALS, ROLE_AI_READER
 
 APP_DOCTYPES = (
@@ -151,6 +151,21 @@ class TestAppRights(UnitTestCase):
 
 
 class TestApprovalsPage(UnitTestCase):
+	def test_new_parts_have_every_required_field(self):
+		# 0.4.1: a NEW Approvals page failed on live ("[Workspace, Approvals]: module") - the sandbox only ever updated its old page.
+		# Builds each part as it would be made on a new site and asks Frappe which required fields are empty; nothing is saved.
+		ws_values, ws_new = workspace_values([], [])
+		self.assertEqual(ws_new["standard"], 0)  # a standard page without an app file is deleted by every migrate
+		self.assertTrue(frappe.db.exists("Module Def", ws_new["module"]))
+		for doctype, values in (
+			("Workspace", {**ws_values, **ws_new}),
+			("Workspace Sidebar", sidebar_values([])),
+			("Desktop Icon", icon_values()),
+		):
+			doc = frappe.get_doc({"doctype": doctype, **values})
+			missing = [f"{d.fieldname}" for d in doc.meta.get("fields", {"reqd": 1}) if doc.get(d.fieldname) in (None, "", [])]
+			self.assertEqual(missing, [], f"new {doctype} lacks required fields")
+
 	def test_parts_exist(self):
 		self.assertTrue(frappe.db.exists("Workspace", APPROVALS))
 		self.assertTrue(frappe.db.exists("Workspace Sidebar", APPROVALS))
