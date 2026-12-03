@@ -3,6 +3,18 @@
 amv_core is the ONE Frappe app for every Lantav addition to the ERPNext stack. Each need is its own module; pieces several
 modules use live in the shared module "AMV Core". One version number for the whole app (the Git tag).
 
+## 0.3.1 - drafts can be filled in (December 2026)
+
+### Module AMV Core (shared)
+- Each area role now also **reads** the lists its entry types (and the tables inside them) point to - Supplier, Item, Warehouse,
+  unit, currency, tax templates, and through "party type" Customer / Supplier. Found by the real drafter test of 3 Dec 2026: with
+  only its AI roles, the AI could not even draft a Purchase Invoice ("no access to Supplier").
+- Read only: the row ERPNext's own add_permission makes; an existing row is left as it is; the lock still runs on every AI row, so a
+  read row someone widens loses write / create / amend again at the next apply (and submit / cancel / delete are always off).
+- Never opened this way: rights, users, settings and code types, tables, single settings pages, Employee and HR / payroll data.
+- The page's note says so; the apply report lists the lists opened per role.
+- Tests: `TestLinkedLists` in `amv_core/amv_core/tests/test_setup.py` (read-only).
+
 ## 0.3.0 - safe + approvals (December 2026)
 
 ### Module AMV Core (shared) - new content

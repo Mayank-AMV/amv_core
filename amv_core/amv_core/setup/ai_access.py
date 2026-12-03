@@ -4,7 +4,9 @@ Rights are set with ERPNext's own permission functions (as the Role Permissions 
 doctype's standard rows into custom rows, so nobody loses access. Rules that never change, whatever the table says:
 - an AI role never gets submit, cancel or delete (forced off on every AI role row on every apply);
 - a removed row switches write / create / amend off for that role (it keeps reading) - no rights row is ever deleted;
-- only entry types with a Submit step, and never rights / users / settings / code types.
+- only entry types with a Submit step, and never rights / users / settings / code types;
+- 0.3.1: each area role also READS the lists its entry types point to (Supplier, Item, Warehouse ...) - read only, never rights,
+  settings or personal / HR data; a read row someone widens loses write / create / amend again at the next apply.
 """
 
 import re
@@ -21,6 +23,8 @@ from amv_core.amv_core.setup.constants import (
 	DRAFTER_PREFIX,
 	NEVER_TYPES,
 	OLD_DRAFTER_ROLE,
+	PRIVATE_MODULES,
+	PRIVATE_TYPES,
 	REVOKE_ON_REMOVE,
 	ROLE_AI_READER,
 	SEED_RULES,
@@ -57,6 +61,41 @@ def refusal_reason(doctype):
 	if not meta.is_submittable:
 		return "it has no Submit step, so an AI change would be live at once (such types need their own lock - a later release)."
 	return None
+
+
+def read_refusal(doctype):
+	"""Why an area role may NOT read a list its entries point to, or None if it may (0.3.1)."""
+	if not doctype or not frappe.db.exists("DocType", doctype):
+		return "no such list."
+	if doctype in NEVER_TYPES or doctype in PRIVATE_TYPES:
+		return "rights, users, settings, code and personal data are never opened to the AI."
+	meta = frappe.get_meta(doctype)
+	if meta.istable or meta.issingle:
+		return "a table inside another entry or a single settings page."
+	if meta.module in PRIVATE_MODULES:
+		return "HR / payroll data is personal."
+	return None
+
+
+def linked_types(doctype):
+	"""Every list an entry type (and the tables inside it) points to, that its area role may read. Fields that can point to a
+	Customer, Supplier ... (party_type + party) add the site's Party Types. Personal and settings types are left out."""
+	meta = frappe.get_meta(doctype)
+	metas = [meta] + [frappe.get_meta(df.options) for df in meta.get_table_fields() if df.options]
+	found = set()
+	for m in metas:
+		found.update(df.options for df in m.get_link_fields() if df.options)
+		if m.has_field("party_type") and frappe.db.exists("DocType", "Party Type"):
+			found.update(frappe.get_all("Party Type", pluck="name"))
+	return sorted(t for t in found if t != doctype and read_refusal(t) is None)
+
+
+def _grant_read(doctype, role):
+	"""A READ-only row for the role (ERPNext's add_permission makes a read row). An existing row of the role is left as it is."""
+	if _ai_row(doctype, role):
+		return False
+	add_permission(doctype=doctype, role=role, permlevel=0)
+	return True
 
 
 def _ensure_role(role):
@@ -150,6 +189,17 @@ def apply_settings(settings):
 		report += _grant(row.entry_type, role)
 		allowed.add((row.entry_type, role))
 		touched.add(row.entry_type)
+	# 0.3.1: each area role reads the lists its entry types point to (read only; the lock below still runs on every AI row)
+	opened = {}
+	for entry_type, role in sorted(allowed):
+		for dt in linked_types(entry_type):
+			if (dt, role) in allowed:
+				continue
+			if _grant_read(dt, role):
+				opened.setdefault(role, []).append(dt)
+			touched.add(dt)
+	for role, types in opened.items():
+		report.append(f"{role} may now READ (lists its entries point to): {', '.join(sorted(set(types)))}")
 	for dt in touched:
 		if _is_app_doctype(dt):
 			report += _keep_standard_rows(dt)

@@ -6,7 +6,14 @@ Run after a migrate: bench --site <site> run-tests --app amv_core --skip-before-
 import frappe
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_core.setup.ai_access import clean_area, drafter_role, is_ai_drafter_role, refusal_reason
+from amv_core.amv_core.setup.ai_access import (
+	clean_area,
+	drafter_role,
+	is_ai_drafter_role,
+	linked_types,
+	read_refusal,
+	refusal_reason,
+)
 from amv_core.amv_core.setup.approvals import card_names, route_of
 from amv_core.amv_core.setup.constants import AI_DRAFTER_NEVER, AI_DRAFTER_RIGHTS, APPROVALS, ROLE_AI_READER
 
@@ -74,6 +81,37 @@ class TestAIDrafterLock(UnitTestCase):
 			if is_ai_drafter_role(r.role):
 				for right in AI_DRAFTER_NEVER:
 					self.assertEqual(r[right], 0, f"{r.parent}: {r.role} must not {right}")
+
+
+class TestLinkedLists(UnitTestCase):
+	"""0.3.1: an area role reads the lists its entries point to - read only, never personal or settings types."""
+
+	def test_lists_found(self):
+		pi = linked_types("Purchase Invoice")
+		for dt in ("Supplier", "Item", "Warehouse", "UOM", "Currency"):
+			self.assertIn(dt, pi)
+		for dt in ("Employee", "User", "DocType", "Purchase Invoice Item", "Purchase Invoice"):
+			self.assertNotIn(dt, pi)
+		pe = linked_types("Payment Entry")
+		self.assertIn("Supplier", pe)  # through party_type + party
+		self.assertIn("Customer", pe)
+		self.assertNotIn("Employee", pe)
+
+	def test_never_opened(self):
+		for dt in ("Employee", "User", "Role", "System Settings", "AI Access Settings", "Purchase Invoice Item"):
+			self.assertIsNotNone(read_refusal(dt), dt)
+		self.assertIsNone(read_refusal("Supplier"))
+
+	def test_every_area_role_reads_its_lists_and_only_reads(self):
+		allowed = {(row.entry_type, drafter_role(row.area)) for row in _rules() if refusal_reason(row.entry_type) is None}
+		for entry_type, role in allowed:
+			for dt in linked_types(entry_type):
+				if (dt, role) in allowed:
+					continue
+				r = _rights(dt, role)
+				self.assertTrue(r and r.read, f"{role} cannot read {dt} (pointed to by {entry_type})")
+				self.assertFalse(r.write or r.create or r.submit or r.cancel or r.delete or r.amend,
+				                 f"{role} on {dt} must only read")
 
 
 class TestAppRights(UnitTestCase):

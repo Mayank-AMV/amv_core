@@ -28,6 +28,12 @@ NEVER_TYPES = {
 	"Property Setter", "Server Script", "Client Script", "System Settings", "AI Access Settings", "AI Access Rule",
 }
 
+# 0.3.1: an area role also READS every list its entry types point to (Supplier, Item, Warehouse ...), else a draft cannot even be
+# filled in (found 3 Dec 2026: Purchase Invoice refused for "Supplier"). Read only - never write, create, submit, cancel, delete.
+# Never read through this: the NEVER_TYPES above, tables, single settings pages, and people's personal / HR data.
+PRIVATE_TYPES = {"Employee"}
+PRIVATE_MODULES = {"HR", "Payroll"}
+
 APPROVALS = "Approvals"
 OLD_TEST_ICON = "Drafts for approval"  # the 2 Dec 2026 test icon; hidden, never removed
 DEFAULT_ICON = "file-text"
