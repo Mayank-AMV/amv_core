@@ -8,6 +8,7 @@ import frappe
 
 COVERED = {"System Manager", "AMV Capital Manager", "AMV Capital Viewer", "AI Reader", "AI Drafter"}
 DOCTYPES = ("Partner", "Capital Contribution", "Drawings", "Profit Appropriation")
+# AI drafter rows ("AI Drafter" of 2 Dec, "AI Drafter - <area>") are given again right after the migrate by the AI Access page
 
 
 def execute():
@@ -15,7 +16,7 @@ def execute():
 		roles = set(frappe.get_all("Custom DocPerm", filters={"parent": doctype}, pluck="role"))
 		if not roles:
 			continue
-		extra = roles - COVERED
+		extra = {r for r in roles - COVERED if not r.startswith("AI Drafter - ")}
 		if extra:
 			print(f"amv_core 0.3.0: {doctype} keeps its custom rights - other roles found: {sorted(extra)}")
 			continue

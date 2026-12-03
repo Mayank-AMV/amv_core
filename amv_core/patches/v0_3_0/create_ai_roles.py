@@ -1,11 +1,9 @@
-"""0.3.0, before the doctypes are updated: the roles named in the new doctype permissions must exist first."""
+"""0.3.0, before the doctypes are updated: AI Reader is named in the new doctype permissions, so it must exist first.
+(The area roles "AI Drafter - <area>" are made by the AI Access settings page after the migrate.)"""
 
 import frappe
 
-ROLES = ("AI Reader", "AI Drafter")
-
 
 def execute():
-	for role in ROLES:
-		if not frappe.db.exists("Role", role):
-			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(ignore_permissions=True)
+	if not frappe.db.exists("Role", "AI Reader"):
+		frappe.get_doc({"doctype": "Role", "role_name": "AI Reader", "desk_access": 1}).insert(ignore_permissions=True)

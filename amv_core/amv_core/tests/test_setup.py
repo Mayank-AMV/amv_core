@@ -1,4 +1,4 @@
-"""AMV Core - checks that the after-migrate set-up is in place on this site. READ-ONLY: nothing is made or changed.
+"""AMV Core - checks that the AI Access set-up is in place on this site. READ-ONLY: nothing is made or changed.
 
 Run after a migrate: bench --site <site> run-tests --app amv_core --skip-before-tests
 """
@@ -6,17 +6,12 @@ Run after a migrate: bench --site <site> run-tests --app amv_core --skip-before-
 import frappe
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_core.setup.constants import (
-	AI_DRAFTER_ERPNEXT_DOCTYPES,
-	AI_DRAFTER_NEVER,
-	AI_DRAFTER_RIGHTS,
-	APPROVAL_TYPES,
-	APPROVALS,
-	ROLE_AI_DRAFTER,
-	ROLE_AI_READER,
-)
+from amv_core.amv_core.setup.ai_access import clean_area, drafter_role, is_ai_drafter_role, refusal_reason
+from amv_core.amv_core.setup.approvals import card_names, route_of
+from amv_core.amv_core.setup.constants import AI_DRAFTER_NEVER, AI_DRAFTER_RIGHTS, APPROVALS, ROLE_AI_READER
 
 APP_DOCTYPES = ("Partner", "Capital Contribution", "Drawings", "Profit Appropriation")
+SETTINGS = "AI Access Settings"
 
 
 def _rights(doctype, role):
@@ -28,42 +23,68 @@ def _rights(doctype, role):
 	)
 
 
-class TestRoles(UnitTestCase):
-	def test_roles_exist(self):
-		for role in (ROLE_AI_READER, ROLE_AI_DRAFTER, "AMV Capital Manager", "AMV Capital Viewer"):
-			self.assertTrue(frappe.db.exists("Role", role), role)
+def _rules():
+	return frappe.get_single(SETTINGS).rules
+
+
+class TestHelpers(UnitTestCase):
+	def test_area_names(self):
+		self.assertEqual(clean_area("  sales  "), "Sales")
+		self.assertEqual(clean_area("Buying & Stock"), "Buying & Stock")
+		self.assertEqual(clean_area("HR; drop"), "")
+		self.assertEqual(drafter_role("Accounts"), "AI Drafter - Accounts")
+		self.assertTrue(is_ai_drafter_role("AI Drafter"))
+		self.assertFalse(is_ai_drafter_role("Accounts User"))
+
+	def test_refused_types(self):
+		self.assertIsNotNone(refusal_reason("User"))  # rights / users never
+		self.assertIsNotNone(refusal_reason("Partner"))  # no Submit step
+		self.assertIsNotNone(refusal_reason("Profit Sharing Detail"))  # a table inside another entry
+		self.assertIsNone(refusal_reason("Journal Entry"))
+
+	def test_routes_and_cards(self):
+		self.assertEqual(route_of("Capital Contribution"), "capital-contribution")
+		self.assertEqual(len(card_names(["A", "B"])), 6)
+
+
+class TestSettingsPage(UnitTestCase):
+	def test_only_system_manager_may_change_ai_rights(self):
+		# the AI must never be able to edit its own rights
+		roles = set(frappe.get_all("DocPerm", filters={"parent": SETTINGS}, pluck="role"))
+		self.assertEqual(roles, {"System Manager"})
+		self.assertFalse(frappe.db.exists("Custom DocPerm", {"parent": SETTINGS}))
+
+	def test_table_filled(self):
+		self.assertTrue(_rules(), "the AI Access table is empty")
 
 
 class TestAIDrafterLock(UnitTestCase):
 	"""The lock of 15 Apps Rule Book C3: the AI may draft, never submit, cancel or delete."""
 
-	def test_erpnext_doctypes(self):
-		for dt in AI_DRAFTER_ERPNEXT_DOCTYPES:
-			r = _rights(dt, ROLE_AI_DRAFTER)
-			self.assertTrue(r, f"{dt}: AI Drafter has no rights row")
+	def test_every_table_row_has_draft_rights(self):
+		for row in _rules():
+			r = _rights(row.entry_type, drafter_role(row.area))
+			self.assertTrue(r, f"{row.entry_type}: {drafter_role(row.area)} has no rights row")
 			for right in AI_DRAFTER_RIGHTS:
-				self.assertEqual(r[right], 1, f"{dt}: {right} missing")
-			for right in AI_DRAFTER_NEVER:
-				self.assertEqual(r[right], 0, f"{dt}: AI Drafter must not {right}")
+				self.assertEqual(r[right], 1, f"{row.entry_type}: {right} missing")
 
-	def test_capital_contribution(self):
-		r = _rights("Capital Contribution", ROLE_AI_DRAFTER)
-		self.assertTrue(r)
-		self.assertEqual((r.write, r.create, r.amend), (1, 1, 1))
-		self.assertEqual((r.submit, r.cancel, r.delete), (0, 0, 0))
-
-	def test_ai_drafter_only_on_capital_contribution_among_app_entries(self):
-		for dt in ("Drawings", "Profit Appropriation"):
-			r = _rights(dt, ROLE_AI_DRAFTER)
-			self.assertFalse(r and (r.write or r.create or r.submit), dt)
+	def test_no_ai_drafter_row_anywhere_can_submit_cancel_delete(self):
+		rows = frappe.get_all("Custom DocPerm", fields=["parent", "role"] + list(AI_DRAFTER_NEVER))
+		for r in rows:
+			if is_ai_drafter_role(r.role):
+				for right in AI_DRAFTER_NEVER:
+					self.assertEqual(r[right], 0, f"{r.parent}: {r.role} must not {right}")
 
 
 class TestAppRights(UnitTestCase):
-	def test_no_custom_rows_left_on_app_doctypes(self):
-		# the doctype files carry the rights (0.3.0); a leftover custom row would silently override them
+	def test_standard_roles_never_lost(self):
+		# if a doctype holds custom rows (made by the AI Access page), every role of the doctype file must be among them
 		for dt in APP_DOCTYPES:
-			extra = frappe.get_all("Custom DocPerm", filters={"parent": dt}, pluck="role")
-			self.assertFalse(extra, f"{dt}: custom rights still present for {extra}")
+			custom = set(frappe.get_all("Custom DocPerm", filters={"parent": dt}, pluck="role"))
+			if not custom:
+				continue
+			standard = set(frappe.get_all("DocPerm", filters={"parent": dt}, pluck="role"))
+			self.assertFalse(standard - custom, f"{dt}: roles lost {standard - custom}")
 
 	def test_system_manager_keeps_full_access(self):
 		for dt in APP_DOCTYPES:
@@ -90,11 +111,11 @@ class TestApprovalsPage(UnitTestCase):
 		self.assertTrue(frappe.db.exists("Workspace Sidebar", APPROVALS))
 		self.assertTrue(frappe.db.exists("Desktop Icon", APPROVALS))
 
-	def test_twelve_cards_with_text_docstatus(self):
-		for short in ("Drafts", "To cancel", "Amendments"):
-			for dt, _route, _icon in APPROVAL_TYPES:
-				name = f"{short} - {dt}"
-				self.assertTrue(frappe.db.exists("Number Card", name), name)
-				f = frappe.parse_json(frappe.db.get_value("Number Card", name, "filters_json"))
-				docstatus = [x[3] for x in f if x[1] == "docstatus"][0]
-				self.assertIsInstance(docstatus, str, f"{name}: docstatus must be text")
+	def test_cards_follow_the_table(self):
+		shown = [row.entry_type for row in _rules() if row.show_on_approvals]
+		linked = set(frappe.get_all("Workspace Number Card", filters={"parent": APPROVALS}, pluck="number_card_name"))
+		for name in card_names(shown):
+			self.assertIn(name, linked, f"{name} missing on the Approvals dashboard")
+			f = frappe.parse_json(frappe.db.get_value("Number Card", name, "filters_json"))
+			docstatus = [x[3] for x in f if x[1] == "docstatus"][0]
+			self.assertIsInstance(docstatus, str, f"{name}: docstatus must be text")

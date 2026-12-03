@@ -258,7 +258,7 @@ app_license = "mit"
 
 # Migration
 # ---------
-# 0.3.0: after every migrate - AI roles' rights on ERPNext doctypes + the Approvals page (module AMV Core, shared by all modules)
+# 0.3.0: after every migrate - the AI Access settings page (area roles + rights) and the Approvals page (module AMV Core, shared by all modules)
 after_migrate = ["amv_core.amv_core.setup.after_migrate.run"]
 
 # Fixtures
@@ -276,7 +276,6 @@ fixtures = [
 					"AMV Capital Manager",
 					"AMV Capital Viewer",
 					"AI Reader",
-					"AI Drafter",
 				],
 			]
 		],

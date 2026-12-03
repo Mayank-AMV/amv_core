@@ -1,0 +1,89 @@
+{
+ "actions": [],
+ "creation": "2026-12-03 18:00:00.000000",
+ "description": "What the AI may draft, by area. Saving applies it: the AI roles get draft rights and the Approvals page is rebuilt. The AI can never submit, cancel or delete (fixed in the app).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "lock_note",
+  "ai_user",
+  "rules",
+  "applied_section",
+  "last_applied",
+  "apply_report",
+  "seeded"
+ ],
+ "fields": [
+  {
+   "fieldname": "lock_note",
+   "fieldtype": "HTML",
+   "label": "Lock",
+   "options": "<div class=\"alert alert-warning\" style=\"margin-bottom:0\">Fixed in the app, whatever this table says: every AI role may read, save drafts, amend, report and print - <b>never submit, cancel or delete</b>. Saving this page applies it. A removed row switches that right off again.</div>"
+  },
+  {
+   "default": "ai-assistant@lantav.in",
+   "description": "The Approvals page lists drafts made by this user",
+   "fieldname": "ai_user",
+   "fieldtype": "Link",
+   "label": "AI User",
+   "options": "User",
+   "reqd": 1
+  },
+  {
+   "fieldname": "rules",
+   "fieldtype": "Table",
+   "label": "What the AI may draft",
+   "options": "AI Access Rule"
+  },
+  {
+   "fieldname": "applied_section",
+   "fieldtype": "Section Break",
+   "label": "Last applied"
+  },
+  {
+   "fieldname": "last_applied",
+   "fieldtype": "Datetime",
+   "label": "Last Applied",
+   "read_only": 1
+  },
+  {
+   "fieldname": "apply_report",
+   "fieldtype": "Small Text",
+   "label": "What was done",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "seeded",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Seeded",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-03 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "AMV Core",
+ "name": "AI Access Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 0,
+   "print": 0,
+   "read": 1,
+   "role": "System Manager",
+   "share": 0,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
