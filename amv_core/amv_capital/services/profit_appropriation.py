@@ -17,7 +17,6 @@ def calculate_profit_appropriation(doc):
 	"""Fill every figure from the server's own data. Runs on Calculate AND in validate(), so what is submitted is never a
 	stale or caller-supplied figure."""
 	_validate_inputs(doc)
-	check_no_overlap(doc.doctype, doc, "from_date", "to_date", "Profit Appropriation")
 	deed = get_deed_for_period(doc.company, doc.from_date, doc.to_date)
 	doc.partnership_deed = deed.name
 	_load_partners(doc, deed)
@@ -92,6 +91,8 @@ def _validate_inputs(doc):
 		frappe.throw("From Date and To Date are required (the period whose profit or loss is shared).")
 	if getdate(doc.to_date) < getdate(doc.from_date):
 		frappe.throw("To Date cannot be before From Date.")
+	# the period first: a second entry for the same days gets that reason, not a balance message (sandbox check A4, 3 Dec)
+	check_no_overlap(doc.doctype, doc, "from_date", "to_date", "Profit Appropriation")
 	if doc.amount_to_appropriate is None:
 		frappe.throw("Amount to Appropriate is required.")
 
