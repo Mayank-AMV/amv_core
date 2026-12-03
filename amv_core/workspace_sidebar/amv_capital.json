@@ -93,7 +93,7 @@
    "icon": "badge-dollar-sign",
    "indent": 0,
    "keep_closed": 0,
-   "label": "Partner Balance Summery",
+   "label": "Partner Balance Summary",
    "link_to": "Partner Balance Summary",
    "link_type": "Report",
    "show_arrow": 0,
@@ -112,7 +112,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-07-30 11:32:18.484227",
+ "modified": "2026-12-03 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "AMV Core",
  "name": "AMV Capital",

@@ -12,7 +12,7 @@
  "idx": 0,
  "is_standard": "Yes",
  "letter_head": null,
- "modified": "2026-07-29 14:34:52.640901",
+ "modified": "2026-12-03 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "AMV Capital",
  "name": "Partner Ledger",
@@ -24,6 +24,15 @@
  "roles": [
   {
    "role": "System Manager"
+  },
+  {
+   "role": "AMV Capital Manager"
+  },
+  {
+   "role": "AMV Capital Viewer"
+  },
+  {
+   "role": "AI Reader"
   }
  ],
  "snapshot_report": 0,

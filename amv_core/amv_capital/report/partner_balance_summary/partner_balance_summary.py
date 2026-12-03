@@ -4,7 +4,7 @@
 import frappe
 from frappe import _
 
-from amv_core.accounting.balance import get_business_balance
+from amv_core.accounting.balance import get_normal_balance
 
 
 def execute(filters: dict | None = None):
@@ -58,13 +58,13 @@ def get_data(filters: dict) -> list[dict]:
     data = []
 
     for partner in get_partners(filters):
-        capital_balance = get_business_balance(
+        capital_balance = get_normal_balance(
             account=partner.capital_account,
             company=company,
             as_on_date=as_on_date,
         )
 
-        current_balance = get_business_balance(
+        current_balance = get_normal_balance(
             account=partner.current_account,
             company=company,
             as_on_date=as_on_date,
@@ -83,12 +83,13 @@ def get_data(filters: dict) -> list[dict]:
 
 
 def get_partners(filters: dict):
-    partner_filters = {}
+    # 0.3.0: only the chosen company's partners (before: every company); get_list applies the user's rights
+    partner_filters = {"company": filters.get("company")}
 
     if filters.get("partner"):
         partner_filters["name"] = filters["partner"]
 
-    return frappe.get_all(
+    return frappe.get_list(
         "Partner",
         filters=partner_filters,
         fields=[

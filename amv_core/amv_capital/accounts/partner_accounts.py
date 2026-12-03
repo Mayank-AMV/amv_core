@@ -18,14 +18,14 @@ def ensure_partner_accounts(partner):
         company=partner.company,
         account_name=f"{partner.partner_name} - Capital A/c",
         parent_account=groups["partners_capital_accounts"],
-	is_group=False,
+        is_group=False,
     )
 
     current_account = create_account_if_missing(
         company=partner.company,
         account_name=f"{partner.partner_name} - Current A/c",
         parent_account=groups["partners_current_accounts"],
-	is_group=False,
+        is_group=False,
     )
 
     frappe.db.set_value(
