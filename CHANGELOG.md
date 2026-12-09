@@ -13,6 +13,8 @@ modules use live in the shared module "AMV Core". One version number for the who
 - Fix: the Approvals page and menu always sit in the app's own module "Approvals" (made if missing), so a page made new on a
   site no longer opens inside another module's menu.
 - Each part (module, dashboard page, left menu, home icon) now says which part failed and why, instead of a bare refusal.
+- Sales Invoice menu rows get an icon that exists in Frappe's set (they showed none); saving the page no longer pops up
+  "Rule ... already exists" once for every right that was already in place.
 - New tests: page and menu in module Approvals; every shown entry type appears in all four menu sections; the system-step mark
   is never left on.
 

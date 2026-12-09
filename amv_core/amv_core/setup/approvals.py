@@ -28,7 +28,7 @@ ICONS = {  # nicer icons for the common types; any other type uses its own DocTy
 	"Journal Entry": "book-open",
 	"Payment Entry": "banknote",
 	"Purchase Invoice": "receipt",
-	"Sales Invoice": "file-invoice",
+	"Sales Invoice": "file-text",  # 0.4.2: "file-invoice" is not in Frappe's icon set - the menu row showed no icon
 	"Sales Order": "shopping-cart",
 	"Purchase Order": "clipboard-list",
 }
