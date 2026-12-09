@@ -3,6 +3,23 @@
 amv_core is the ONE Frappe app for every Lantav addition to the ERPNext stack. Each need is its own module; pieces several
 modules use live in the shared module "AMV Core". One version number for the whole app (the Git tag).
 
+## 0.5.0 - The AI asks, the owner approves: access requests and AI roles (December 2026)
+
+### Module AMV Core
+- New **AI Request**: the AI asks to add or remove an entry type on the AI Access page, or to give or remove a role on its own
+  user - with a reason. The owner (System Manager) presses **Approve** or **Reject**; on approval the app makes the change.
+  The AI can only make and read requests (new role **AI Requester**, ticked once on the AI user per site).
+- Fixed limits, whatever a request says: only the AI user of the AI Access page; LIVE - only AI Reader and AI Drafter roles;
+  SANDBOX (site setting `lantav_site_kind = sandbox`; any site without it counts as live) - also the test roles, always ending
+  within 24 hours; never admin or system roles. Checked when asked AND again when approved.
+- New **AI roles now** (AI Role Grant): every role the AI user holds, with its end time and a **Remove now** button. Roles past
+  their end time are removed by the app every few minutes; roles ticked or unticked by hand are found and listed.
+- New **Access history** (AI Access Log): every request, approval, rejection, role given or removed and AI Access save - who,
+  when, why. Never edited or deleted.
+- Approvals page: new block **Access requests** (Entry types, Roles - count cards and menu rows) at the top; Settings now holds
+  AI Access, AI roles now, Access history.
+- New tests (read-only): every limit on live and sandbox, who may ask and who may decide, history never deletable, every AI role
+  listed, menu order and cards.
 ## 0.4.2 - Approvals menu in Frappe 16.62's current records (December 2026)
 
 ### Module AMV Core

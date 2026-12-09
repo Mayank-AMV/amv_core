@@ -20,3 +20,13 @@ def run():
 		frappe.db.rollback()
 		frappe.log_error(title="amv_core after_migrate: AI Access failed")
 		print("amv_core after_migrate - AI Access + Approvals: FAILED (see Error Log)")
+	# 0.5.0: AI roles now - every role the AI user holds is listed, ended roles removed (then every few minutes by the scheduler)
+	try:
+		from amv_core.amv_core.setup.ai_requests import check_roles
+
+		check_roles()
+		print("amv_core after_migrate - AI roles now: OK")
+	except Exception:
+		frappe.db.rollback()
+		frappe.log_error(title="amv_core after_migrate: AI roles check failed")
+		print("amv_core after_migrate - AI roles now: FAILED (see Error Log)")

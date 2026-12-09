@@ -26,4 +26,7 @@ class AIAccessSettings(Document):
 		if self.flags.in_apply:
 			return
 		report = apply_settings(self)
+		from amv_core.amv_core.setup.ai_requests import log  # 0.5.0: every save of the page is in Access history
+
+		log("AI Access saved", detail="\n".join(report))
 		frappe.msgprint("<br>".join(report) or "Nothing to change.", title="AI Access applied")

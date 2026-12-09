@@ -26,6 +26,7 @@ SEED_RULES = (
 NEVER_TYPES = {
 	"User", "Role", "Role Profile", "DocType", "Custom DocPerm", "DocPerm", "Module Def", "Custom Field",
 	"Property Setter", "Server Script", "Client Script", "System Settings", "AI Access Settings", "AI Access Rule",
+	"AI Request", "AI Role Grant", "AI Access Log", "Has Role", "User Permission",
 }
 
 # 0.3.1: an area role also READS every list its entry types point to (Supplier, Item, Warehouse ...), else a draft cannot even be
@@ -33,6 +34,28 @@ NEVER_TYPES = {
 # Never read through this: the NEVER_TYPES above, tables, single settings pages, and people's personal / HR data.
 PRIVATE_TYPES = {"Employee"}
 PRIVATE_MODULES = {"HR", "Payroll"}
+
+# 0.5.0 (owner 9 Dec 2026, 15 Apps Rule Book C3: "everything through approvals" + "ai roles also for approvals"): the AI only ASKS -
+# an "AI Request" (entry type or role) that the owner approves or rejects on the Approvals page; the app then makes the change.
+# These limits are fixed here and no approval can widen them.
+ROLE_AI_REQUESTER = "AI Requester"  # may make and read requests - nothing else; the owner ticks it once on the AI user per site
+REQUEST = "AI Request"
+ROLE_GRANT = "AI Role Grant"  # "AI roles now"
+ACCESS_LOG = "AI Access Log"  # "Access history"
+KIND_ADD_TYPE = "Add entry type"
+KIND_REMOVE_TYPE = "Remove entry type"
+KIND_GIVE_ROLE = "Give role"
+KIND_REMOVE_ROLE = "Remove role"
+TYPE_KINDS = (KIND_ADD_TYPE, KIND_REMOVE_TYPE)
+ROLE_KINDS = (KIND_GIVE_ROLE, KIND_REMOVE_ROLE)
+# the sandbox says so in its site settings (the server script sets it); a site WITHOUT the setting is treated as LIVE
+SITE_KIND_KEY = "lantav_site_kind"
+# test roles: SANDBOX only, always with an end, at most this many hours
+SANDBOX_TEST_ROLES = ("Accounts User", "Sales User", "Purchase User", "Item Manager", "Stock User", "AMV Capital Manager")
+MAX_TEST_HOURS = 24
+# named only for a clear refusal message - the allowed lists above decide; anything not on them is refused anyway
+ADMIN_ROLES = {"Administrator", "System Manager", "Workspace Manager", "Accounts Manager", "Stock Manager", "Sales Manager",
+               "Purchase Manager", "HR Manager", "Website Manager", "Report Manager", "Script Manager"}
 
 APPROVALS = "Approvals"
 OLD_TEST_ICON = "Drafts for approval"  # the 2 Dec 2026 test icon; hidden, never removed
