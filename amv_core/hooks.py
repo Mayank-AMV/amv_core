@@ -149,6 +149,13 @@ app_license = "mit"
 # Scheduled Tasks
 # ---------------
 
+# 0.5.0: every few minutes - AI roles past their end time are removed; roles ticked / unticked by hand are listed (AI roles now)
+scheduler_events = {
+	"all": ["amv_core.amv_core.setup.ai_requests.check_roles"],
+}
+# 0.5.0 run 2: the same check at most once a minute on use - the sandbox's scheduler is OFF (15 Apps C2)
+before_request = ["amv_core.amv_core.setup.ai_requests.check_roles_on_request"]
+
 # scheduler_events = {
 # 	"all": [
 # 		"amv_core.tasks.all"
@@ -276,6 +283,7 @@ fixtures = [
 					"AMV Capital Manager",
 					"AMV Capital Viewer",
 					"AI Reader",
+					"AI Requester",  # 0.5.0: may make and read AI Requests - nothing else
 				],
 			]
 		],

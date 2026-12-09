@@ -21,7 +21,16 @@ from urllib.parse import quote
 import frappe
 from frappe.utils import strip_html
 
-from amv_core.amv_core.setup.constants import APPROVALS, DEFAULT_ICON, OLD_TEST_ICON
+from amv_core.amv_core.setup.constants import (
+	ACCESS_LOG,
+	APPROVALS,
+	DEFAULT_ICON,
+	OLD_TEST_ICON,
+	REQUEST,
+	ROLE_GRANT,
+	ROLE_KINDS,
+	TYPE_KINDS,
+)
 
 ICONS = {  # nicer icons for the common types; any other type uses its own DocType icon or a plain file icon
 	"Capital Contribution": "arrow-down-from-line",
@@ -69,6 +78,33 @@ def sections(ai_user):
 
 def card_names(doctypes):
 	return [f"{short} - {dt}" for _l, short, *_ in sections("x") for dt in doctypes]
+
+
+def access_parts():
+	"""0.5.0: the "Access requests" block - (menu label, icon, card name, card filter, list address) for entry types and roles."""
+	out = []
+	for label, icon, kinds in (("Entry types", "file-plus", TYPE_KINDS), ("Roles", "user-check", ROLE_KINDS)):
+		in_kinds = ["in", list(kinds)]
+		out.append((
+			label, icon, f"Waiting - {label}",
+			[[REQUEST, "status", "=", "Waiting", False], [REQUEST, "kind", "in", list(kinds), False]],
+			f"/desk/{route_of(REQUEST)}?status=Waiting&kind=" + quote(json.dumps(in_kinds), safe=""),
+		))
+	return out
+
+
+def settings_links():
+	"""0.5.0: Settings block of the menu - (label, icon, link type, target). Plain DocType links: Frappe keeps the Approvals menu
+	open while a record is shown only if the menu links to its type (found 2 Dec 2026; 0.5.0 run 1: a URL row opened the request
+	inside the AMV Core menu)."""
+	return (
+		("AI Access", "shield-lock", "DocType", "AI Access Settings"),
+		("AI roles now", "clock", "DocType", ROLE_GRANT),
+		("Access history", "history", "DocType", ACCESS_LOG),
+	)
+
+
+ALL_REQUESTS = ("All requests", "list-checks", "DocType", REQUEST)  # 0.5.0 run 2: keeps a request open inside Approvals
 
 
 def _upsert(doctype, name, values, new_only=None):
@@ -159,6 +195,25 @@ def ensure_approvals(doctypes, ai_user):
 	items = [{"type": "Link", "child": 0, "link_type": "Workspace", "link_to": APPROVALS, "label": "Pending approvals",
 	          "icon": "layout-dashboard"}]
 	n = 0
+	# 0.5.0: "Access requests" first - what the AI asks for (entry types, roles), waiting for the owner
+	if frappe.db.exists("DocType", REQUEST):
+		items.append({"type": "Section Break", "child": 0, "collapsible": 1, "label": "Access requests", "icon": "key-round"})
+		content.append({"id": "appreq", "type": "header", "data": {"text": "<b>Access requests</b>", "col": 12}})
+		for label, icon, card, card_filter, url in access_parts():
+			items.append({"type": "Link", "child": 1, "link_type": "URL", "label": label, "icon": icon, "url": url})
+			r = _upsert("Number Card", card, {
+				"label": card, "type": "Document Type", "document_type": REQUEST, "function": "Count",
+				"filters_json": json.dumps(card_filter), "is_public": 1, "show_percentage_stats": 0, "color": "#ECAD4B",
+			})
+			if r == "made":
+				made.append(card)
+			else:
+				updated += 1
+			cards.append(card)
+			n += 1
+			content.append({"id": f"appr{n}", "type": "number_card", "data": {"number_card_name": card, "col": 6}})
+		label, icon, _t, target = ALL_REQUESTS
+		items.append({"type": "Link", "child": 1, "link_type": "DocType", "link_to": target, "label": label, "icon": icon})
 	for label, short, icon, list_query, card_filter in sections(ai_user):
 		items.append({"type": "Section Break", "child": 0, "collapsible": 1, "label": label, "icon": icon})
 		n += 1
@@ -186,8 +241,9 @@ def ensure_approvals(doctypes, ai_user):
 	for dt in doctypes:
 		items.append({"type": "Link", "child": 1, "link_type": "DocType", "link_to": dt, "label": dt, "icon": icon_of(dt)})
 	items.append({"type": "Section Break", "child": 0, "collapsible": 1, "label": "Settings", "icon": "settings"})
-	items.append({"type": "Link", "child": 1, "link_type": "DocType", "link_to": "AI Access Settings",
-	              "label": "AI Access", "icon": "shield-lock"})
+	for label, icon, link_type, target in settings_links():
+		if frappe.db.exists("DocType", target):
+			items.append({"type": "Link", "child": 1, "link_type": "DocType", "link_to": target, "label": label, "icon": icon})
 
 	report = [f"Approvals: {len(doctypes)} entry types, {len(cards)} count cards ({len(made)} new, {updated} updated)"]
 	if not frappe.db.exists("Module Def", APPROVALS_MODULE):

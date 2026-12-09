@@ -27,6 +27,7 @@ from amv_core.amv_core.setup.constants import (
 	PRIVATE_TYPES,
 	REVOKE_ON_REMOVE,
 	ROLE_AI_READER,
+	ROLE_AI_REQUESTER,
 	SEED_RULES,
 )
 
@@ -179,8 +180,9 @@ def _enforce_lock_and_revoke(allowed_pairs):
 
 def apply_settings(settings):
 	report = []
-	if _ensure_role(ROLE_AI_READER):
-		report.append(f"role {ROLE_AI_READER} made")
+	for fixed_role in (ROLE_AI_READER, ROLE_AI_REQUESTER):
+		if _ensure_role(fixed_role):
+			report.append(f"role {fixed_role} made")
 	allowed, touched = set(), set()
 	for row in settings.rules:
 		role = drafter_role(row.area)
