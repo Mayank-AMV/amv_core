@@ -94,12 +94,17 @@ def access_parts():
 
 
 def settings_links():
-	"""0.5.0: Settings block of the menu - (label, icon, link type, target)."""
+	"""0.5.0: Settings block of the menu - (label, icon, link type, target). Plain DocType links: Frappe keeps the Approvals menu
+	open while a record is shown only if the menu links to its type (found 2 Dec 2026; 0.5.0 run 1: a URL row opened the request
+	inside the AMV Core menu)."""
 	return (
 		("AI Access", "shield-lock", "DocType", "AI Access Settings"),
-		("AI roles now", "clock", "URL", f"/desk/{route_of(ROLE_GRANT)}?status=Active"),
+		("AI roles now", "clock", "DocType", ROLE_GRANT),
 		("Access history", "history", "DocType", ACCESS_LOG),
 	)
+
+
+ALL_REQUESTS = ("All requests", "list-checks", "DocType", REQUEST)  # 0.5.0 run 2: keeps a request open inside Approvals
 
 
 def _upsert(doctype, name, values, new_only=None):
@@ -207,6 +212,8 @@ def ensure_approvals(doctypes, ai_user):
 			cards.append(card)
 			n += 1
 			content.append({"id": f"appr{n}", "type": "number_card", "data": {"number_card_name": card, "col": 6}})
+		label, icon, _t, target = ALL_REQUESTS
+		items.append({"type": "Link", "child": 1, "link_type": "DocType", "link_to": target, "label": label, "icon": icon})
 	for label, short, icon, list_query, card_filter in sections(ai_user):
 		items.append({"type": "Section Break", "child": 0, "collapsible": 1, "label": label, "icon": icon})
 		n += 1
@@ -235,10 +242,7 @@ def ensure_approvals(doctypes, ai_user):
 		items.append({"type": "Link", "child": 1, "link_type": "DocType", "link_to": dt, "label": dt, "icon": icon_of(dt)})
 	items.append({"type": "Section Break", "child": 0, "collapsible": 1, "label": "Settings", "icon": "settings"})
 	for label, icon, link_type, target in settings_links():
-		if link_type == "URL":
-			if frappe.db.exists("DocType", ROLE_GRANT):
-				items.append({"type": "Link", "child": 1, "link_type": "URL", "label": label, "icon": icon, "url": target})
-		elif frappe.db.exists("DocType", target):
+		if frappe.db.exists("DocType", target):
 			items.append({"type": "Link", "child": 1, "link_type": "DocType", "link_to": target, "label": label, "icon": icon})
 
 	report = [f"Approvals: {len(doctypes)} entry types, {len(cards)} count cards ({len(made)} new, {updated} updated)"]

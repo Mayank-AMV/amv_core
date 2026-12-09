@@ -85,8 +85,9 @@ def user_roles(user):
 
 
 def log(action, role=None, entry_type=None, request=None, detail=""):
+	by = "Administrator" if frappe.flags.amv_app_step else frappe.session.user  # the app's own checks are not the visitor's doing
 	frappe.get_doc({
-		"doctype": ACCESS_LOG, "logged_on": now_datetime(), "action": action, "by_user": frappe.session.user,
+		"doctype": ACCESS_LOG, "logged_on": now_datetime(), "action": action, "by_user": by,
 		"role": role, "entry_type": entry_type, "request": request, "detail": (detail or "")[:5000],
 	}).insert(ignore_permissions=True)
 
@@ -253,10 +254,37 @@ def remove_now(grant):
 
 # ---------- the scheduler: end times + the list kept true ----------
 
+CHECKED_KEY = "amv_core:ai_roles_checked"
+
+
+def check_roles_on_request():
+	"""0.5.0 run 2 (hooks.py before_request): the same check at most once a minute while anyone uses the site - the SANDBOX runs
+	with the scheduler OFF (15 Apps C2), so the timer alone never removed a test role there (found 9 Dec 2026, run 1). An ended
+	role is so removed before the AI's next call is handled, with or without the scheduler. Never stops a request."""
+	try:
+		if frappe.cache.get_value(CHECKED_KEY):
+			return
+		frappe.cache.set_value(CHECKED_KEY, 1, expires_in_sec=60)
+		check_roles()
+	except Exception:
+		frappe.db.rollback()
+		frappe.log_error(title="amv_core: AI roles check on request failed")
+
+
 def check_roles():
-	"""Every few minutes (hooks.py): remove roles whose end time has passed; list roles ticked or unticked by hand."""
+	"""Every few minutes (hooks.py) and on requests (above): remove roles whose end time has passed; list roles ticked or
+	unticked by hand."""
 	if not frappe.db.exists("DocType", ROLE_GRANT):
 		return
+	before = frappe.flags.amv_app_step
+	frappe.flags.amv_app_step = True
+	try:
+		_check_roles()
+	finally:
+		frappe.flags.amv_app_step = before
+
+
+def _check_roles():
 	user = ai_user()
 	if not frappe.db.exists("User", user):
 		return

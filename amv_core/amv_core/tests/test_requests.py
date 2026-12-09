@@ -10,7 +10,7 @@ from frappe.utils import add_to_date, get_datetime
 
 from amv_core.amv_core.setup.ai_access import refusal_reason
 from amv_core.amv_core.setup.ai_requests import NOT_LISTED, ai_user, approve, reject, remove_now, role_refusal, site_kind, user_roles
-from amv_core.amv_core.setup.approvals import access_parts, settings_links
+from amv_core.amv_core.setup.approvals import ALL_REQUESTS, access_parts, settings_links
 from amv_core.amv_core.setup.constants import (
 	ACCESS_LOG,
 	APPROVALS,
@@ -120,6 +120,14 @@ class TestRecords(UnitTestCase):
 
 	def test_role_end_check_is_scheduled(self):
 		self.assertIn("amv_core.amv_core.setup.ai_requests.check_roles", frappe.get_hooks("scheduler_events").get("all", []))
+		# run 2: also on use, because the sandbox's scheduler is off
+		self.assertIn("amv_core.amv_core.setup.ai_requests.check_roles_on_request", frappe.get_hooks("before_request"))
+
+	def test_no_ended_role_left_active(self):
+		# the role check has run at the migrate (and on every use since): no active grant is past its end time
+		late = frappe.get_all(ROLE_GRANT, filters={"status": "Active", "until": ["<=", frappe.utils.now_datetime()]},
+		                      pluck="role")
+		self.assertEqual(late, [], f"ended roles still active: {late}")
 
 
 class TestAIRolesNow(UnitTestCase):
@@ -150,8 +158,15 @@ class TestApprovalsMenu(UnitTestCase):
 		order, seen = self._menu()
 		self.assertEqual(order[:2], ["Access requests", "Drafts for approval"])
 		self.assertEqual(order[-1], "Settings")
-		self.assertEqual(seen.get("Access requests"), [p[0] for p in access_parts()])
+		self.assertEqual(seen.get("Access requests"), [p[0] for p in access_parts()] + [ALL_REQUESTS[0]])
 		self.assertEqual(seen.get("Settings"), [s[0] for s in settings_links()])
+
+	def test_every_new_record_type_has_a_doctype_row(self):
+		# 0.5.0 run 1 (owner): a request opened inside the AMV Core menu - Frappe keeps Approvals open only for types it links to
+		linked = set(frappe.get_all("Sidebar Item", filters={"parent": APPROVALS, "parenttype": "Sidebar", "link_type": "DocType"},
+		                            pluck="link_to"))
+		for dt in (REQUEST, ROLE_GRANT, ACCESS_LOG):
+			self.assertIn(dt, linked, f"Approvals menu has no DocType row for {dt}")
 
 	def test_access_cards_on_the_dashboard(self):
 		linked = set(frappe.get_all("Workspace Number Card", filters={"parent": APPROVALS}, pluck="number_card_name"))

@@ -18,6 +18,10 @@ modules use live in the shared module "AMV Core". One version number for the who
   when, why. Never edited or deleted.
 - Approvals page: new block **Access requests** (Entry types, Roles - count cards and menu rows) at the top; Settings now holds
   AI Access, AI roles now, Access history.
+- Sandbox run 1 findings, fixed: (1) a request or role opened inside the AMV Core menu - the menu now has plain links to the
+  three new record types ("All requests", "AI roles now", "Access history"), so Approvals stays open; (2) the sandbox runs with
+  the scheduler off, so an ended test role was never removed there - the role check now also runs at most once a minute while
+  the site is used (every call of the AI included), with or without the scheduler.
 - New tests (read-only): every limit on live and sandbox, who may ask and who may decide, history never deletable, every AI role
   listed, menu order and cards.
 ## 0.4.2 - Approvals menu in Frappe 16.62's current records (December 2026)
