@@ -2,16 +2,24 @@
 ("AI Access" settings page): every row with "On Approvals" ticked gets its count cards and its links (owner 3 Dec 2026: "ai draft
 and i approve").
 
-Builds or updates: count cards (3 per entry type) -> dashboard page "Pending approvals" (Workspace "Approvals") -> left menu
-(Workspace Sidebar "Approvals": dashboard link, Drafts for approval / To cancel / Amendments for approval, All entries, the settings
-page) -> home icon "Approvals". Records of these names made by the old approvals-icon.sh are updated in place. The home icon is made
-once and then left alone (if the owner hides it, it stays hidden). Cards of a removed type stay (unused); nothing is deleted.
+Builds or updates: module "Approvals" -> count cards (3 per entry type) -> dashboard page "Pending approvals" (Workspace
+"Approvals", kept in module Approvals) -> left menu (Sidebar "Approvals": dashboard link, Drafts for approval / To cancel /
+Amendments for approval, All entries, the settings page) -> home icon "Approvals". Records of these names made earlier by hand, by
+Frappe's v16 conversion or by a one-time script are taken over and updated in place. The home icon is made once and then left alone
+(if the owner hides it, it stays hidden). Cards of a removed type stay (unused); nothing is deleted.
+
+0.4.2 (9 Dec 2026, issues 157 + 289): Frappe 16.62 shows the left menu from the NEW record type "Sidebar"; the old "Workspace
+Sidebar" is an archive that nothing reads and that refuses every save outside a migrate ("is an archive of the previous navigation")
+- 0.4.1 still wrote it, so saving the AI Access page failed and the menu could not change. Now: the old record is never touched; the
+menu is written to Sidebar "Approvals" as a system step (the web form allows that record only in developer mode); the page always
+sits in module "Approvals" (a NEW page on live once opened inside the AMV Core menu). Each part reports clearly if it fails.
 """
 
 import json
 from urllib.parse import quote
 
 import frappe
+from frappe.utils import strip_html
 
 from amv_core.amv_core.setup.constants import APPROVALS, DEFAULT_ICON, OLD_TEST_ICON
 
@@ -74,23 +82,69 @@ def _upsert(doctype, name, values, new_only=None):
 	return "made"
 
 
-# A new Workspace needs a module (Frappe 16.62 makes it mandatory - 3 Dec 2026 the first live run failed here; the sandbox page
-# was made under Frappe 16.29, which did not ask). standard 0 = a page of this site, not of an app's files: Frappe's migrate removes
-# public STANDARD pages that have no file in an app, so a standard page would be deleted on every migrate.
-APPROVALS_MODULE = "AMV Core"
+# A Workspace needs a module (Frappe 16.62 makes it mandatory - 3 Dec 2026 the first live run failed here; the sandbox page
+# was made under Frappe 16.29, which did not ask). The module also decides which left menu opens with the page: 0.4.1 put a new page
+# in "AMV Core", so live opened Approvals inside the AMV Core menu (issue 157). 0.4.2: the app makes its own module "Approvals"
+# (custom, as the one made on both sites on 4 Dec) and keeps the page AND the menu in it on every apply.
+# standard 0 = a page of this site, not of an app's files: Frappe's migrate removes public STANDARD pages that have no file in an
+# app, so a standard page would be deleted on every migrate.
+APPROVALS_MODULE = APPROVALS
+MODULE_APP = "erpnext"  # the app name the 4 Dec module carries on both sites - a new site gets the same, so the sites compare equal
+
+# every menu row is written in full, with the values Frappe's own conversion wrote on 3 Dec (so today's menu compares equal)
+ROW_DEFAULTS = {"added": 0, "collapsible": 1, "hidden": 0, "indent": 0, "is_default_module": 0, "keep_closed": 0,
+                "open_in_new_tab": 1, "show_arrow": 0}
+
+
+def module_values():
+	return {"module_name": APPROVALS_MODULE, "custom": 1, "app_name": MODULE_APP}
 
 
 def workspace_values(content, cards):
 	"""(values set every time, values set only when the page is made) for the Approvals dashboard page."""
 	values = {
 		"label": APPROVALS, "title": APPROVALS, "public": 1, "type": "Workspace", "icon": "inbox",
+		"module": APPROVALS_MODULE,  # 0.4.2: every time, not only when made (issue 157)
 		"content": json.dumps(content), "number_cards": [{"number_card_name": c, "label": c} for c in cards],
 	}
-	return values, {"module": APPROVALS_MODULE, "standard": 0}
+	return values, {"standard": 0}
 
 
 def sidebar_values(items):
-	return {"title": APPROVALS, "header_icon": "inbox", "standard": 0, "items": items}
+	"""The left menu: Frappe 16.62's record type "Sidebar" (named by its title)."""
+	return {"title": APPROVALS, "module": APPROVALS_MODULE, "header_icon": "inbox", "standard": 0,
+	        "items": [{**ROW_DEFAULTS, **i} for i in items]}
+
+
+def _save_menu(values):
+	"""Sidebar "Approvals" made or updated as a SYSTEM step. Frappe 16.62 lets a Sidebar be saved outside developer mode only by a
+	system step (its own flags: import, fixtures, migrate, install, patch) - the same way its v16 conversion made this record on
+	3 Dec. The mark is set only around this one save and put back at once."""
+	before = frappe.flags.in_patch
+	frappe.flags.in_patch = True
+	try:
+		if frappe.db.exists("Sidebar", APPROVALS):
+			doc = frappe.get_doc("Sidebar", APPROVALS)
+			doc.update({k: v for k, v in values.items() if k != "items"})
+			doc.set("items", [])
+			for row in values["items"]:
+				doc.append("items", row)
+			doc.save(ignore_permissions=True)
+			return "updated"
+		frappe.get_doc({"doctype": "Sidebar", **values}).insert(ignore_permissions=True, ignore_links=True)
+		return "made"
+	finally:
+		frappe.flags.in_patch = before
+
+
+def _part(name, step):
+	"""Run one part; if Frappe refuses it, say WHICH part and why (0.4.1 showed only Frappe's bare "Not Editable")."""
+	try:
+		return step()
+	except Exception as e:
+		reason = strip_html(str(e)) or type(e).__name__
+		frappe.throw(f"Approvals: the {name} could not be saved - {reason}. Nothing was changed.",
+		             title="Approvals not updated")
 
 
 def icon_values():
@@ -136,11 +190,19 @@ def ensure_approvals(doctypes, ai_user):
 	              "label": "AI Access", "icon": "shield-lock"})
 
 	report = [f"Approvals: {len(doctypes)} entry types, {len(cards)} count cards ({len(made)} new, {updated} updated)"]
+	if not frappe.db.exists("Module Def", APPROVALS_MODULE):
+		_part("module", lambda: frappe.get_doc({"doctype": "Module Def", **module_values()}).insert(ignore_permissions=True))
+		report.append(f"module {APPROVALS_MODULE} made")
 	ws_values, ws_new = workspace_values(content, cards)
-	report.append("Approvals dashboard " + _upsert("Workspace", APPROVALS, ws_values, new_only=ws_new))
-	report.append("Approvals left menu " + _upsert("Workspace Sidebar", APPROVALS, sidebar_values(items)))
+	report.append("Approvals dashboard " + _part(
+		"dashboard page", lambda: _upsert("Workspace", APPROVALS, ws_values, new_only=ws_new)))
+	# the old "Workspace Sidebar" Approvals is an archive (Frappe 16.62) - never written again, never deleted
+	report.append("Approvals left menu " + _part("left menu", lambda: _save_menu(sidebar_values(items))))
 	if not frappe.db.exists("Desktop Icon", APPROVALS):
-		frappe.get_doc({"doctype": "Desktop Icon", **icon_values()}).insert(ignore_permissions=True)
+		# Desktop Icon is itself marked old in Frappe 16.62 and still links to the archive type; a NEW site has no archived menu
+		# record to link to, so links are not checked here (both of today's sites already have the icon and are left alone)
+		_part("home icon", lambda: frappe.get_doc({"doctype": "Desktop Icon", **icon_values()}).insert(
+			ignore_permissions=True, ignore_links=True))
 		report.append("Approvals home icon made")
 	if frappe.db.exists("Desktop Icon", OLD_TEST_ICON) and not frappe.db.get_value("Desktop Icon", OLD_TEST_ICON, "hidden"):
 		frappe.db.set_value("Desktop Icon", OLD_TEST_ICON, "hidden", 1)

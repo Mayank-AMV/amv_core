@@ -3,6 +3,19 @@
 amv_core is the ONE Frappe app for every Lantav addition to the ERPNext stack. Each need is its own module; pieces several
 modules use live in the shared module "AMV Core". One version number for the whole app (the Git tag).
 
+## 0.4.2 - Approvals menu in Frappe 16.62's current records (December 2026)
+
+### Module AMV Core
+- Fix: saving the AI Access page failed with "Approvals is an archive of the previous navigation and can no longer be edited".
+  Frappe 16.62 reads the left menu from the record type **Sidebar**; the old **Workspace Sidebar** is a read-only archive. The
+  app now writes the menu to Sidebar "Approvals" (as a system step, the way Frappe's own v16 conversion made it) and never
+  touches the archived record. A menu made earlier by the conversion or by hand is taken over in place (same name, same rows).
+- Fix: the Approvals page and menu always sit in the app's own module "Approvals" (made if missing), so a page made new on a
+  site no longer opens inside another module's menu.
+- Each part (module, dashboard page, left menu, home icon) now says which part failed and why, instead of a bare refusal.
+- New tests: page and menu in module Approvals; every shown entry type appears in all four menu sections; the system-step mark
+  is never left on.
+
 ## 0.4.1 - Approvals page on a new site (December 2026)
 
 ### Module AMV Core
