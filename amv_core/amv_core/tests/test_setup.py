@@ -14,7 +14,15 @@ from amv_core.amv_core.setup.ai_access import (
 	read_refusal,
 	refusal_reason,
 )
-from amv_core.amv_core.setup.approvals import card_names, icon_values, route_of, sidebar_values, workspace_values
+from amv_core.amv_core.setup.approvals import (
+	APPROVALS_MODULE,
+	card_names,
+	icon_values,
+	module_values,
+	route_of,
+	sidebar_values,
+	workspace_values,
+)
 from amv_core.amv_core.setup.constants import AI_DRAFTER_NEVER, AI_DRAFTER_RIGHTS, APPROVALS, ROLE_AI_READER
 
 APP_DOCTYPES = (
@@ -156,10 +164,11 @@ class TestApprovalsPage(UnitTestCase):
 		# Builds each part as it would be made on a new site and asks Frappe which required fields are empty; nothing is saved.
 		ws_values, ws_new = workspace_values([], [])
 		self.assertEqual(ws_new["standard"], 0)  # a standard page without an app file is deleted by every migrate
-		self.assertTrue(frappe.db.exists("Module Def", ws_new["module"]))
+		self.assertEqual(ws_values["module"], APPROVALS_MODULE)  # 0.4.2: set every time (issue 157)
 		for doctype, values in (
+			("Module Def", module_values()),
 			("Workspace", {**ws_values, **ws_new}),
-			("Workspace Sidebar", sidebar_values([])),
+			("Sidebar", sidebar_values([{"type": "Link", "label": "x", "link_type": "URL", "url": "/desk"}])),
 			("Desktop Icon", icon_values()),
 		):
 			doc = frappe.get_doc({"doctype": doctype, **values})
@@ -167,9 +176,33 @@ class TestApprovalsPage(UnitTestCase):
 			self.assertEqual(missing, [], f"new {doctype} lacks required fields")
 
 	def test_parts_exist(self):
+		# 0.4.2: the menu is the NEW record type "Sidebar" (Frappe 16.62); "Workspace Sidebar" is an archive nobody reads
+		self.assertTrue(frappe.db.exists("Module Def", APPROVALS_MODULE))
 		self.assertTrue(frappe.db.exists("Workspace", APPROVALS))
-		self.assertTrue(frappe.db.exists("Workspace Sidebar", APPROVALS))
+		self.assertTrue(frappe.db.exists("Sidebar", APPROVALS))
 		self.assertTrue(frappe.db.exists("Desktop Icon", APPROVALS))
+
+	def test_page_and_menu_in_the_approvals_module(self):
+		# issue 157: a page in another module opens inside that module's menu (live opened Approvals in the AMV Core menu)
+		self.assertEqual(frappe.db.get_value("Workspace", APPROVALS, "module"), APPROVALS_MODULE)
+		self.assertEqual(frappe.db.get_value("Sidebar", APPROVALS, "module"), APPROVALS_MODULE)
+
+	def test_menu_follows_the_table(self):
+		# issue 289: the menu was frozen (written to the archive). Every shown entry type is in all four sections of the LIVE menu.
+		shown = [row.entry_type for row in _rules() if row.show_on_approvals and refusal_reason(row.entry_type) is None]
+		items = frappe.get_all("Sidebar Item", filters={"parent": APPROVALS, "parenttype": "Sidebar"},
+		                       fields=["type", "label", "link_type", "link_to", "url"], order_by="idx")
+		section, seen = None, {}
+		for i in items:
+			if i.type == "Section Break":
+				section = i.label
+				continue
+			seen.setdefault(section, set()).add(i.label)
+		for sec in ("Drafts for approval", "To cancel", "Amendments for approval", "All entries"):
+			for dt in shown:
+				self.assertIn(dt, seen.get(sec, set()), f"menu '{sec}' lacks {dt}")
+		self.assertIn("AI Access", seen.get("Settings", set()))
+		self.assertFalse(frappe.flags.in_patch, "the system-step mark must never stay on after the menu is saved")
 
 	def test_cards_follow_the_table(self):
 		shown = [row.entry_type for row in _rules() if row.show_on_approvals]

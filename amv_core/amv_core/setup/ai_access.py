@@ -145,7 +145,10 @@ def _set(doctype, role, right, value):
 
 def _grant(doctype, role):
 	changed = []
-	add_permission(doctype=doctype, role=role, permlevel=0)  # copies the standard rows first; returns at once if the row exists
+	# copies the standard rows first. 0.4.2: called only when the role has no row yet - for an existing row Frappe pops up
+	# "Rule for this doctype, role, permlevel and if-owner combination already exists" on every save of the page
+	if not _ai_row(doctype, role):
+		add_permission(doctype=doctype, role=role, permlevel=0)
 	row = _ai_row(doctype, role) or {}
 	for right in AI_DRAFTER_RIGHTS:
 		if not row.get(right):
