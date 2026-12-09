@@ -125,8 +125,9 @@ class TestRecords(UnitTestCase):
 
 	def test_no_ended_role_left_active(self):
 		# the role check has run at the migrate (and on every use since): no active grant is past its end time
-		late = frappe.get_all(ROLE_GRANT, filters={"status": "Active", "until": ["<=", frappe.utils.now_datetime()]},
-		                      pluck="role")
+		# run 2 lesson: Frappe's "<=" on a date field counts an EMPTY date as the oldest date, so "until done" roles matched
+		late = frappe.get_all(ROLE_GRANT, filters=[["status", "=", "Active"], ["until", "is", "set"],
+		                                           ["until", "<=", frappe.utils.now_datetime()]], pluck="role")
 		self.assertEqual(late, [], f"ended roles still active: {late}")
 
 
