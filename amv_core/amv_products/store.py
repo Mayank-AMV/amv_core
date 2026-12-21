@@ -78,13 +78,14 @@ def change_item(name, values):
 
 
 def ensure_lists(fields):
-	if not frappe.db.exists("Brand", fields["brand"]):
-		frappe.get_doc({"doctype": "Brand", "brand": fields["brand"]}).insert(ignore_permissions=True)
-	if not frappe.db.exists("Item Group", fields["item_group"]):
+	"""fields: a dict or a record - a Frappe record has .get but not [ ]."""
+	if not frappe.db.exists("Brand", fields.get("brand")):
+		frappe.get_doc({"doctype": "Brand", "brand": fields.get("brand")}).insert(ignore_permissions=True)
+	if not frappe.db.exists("Item Group", fields.get("item_group")):
 		top = get_root_of("Item Group")
 		if not top:
 			raise FeedError("ERPNext has no top item group")
-		frappe.get_doc({"doctype": "Item Group", "item_group_name": fields["item_group"], "parent_item_group": top,
+		frappe.get_doc({"doctype": "Item Group", "item_group_name": fields.get("item_group"), "parent_item_group": top,
 		                "is_group": 0}).insert(ignore_permissions=True)
 
 
