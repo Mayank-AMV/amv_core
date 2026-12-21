@@ -13,6 +13,12 @@ modules use live in the shared module "AMV Core". One version number for the who
 - New door for n8n: `amv_core.amv_products.feed.receive_item`, one item per call. It makes a new item DISABLED and never touches that
   switch again; code, name, group, brand and unit change only while the item is on no document (else flagged); a confirmed HSN is kept;
   a new price is a new dated row. Anything it does not know is refused.
+- New page **Products** with its own icon and menu (AMV Products), for the owner only: approve clean products of a type together and the
+  others one at a time with the reason shown; check the HSN with the brand's bill (same = confirmed, different = the owner decides);
+  add a dated price; suggest a correction (made at the source, comes back through the PIM); switch off; flagged changes and refused
+  lines; the state of the last feed run. The Approvals page counts the waiting products and links here.
+- New field **Approval** on Item (Waiting, Approved, Switched off). New records **AMV Product Log** (history, never changed or deleted)
+  and **PIM Feed Run** (one per run: `start_run`, `receive_item`, `finish_run`).
 - New role **PIM Feed** for n8n's login: reads items, prices, groups and brands, may call that door - no right to change anything itself.
 - Tests: the rules without a database; the door against the real site, every test rolled back, on the sandbox only.
 ## 0.5.0 - The AI asks, the owner approves: access requests and AI roles (December 2026)

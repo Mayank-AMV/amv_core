@@ -93,6 +93,16 @@ def access_parts():
 	return out
 
 
+PRODUCTS_CARD = "Waiting - Products"
+PRODUCTS_PAGE = "product-desk"
+
+
+def products_part():
+	"""0.6.0: how many products from the PIM wait - counted here, decided on the AMV Products page: (label, icon, card, filter, address)."""
+	return ("Products to approve", "package", PRODUCTS_CARD,
+	        [["Item", "lantav_approval", "=", "Waiting", False], ["Item", "disabled", "=", "1", False]], f"/desk/{PRODUCTS_PAGE}")
+
+
 def settings_links():
 	"""0.5.0: Settings block of the menu - (label, icon, link type, target). Plain DocType links: Frappe keeps the Approvals menu
 	open while a record is shown only if the menu links to its type (found 2 Dec 2026; 0.5.0 run 1: a URL row opened the request
@@ -214,6 +224,22 @@ def ensure_approvals(doctypes, ai_user):
 			content.append({"id": f"appr{n}", "type": "number_card", "data": {"number_card_name": card, "col": 6}})
 		label, icon, _t, target = ALL_REQUESTS
 		items.append({"type": "Link", "child": 1, "link_type": "DocType", "link_to": target, "label": label, "icon": icon})
+	if frappe.db.exists("Page", PRODUCTS_PAGE) and frappe.get_meta("Item").has_field("lantav_approval"):
+		label, icon, card, card_filter, url = products_part()
+		items.append({"type": "Section Break", "child": 0, "collapsible": 1, "label": "Products", "icon": icon})
+		items.append({"type": "Link", "child": 1, "link_type": "URL", "label": label, "icon": icon, "url": url})
+		content.append({"id": "appprod", "type": "header", "data": {"text": "<b>Products</b>", "col": 12}})
+		r = _upsert("Number Card", card, {
+			"label": card, "type": "Document Type", "document_type": "Item", "function": "Count",
+			"filters_json": json.dumps(card_filter), "is_public": 1, "show_percentage_stats": 0, "color": "#ECAD4B",
+		})
+		if r == "made":
+			made.append(card)
+		else:
+			updated += 1
+		cards.append(card)
+		n += 1
+		content.append({"id": f"appr{n}", "type": "number_card", "data": {"number_card_name": card, "col": 6}})
 	for label, short, icon, list_query, card_filter in sections(ai_user):
 		items.append({"type": "Section Break", "child": 0, "collapsible": 1, "label": label, "icon": icon})
 		n += 1

@@ -268,8 +268,8 @@ before_request = ["amv_core.amv_core.setup.ai_requests.check_roles_on_request"]
 # 0.3.0: after every migrate - the AI Access settings page (area roles + rights) and the Approvals page (module AMV Core, shared by all modules)
 # 0.6.0: + the PIM fields on Item, the price list MRP and the rights of the role PIM Feed (module AMV Products)
 after_migrate = [
+	"amv_core.amv_products.setup.item_fields.run",  # first: the Approvals page counts products by a field made here
 	"amv_core.amv_core.setup.after_migrate.run",
-	"amv_core.amv_products.setup.item_fields.run",
 ]
 
 # Fixtures

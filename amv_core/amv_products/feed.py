@@ -1,6 +1,8 @@
 """AMV Products - the ONE door for products coming from the PIM. n8n calls receive_item once per sellable line:
 
-    POST /api/method/amv_core.amv_products.feed.receive_item   {"item": {...}}
+    POST /api/method/amv_core.amv_products.feed.start_run      {"expected": 8}            -> the run's name
+    POST /api/method/amv_core.amv_products.feed.receive_item   {"item": {...}, "run": "..."}
+    POST /api/method/amv_core.amv_products.feed.finish_run     {"run": "..."}
 
 The caller needs the role "PIM Feed", which itself has no right to change anything: every change goes through the rules in rules.py.
 A new item is always disabled. Nothing here enables, deletes or submits. One line = one transaction: an error leaves nothing behind.
@@ -11,9 +13,11 @@ import json
 import frappe
 from frappe import _
 from frappe.model.rename_doc import get_link_fields, rename_doc
+from frappe.utils import cint, strip_html
 from frappe.utils.nestedset import get_root_of
 
-from amv_core.amv_products.rules import FeedError, clean, plan_changes, plan_price
+from amv_core.amv_products import notes
+from amv_core.amv_products.rules import APPROVAL_WAITING, FeedError, clean, plan_changes, plan_price
 
 ROLE = "PIM Feed"
 ITEM_FIELDS = ("name", "item_code", "item_name", "item_group", "brand", "stock_uom", "gst_hsn_code", "disabled", "lantav_id",
@@ -23,17 +27,60 @@ OWN_RECORDS = {"Item", "Item Price", "Bin"}
 
 
 @frappe.whitelist(methods=["POST"])
-def receive_item(item):
-	frappe.only_for((ROLE, "System Manager"))
-	if isinstance(item, str):
-		try:
-			item = json.loads(item)
-		except ValueError:
-			frappe.throw(_("The item is not readable JSON"))
+def receive_item(item, run=None):
+	_feed_only(run)
+	lantav_id = ""
 	try:
-		return take(item)
-	except FeedError as e:
-		frappe.throw(str(e), title=_("PIM feed"))
+		if isinstance(item, str):
+			try:
+				item = json.loads(item)
+			except ValueError:
+				raise FeedError("the item is not readable JSON") from None
+		if isinstance(item, dict):
+			lantav_id = str(item.get("lantav_id") or "")[:140]
+		result = take(item)
+	except Exception as e:
+		# nothing of the line stays; only the refusal is kept, so the owner sees it on the Products page
+		reason = strip_html(str(e)) or type(e).__name__
+		frappe.db.rollback()
+		notes.note(notes.REFUSED, reason, lantav_id=lantav_id)
+		if run:
+			notes.count(run, "refused")
+		_keep()
+		if isinstance(e, FeedError):
+			frappe.throw(str(e), title=_("PIM feed"))
+		raise
+	for flag in result["flags"]:
+		notes.note(notes.FLAG, flag, result["item"], result["lantav_id"])
+	notes.close_refusals(result["lantav_id"])
+	if run:
+		notes.count(run, result["result"], *(["flagged"] if result["flags"] else []))
+	return result
+
+
+@frappe.whitelist(methods=["POST"])
+def start_run(expected):
+	_feed_only()
+	if cint(expected) < 1:
+		frappe.throw(_("Say how many lines will come"), title=_("PIM feed"))
+	return notes.start(cint(expected))
+
+
+@frappe.whitelist(methods=["POST"])
+def finish_run(run):
+	_feed_only(run)
+	notes.finish(run)
+	return run
+
+
+def _feed_only(run=None):
+	frappe.only_for((ROLE, "System Manager"))
+	if run and (not isinstance(run, str) or frappe.db.get_value(notes.RUN, run, ["name", "finished_on"]) != (run, None)):
+		frappe.throw(_("This feed run is not open"), title=_("PIM feed"))
+
+
+def _keep():
+	frappe.db.commit()
 
 
 def take(payload):
@@ -81,7 +128,8 @@ def _make(fields):
 	if frappe.db.exists("Item", fields["item_code"]):
 		raise FeedError(f"item {fields['item_code']} exists already, with another or no own ID - look at it by hand")
 	_ensure_lists(fields)
-	doc = frappe.get_doc({"doctype": "Item", "disabled": 1, "is_stock_item": 1, **fields})
+	doc = frappe.get_doc({"doctype": "Item", "is_stock_item": 1, **fields, "disabled": 1,
+	                      "lantav_approval": APPROVAL_WAITING})
 	doc.insert(ignore_permissions=True)
 	return _result(doc.name, fields, "made")
 

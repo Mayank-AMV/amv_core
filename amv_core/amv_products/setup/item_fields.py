@@ -7,7 +7,7 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.permissions import add_permission, update_permission_property
 
-from amv_core.amv_products.rules import HSN_STATUSES, PRICE_STATUSES, SUPPLY_STATUSES
+from amv_core.amv_products.rules import APPROVAL_STATUSES, HSN_STATUSES, PRICE_STATUSES, SUPPLY_STATUSES
 
 MODULE = "AMV Products"
 ROLE = "PIM Feed"
@@ -21,8 +21,8 @@ def _select(options):
 
 
 def item_fields():
-	"""In this order, in one block of the Item form. All are filled by the feed and only read on the form, except the HSN status,
-	which the owner sets to Confirmed after the brand's purchase invoice."""
+	"""In this order, in one block of the Item form. All are only read on the form: the feed fills them, and the owner
+	decides approval and HSN on the AMV Products page, so every decision is in the history."""
 	read = {"read_only": 1, "no_copy": 1, "module": MODULE}
 	return [
 		{"fieldname": "lantav_product_section", "label": "From the PIM", "fieldtype": "Section Break",
@@ -31,11 +31,14 @@ def item_fields():
 		 "insert_after": "lantav_product_section", "description": "Links this item to the PIM. Never changes.", **read},
 		{"fieldname": "lantav_supply_status", "label": "Supply status", "fieldtype": "Select", "options": _select(SUPPLY_STATUSES),
 		 "in_standard_filter": 1, "insert_after": "lantav_id", **read},
-		{"fieldname": "lantav_product_column", "fieldtype": "Column Break", "insert_after": "lantav_supply_status",
+		{"fieldname": "lantav_approval", "label": "Approval", "fieldtype": "Select", "options": _select(APPROVAL_STATUSES),
+		 "in_standard_filter": 1, "insert_after": "lantav_supply_status",
+		 "description": "Decided on the AMV Products page.", **read},
+		{"fieldname": "lantav_product_column", "fieldtype": "Column Break", "insert_after": "lantav_approval",
 		 "module": MODULE},
 		{"fieldname": "lantav_hsn_status", "label": "HSN status", "fieldtype": "Select", "options": _select(HSN_STATUSES),
-		 "in_standard_filter": 1, "no_copy": 1, "module": MODULE, "insert_after": "lantav_product_column",
-		 "description": "Confirmed = checked with the brand's purchase invoice; the feed then leaves the HSN alone."},
+		 "in_standard_filter": 1, "insert_after": "lantav_product_column",
+		 "description": "Confirmed = checked with the brand's purchase invoice; the feed then leaves the HSN alone.", **read},
 		{"fieldname": "lantav_price_status", "label": "Price status", "fieldtype": "Select", "options": _select(PRICE_STATUSES),
 		 "insert_after": "lantav_hsn_status", **read},
 		{"fieldname": "lantav_source_note", "label": "HSN and price taken from", "fieldtype": "Small Text",

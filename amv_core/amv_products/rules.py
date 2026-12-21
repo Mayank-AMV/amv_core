@@ -45,7 +45,7 @@ def _text(payload, key, needed=True):
 	return value
 
 
-def _price(row):
+def check_price(row):
 	if not isinstance(row, dict) or set(row) != {"kind", "rate", "valid_from"}:
 		raise FeedError("a price needs exactly kind, rate and valid_from")
 	if row["kind"] not in PRICE_LISTS:
@@ -78,7 +78,7 @@ def clean(payload):
 	rows = payload.get("prices") or []
 	if not isinstance(rows, list):
 		raise FeedError("prices: a list expected")
-	prices = [_price(r) for r in rows]
+	prices = [check_price(r) for r in rows]
 	if len({p["price_list"] for p in prices}) != len(prices):
 		raise FeedError("the same kind of price twice")
 	if prices and fields["lantav_price_status"] == "On request":
@@ -123,3 +123,69 @@ def plan_price(rows, new):
 	if new["valid_from"] == last_date:
 		return f"{new['price_list']}: another price already stands with the same date {last_date} - kept"
 	return f"{new['price_list']}: the feed's price list ({new['valid_from']}) is older than the item's ({last_date}) - kept"
+
+
+# ---- the Products page: what the owner decides ----------------------------------------------------------------------------------
+
+APPROVAL_WAITING, APPROVAL_APPROVED, APPROVAL_OFF = "Waiting", "Approved", "Switched off"
+APPROVAL_STATUSES = (APPROVAL_WAITING, APPROVAL_APPROVED, APPROVAL_OFF)
+RUN_SILENT_MINUTES = 15  # a run without a new line for this long, and never finished, has stopped
+
+
+def current_price(rows, today):
+	"""The price that counts today: the newest row dated today or before, else the first one coming. None if there is no row."""
+	dated = sorted(((str(r.get("valid_from") or ""), round(float(r["rate"]), 2)) for r in rows))
+	if not dated:
+		return None
+	past = [r for r in dated if r[0] <= str(today)]
+	return past[-1][1] if past else dated[0][1]
+
+
+def reasons_to_look(item, basic, mrp):
+	"""Why a waiting product must be looked at singly; an empty list = clean, may be approved with its whole type."""
+	reasons = []
+	if item.get("lantav_supply_status") == "Doubt":
+		reasons.append("Code not sure")
+	elif item.get("lantav_supply_status") != "Orderable":
+		reasons.append("Ask Interio")
+	if not item.get("item_code") or item.get("item_code") == item.get("lantav_id"):
+		reasons.append("No brand code")
+	if item.get("lantav_hsn_status") not in (HSN_PROVISIONAL, HSN_CONFIRMED):
+		reasons.append("HSN estimated")
+	if item.get("lantav_price_status") == "On request" or not basic:
+		reasons.append("No price")
+	else:
+		if item.get("lantav_price_status") != "Price list":
+			reasons.append("Price provisional")
+		if not mrp:
+			reasons.append("No MRP")
+		elif mrp < basic:
+			reasons.append("MRP lower than price")
+	return reasons
+
+
+def clean_hsn(value):
+	value = re.sub(r"[\s.]", "", str(value or ""))
+	if not re.fullmatch(r"\d{6}|\d{8}", value):
+		raise FeedError("Enter the 6 or 8 digits of the HSN")
+	return value
+
+
+def clean_reason(value, what="reason"):
+	value = re.sub(r"\s+", " ", str(value or "")).strip()
+	if len(value) < 3:
+		raise FeedError(f"Enter the {what}")
+	if len(value) > 500:
+		raise FeedError(f"The {what} is longer than 500 characters")
+	return value
+
+
+def run_state(run, now):
+	"""One feed run in words. `run`: expected, made, changed, unchanged, refused, finished_on, last_line_on (datetimes)."""
+	lines = sum(int(run.get(k) or 0) for k in ("made", "changed", "unchanged", "refused"))
+	expected = int(run.get("expected") or 0)
+	if run.get("finished_on"):
+		return "Finished" if lines == expected else f"Finished, but {lines} of {expected} lines came"
+	if (now - run["last_line_on"]).total_seconds() > RUN_SILENT_MINUTES * 60:
+		return f"Stopped after {lines} of {expected} lines"
+	return "Running"

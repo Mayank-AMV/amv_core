@@ -1,0 +1,55 @@
+"""AMV Products - the rules behind the Products page, without a database."""
+
+from datetime import datetime, timedelta
+
+from frappe.tests import UnitTestCase
+
+from amv_core.amv_products.rules import FeedError, clean_hsn, clean_reason, current_price, reasons_to_look, run_state
+
+GOOD = {"item_code": "MAKER-1", "lantav_id": "ABC-V1", "lantav_supply_status": "Orderable", "lantav_hsn_status": "Provisional",
+        "lantav_price_status": "Price list"}
+NOW = datetime(2026, 12, 21, 12, 0)
+
+
+class TestDeskRules(UnitTestCase):
+	def test_clean_product(self):
+		self.assertEqual(reasons_to_look(GOOD, 100, 118), [])
+		self.assertEqual(reasons_to_look({**GOOD, "lantav_hsn_status": "Confirmed"}, 100, 100), [])
+
+	def test_every_reason(self):
+		for change, basic, mrp, reason in (
+			({"lantav_supply_status": "Doubt"}, 100, 118, "Code not sure"),
+			({"lantav_supply_status": "Ask Interio"}, 100, 118, "Ask Interio"),
+			({"lantav_supply_status": None}, 100, 118, "Ask Interio"),
+			({"item_code": "ABC-V1"}, 100, 118, "No brand code"),
+			({"lantav_hsn_status": "Estimated"}, 100, 118, "HSN estimated"),
+			({"lantav_hsn_status": None}, 100, 118, "HSN estimated"),
+			({"lantav_price_status": "On request"}, None, None, "No price"),
+			({}, None, 118, "No price"),
+			({"lantav_price_status": "Provisional"}, 100, 118, "Price provisional"),
+			({}, 100, None, "No MRP"),
+			({}, 100, 99, "MRP lower than price"),
+		):
+			self.assertEqual(reasons_to_look({**GOOD, **change}, basic, mrp), [reason], change)
+
+	def test_price_of_today(self):
+		rows = [{"rate": 110, "valid_from": "2027-01-01"}, {"rate": 100, "valid_from": "2026-11-04"}, {"rate": 90, "valid_from": "2026-01-01"}]
+		self.assertEqual(current_price(rows, "2026-12-21"), 100)
+		self.assertEqual(current_price(rows, "2027-01-01"), 110)
+		self.assertEqual(current_price(rows[:1], "2026-12-21"), 110)
+		self.assertIsNone(current_price([], "2026-12-21"))
+
+	def test_hsn_and_reason_typed_by_hand(self):
+		self.assertEqual(clean_hsn(" 9401 61.00 "), "94016100")
+		for bad in ("", "94016", "9401610", "94O16100", None):
+			self.assertRaises(FeedError, clean_hsn, bad)
+		self.assertEqual(clean_reason("  bill   12 "), "bill 12")
+		for bad in ("", " a ", None, "x" * 501):
+			self.assertRaises(FeedError, clean_reason, bad)
+
+	def test_state_of_a_run(self):
+		run = {"expected": 3, "made": 1, "changed": 1, "unchanged": 0, "refused": 0, "finished_on": None, "last_line_on": NOW}
+		self.assertEqual(run_state(run, NOW + timedelta(minutes=5)), "Running")
+		self.assertEqual(run_state(run, NOW + timedelta(minutes=16)), "Stopped after 2 of 3 lines")
+		self.assertEqual(run_state({**run, "finished_on": NOW}, NOW), "Finished, but 2 of 3 lines came")
+		self.assertEqual(run_state({**run, "refused": 1, "finished_on": NOW}, NOW), "Finished")
