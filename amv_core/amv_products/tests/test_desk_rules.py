@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_products.rules import FeedError, clean_hsn, clean_reason, current_price, price_story, reasons_to_look, run_state
+from amv_core.amv_products.rules import FeedError, browse, clean_hsn, clean_reason, current_price, price_story, reasons_to_look, run_state
 
 GOOD = {"item_code": "MAKER-1", "lantav_id": "ABC-V1", "lantav_supply_status": "Orderable", "lantav_hsn_status": "Provisional",
         "lantav_price_status": "Price list"}
@@ -52,6 +52,21 @@ class TestDeskRules(UnitTestCase):
 		self.assertEqual(clean_reason("  bill   12 "), "bill 12")
 		for bad in ("", " a ", None, "x" * 501):
 			self.assertRaises(FeedError, clean_reason, bad)
+
+	def test_tree(self):
+		def item(code, group, product, variant, **more):
+			return {"brand": "B", "lantav_division": "Home", "lantav_category": "Seats", "item_group": group, "lantav_product": product,
+			        "lantav_variant": variant, "lantav_colour": "Red", "item_code": code, "disabled": 1, "lantav_approval": "Waiting", **more}
+
+		items = [item("3", "Benches", "Two", "large"), item("2", "Benches", "One", "small", disabled=0), item("1", "Benches", "One", "large"),
+		         item("4", "Stools", "One", "stool", lantav_approval="Switched off")]
+		top = browse(items, [])
+		self.assertEqual((len(top), top[0]["name"], top[0]["lines"], top[0]["products"], top[0]["on"], top[0]["waiting"]), (1, "B", 4, 3, 1, 2))
+		self.assertEqual([e["name"] for e in browse(items, ["B", "Home", "Seats"])], ["Benches", "Stools"])
+		products = browse(items, ["B", "Home", "Seats", "Benches"])
+		self.assertEqual([(p["name"], [r["item_code"] for r in p["rows"]]) for p in products], [("One", ["1", "2"]), ("Two", ["3"])])
+		self.assertEqual(browse(items, ["B", "Other"]), [])
+		self.assertRaises(FeedError, browse, items, ["a", "b", "c", "d", "e"])
 
 	def test_state_of_a_run(self):
 		run = {"expected": 3, "made": 1, "changed": 1, "unchanged": 0, "refused": 0, "finished_on": None, "last_line_on": NOW}

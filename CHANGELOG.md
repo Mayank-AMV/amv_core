@@ -16,7 +16,8 @@ modules use live in the shared module "AMV Core". One version number for the who
 - New page **Products** with its own icon and menu (AMV Products), for the owner only: approve clean products of a type together and the
   others one at a time with the reason shown; check the HSN with the brand's bill (same = confirmed, different = the owner decides);
   add a dated price; suggest a correction (made at the source, comes back through the PIM); switch off; flagged changes and refused
-  lines; the state of the last feed run. Three views in its menu: Products, HSN (every HSN in use, how sure it is, its products) and
+  lines; the state of the last feed run. Its menu: Approvals (all of the above), Products (brand > division >
+  category > type > product > variant, colour, code; new read-only fields on Item, block "Place in the PIM"), HSN (every HSN in use, how sure it is, its products) and
   Selling prices (price before GST and MRP: today's, the one before, the next one coming); then History. The Approvals page counts the waiting products and links here.
 - New field **Approval** on Item (Waiting, Approved, Switched off). New records **AMV Product Log** (history, never changed or deleted)
   and **PIM Feed Run** (one per run: `start_run`, `receive_item`, `finish_run`).

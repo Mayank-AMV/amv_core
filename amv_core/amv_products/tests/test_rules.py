@@ -8,6 +8,8 @@ LINE = {
 	"lantav_id": "ABC-bn-V1-RED", "item_code": "MAKER-CODE-1", "item_name": "Bench - Test - small bench - Red",
 	"item_group": "Benches", "brand": "Test brand", "stock_uom": "Nos", "gst_hsn_code": "94016100",
 	"lantav_hsn_status": "Provisional", "lantav_supply_status": "Orderable", "lantav_price_status": "Price list",
+	"lantav_kind": "Fixed", "lantav_division": "Home", "lantav_category": "Seats", "lantav_product": "Test",
+	"lantav_variant": "small bench", "lantav_colour": "Red",
 	"prices": [{"kind": "basic", "rate": 100, "valid_from": "2026-11-04"}, {"kind": "mrp", "rate": 118.0, "valid_from": "2026-11-04"}],
 }
 

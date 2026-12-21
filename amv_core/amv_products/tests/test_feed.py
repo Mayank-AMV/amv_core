@@ -19,6 +19,8 @@ def line(**changes):
 		"lantav_id": ID, "item_code": ID, "item_name": "ZZ AMV test bench", "item_group": "ZZ AMV test group",
 		"brand": "ZZ AMV test brand", "stock_uom": "Nos", "gst_hsn_code": "94016100", "lantav_hsn_status": "Estimated",
 		"lantav_supply_status": "Ask Interio", "lantav_price_status": "Price list", "lantav_source_note": "test",
+		"lantav_kind": "Fixed", "lantav_division": "ZZ division", "lantav_category": "ZZ category", "lantav_product": "ZZ AMV bench",
+		"lantav_variant": "small bench", "lantav_colour": "Red",
 		"prices": [{"kind": "basic", "rate": 100, "valid_from": "2026-11-04"}, {"kind": "mrp", "rate": 118, "valid_from": "2026-11-04"}],
 		**changes,
 	}

@@ -24,11 +24,11 @@ class TestPageParts(UnitTestCase):
 		                       order_by="idx", limit_page_length=1)[0]
 		self.assertEqual((first.link_type, first.link_to), ("Page", PRODUCTS_PAGE))
 		labels = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "parenttype": "Sidebar"}, pluck="label", order_by="idx")
-		self.assertEqual(labels, ["Products", "HSN", "Selling prices", "History"])
+		self.assertEqual(labels, ["Approvals", "Products", "HSN", "Selling prices", "History"])
 		# a web address in the menu opens a new tab: every line links to a page or a record type (21 Dec 2026)
 		self.assertFalse(frappe.db.exists("Sidebar Item", {"parent": "AMV Products", "parenttype": "Sidebar", "link_type": "URL"}))
 		routes = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "link_to": PRODUCTS_PAGE}, pluck="route", order_by="idx")
-		self.assertEqual([r or "" for r in routes], ["", "hsn", "prices"])
+		self.assertEqual([r or "" for r in routes], ["", "products", "hsn", "prices"])
 		self.assertTrue(frappe.db.exists("Number Card", PRODUCTS_CARD))
 		self.assertIn("Products to approve", frappe.get_all("Sidebar Item", filters={"parent": APPROVALS, "parenttype": "Sidebar"}, pluck="label"))
 
@@ -110,6 +110,16 @@ class TestProducts(UnitTestCase):
 		products.add_price(ITEM, "basic", 110, "2026-12-01", "new list")
 		rates = frappe.get_all("Item Price", filters={"item_code": ITEM, "price_list": "Standard Selling"}, pluck="price_list_rate")
 		self.assertEqual(sorted(rates), [100, 110])
+
+	def test_products_tree(self):
+		feed.take(line(**READY))
+		brand = next(e for e in products.browse_view()["entries"] if e["name"] == "ZZ AMV test brand")
+		self.assertEqual((brand["lines"], brand["waiting"]), (1, 1))
+		path = ["ZZ AMV test brand", "ZZ division", "ZZ category", "ZZ AMV test group"]
+		product = products.browse_view(frappe.as_json(path))["entries"][0]
+		row = product["rows"][0]
+		self.assertEqual((product["name"], product["kind"]), ("ZZ AMV bench", "Fixed"))
+		self.assertEqual((row.lantav_variant, row.lantav_colour, row.item_code, row.basic, row.state), ("small bench", "Red", ITEM, 100, "Waiting"))
 
 	def test_hsn_view(self):
 		feed.take(line(**READY))

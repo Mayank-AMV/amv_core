@@ -17,11 +17,11 @@ from frappe.utils import cint, strip_html
 from frappe.utils.nestedset import get_root_of
 
 from amv_core.amv_products import notes
-from amv_core.amv_products.rules import APPROVAL_WAITING, FeedError, clean, plan_changes, plan_price
+from amv_core.amv_products.rules import APPROVAL_WAITING, PLACE, FeedError, clean, plan_changes, plan_price
 
 ROLE = "PIM Feed"
 ITEM_FIELDS = ("name", "item_code", "item_name", "item_group", "brand", "stock_uom", "gst_hsn_code", "disabled", "lantav_id",
-               "lantav_hsn_status", "lantav_supply_status", "lantav_price_status", "lantav_source_note")
+               "lantav_hsn_status", "lantav_supply_status", "lantav_price_status", "lantav_source_note", *PLACE)
 # records that belong to the item itself; everything else that points to it counts as "the item is on a document"
 OWN_RECORDS = {"Item", "Item Price", "Bin"}
 

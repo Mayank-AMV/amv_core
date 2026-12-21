@@ -8,20 +8,23 @@ frappe.pages["product-desk"].on_page_show = function (wrapper) {
 	wrapper.product_desk && wrapper.product_desk.load();
 };
 
+const LEVELS = ["Brand", "Division", "Category", "Type"]; // above the product
 const VIEWS = {
-	products: { title: "Products", method: "overview" },
+	approvals: { title: "Approvals", method: "overview" },
+	products: { title: "Products", method: "browse_view" },
 	hsn: { title: "HSN", method: "hsn_view" },
 	prices: { title: "Selling prices", method: "prices_view" },
 };
 
 class ProductDesk {
 	constructor(wrapper) {
-		this.page = frappe.ui.make_app_page({ parent: wrapper, title: __("Products"), single_column: true });
+		this.page = frappe.ui.make_app_page({ parent: wrapper, title: __("Approvals"), single_column: true });
 		this.page.set_secondary_action(__("Refresh"), () => this.load(), "refresh-cw");
 		this.group = "";
 		this.hsn = { hsn: "", status: "" };
 		this.price_group = "";
-		// the three views share this page: a click in the left menu changes only the end of the address
+		this.path = [];
+		// the views share this page: a click in the left menu changes only the end of the address
 		frappe.router.on("change", () => {
 			if (frappe.get_route()[0] === "product-desk" && this.route_view() !== this.view) this.load();
 		});
@@ -56,17 +59,18 @@ class ProductDesk {
 
 	route_view() {
 		const name = frappe.get_route()[1];
-		return name && VIEWS[name] ? name : "products";
+		return name && VIEWS[name] ? name : "approvals";
 	}
 
 	load() {
 		const view = (this.view = this.route_view());
-		const args = { products: { item_group: this.group }, hsn: this.hsn, prices: { item_group: this.price_group } }[view];
+		const args = { approvals: { item_group: this.group }, products: { path: JSON.stringify(this.path) }, hsn: this.hsn, prices: { item_group: this.price_group } }[view];
 		this.page.set_title(__(VIEWS[view].title));
 		return this.call(VIEWS[view].method, args).then((data) => {
 			if (!data || view !== this.view) return; // another view was opened meanwhile
 			this.data = data;
-			if (view !== "products") return this.$content.html(view === "hsn" ? this.draw_hsn() : this.draw_prices());
+			const draw = { products: "draw_products", hsn: "draw_hsn", prices: "draw_prices" }[view];
+			if (draw) return this.$content.html(this[draw]());
 			// the last product of a type was approved: that type is gone from the list, so show all types again
 			if (this.group && !data.groups.some((g) => g.item_group === this.group)) {
 				this.group = "";
@@ -128,6 +132,31 @@ class ProductDesk {
 	options(first, values, chosen) {
 		return [`<option value="">${first}</option>`]
 			.concat(values.map((v) => `<option value="${this.esc(v)}" ${v === chosen ? "selected" : ""}>${this.esc(v)}</option>`)).join("");
+	}
+
+	// brand > division > category > type: one table per step; then the products with their variants, colours and codes
+	draw_products() {
+		const { path, entries } = this.data;
+		const crumbs = [`<a href="#" class="pd-path" data-depth="0">${__("All brands")}</a>`].concat(path.map((name, i) =>
+			i === path.length - 1 ? `<b>${this.esc(name)}</b>` : `<a href="#" class="pd-path" data-depth="${i + 1}">${this.esc(name)}</a>`));
+		const head = `<p class="pd-crumbs">${crumbs.join(" &rsaquo; ")}</p>`;
+		if (!entries.length) return `${head}<p class="text-muted">${__("No products have come from the PIM yet.")}</p>`;
+		if (path.length < LEVELS.length) {
+			const rows = entries.map((e) => `<tr><td><a href="#" class="pd-open" data-name="${this.esc(e.name)}">${this.esc(e.name) || __("Not named")}</a></td>
+				<td class="pd-num">${this.esc(e.products)}</td><td class="pd-num">${this.esc(e.lines)}</td>
+				<td class="pd-num">${this.esc(e.on)}</td><td class="pd-num">${this.esc(e.waiting)}</td></tr>`);
+			return `${head}<div class="pd-part">${this.table([{ label: __(LEVELS[path.length]) }, { label: __("Products"), num: 1 },
+				{ label: __("Codes"), num: 1 }, { label: __("Switched on"), num: 1 }, { label: __("Waiting"), num: 1 }], rows)}</div>`;
+		}
+		const colour = { On: "green", Waiting: "orange", Off: "gray" };
+		return head + entries.map((e) => `<div class="pd-part"><div class="pd-head"><h4>${this.esc(e.name) || __("Not named")}</h4>
+			<span class="text-muted">${this.esc(e.kind)}</span></div>${this.table([{ label: __("Variant") }, { label: __("Colour") }, { label: __("Code") },
+				{ label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") }, { label: __("Status") }],
+			e.rows.map((r) => `<tr><td>${this.esc(r.lantav_variant)}</td><td>${this.esc(r.lantav_colour)}</td>
+				<td><a href="/desk/item/${encodeURIComponent(r.name)}">${this.esc(r.item_code)}</a>
+				${r.item_code === r.lantav_id ? `<span class="pd-sub">${__("our own ID, no brand code yet")}</span>` : ""}</td>
+				<td class="pd-num">${this.money(r.basic)}</td><td class="pd-num">${r.mrp ? this.money(r.mrp) : "-"}</td><td>${this.hsn_cell(r)}</td>
+				<td><span class="indicator-pill ${colour[r.state]} no-indicator-dot">${__(r.state)}</span></td></tr>`))}</div>`).join("");
 	}
 
 	draw_hsn() {
@@ -241,6 +270,12 @@ class ProductDesk {
 		on("click", "[data-action]", ($e) => this.one_product($e.attr("data-action"), $e.attr("data-item")));
 		on("change", ".pd-price-group", ($e) => { this.price_group = $e.val(); this.load(); });
 		on("change", ".pd-status", ($e) => { this.hsn.status = $e.val(); this.load(); });
+		this.$content.on("click", ".pd-open, .pd-path", (e) => {
+			e.preventDefault();
+			const $e = $(e.currentTarget);
+			this.path = $e.hasClass("pd-open") ? [...this.path, $e.attr("data-name")] : this.path.slice(0, Number($e.attr("data-depth")));
+			this.load();
+		});
 		this.$content.on("click", ".pd-hsn", (e) => {
 			e.preventDefault();
 			this.hsn.hsn = $(e.currentTarget).attr("data-hsn");

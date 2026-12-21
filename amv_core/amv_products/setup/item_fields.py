@@ -7,7 +7,7 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.permissions import add_permission, update_permission_property
 
-from amv_core.amv_products.rules import APPROVAL_STATUSES, HSN_STATUSES, PRICE_STATUSES, SUPPLY_STATUSES
+from amv_core.amv_products.rules import APPROVAL_STATUSES, HSN_STATUSES, KINDS, PRICE_STATUSES, SUPPLY_STATUSES
 
 MODULE = "AMV Products"
 ROLE = "PIM Feed"
@@ -43,6 +43,18 @@ def item_fields():
 		 "insert_after": "lantav_hsn_status", **read},
 		{"fieldname": "lantav_source_note", "label": "HSN and price taken from", "fieldtype": "Small Text",
 		 "insert_after": "lantav_price_status", **read},
+		{"fieldname": "lantav_place_section", "label": "Place in the PIM", "fieldtype": "Section Break",
+		 "insert_after": "lantav_source_note", "module": MODULE},
+		{"fieldname": "lantav_division", "label": "Division", "fieldtype": "Data", "insert_after": "lantav_place_section",
+		 "description": "Then category, type (= item group) and product. Corrected at the source, never here.", **read},
+		{"fieldname": "lantav_category", "label": "Category", "fieldtype": "Data", "insert_after": "lantav_division", **read},
+		{"fieldname": "lantav_product", "label": "Product", "fieldtype": "Data", "in_standard_filter": 1,
+		 "insert_after": "lantav_category", **read},
+		{"fieldname": "lantav_place_column", "fieldtype": "Column Break", "insert_after": "lantav_product", "module": MODULE},
+		{"fieldname": "lantav_variant", "label": "Variant", "fieldtype": "Data", "insert_after": "lantav_place_column", **read},
+		{"fieldname": "lantav_colour", "label": "Colour", "fieldtype": "Data", "insert_after": "lantav_variant", **read},
+		{"fieldname": "lantav_kind", "label": "Kind", "fieldtype": "Select", "options": _select(KINDS),
+		 "insert_after": "lantav_colour", **read},
 	]
 
 

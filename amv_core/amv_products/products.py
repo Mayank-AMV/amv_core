@@ -18,12 +18,15 @@ from amv_core.amv_products.rules import (
 	APPROVAL_WAITING,
 	HSN_CONFIRMED,
 	HSN_STATUSES,
+	PLACE,
 	PRICE_LISTS,
 	FeedError,
+	browse,
 	check_price,
 	clean_hsn,
 	clean_reason,
 	current_price,
+	line_state,
 	plan_price,
 	price_story,
 	reasons_to_look,
@@ -31,7 +34,7 @@ from amv_core.amv_products.rules import (
 )
 
 FIELDS = ("name", "item_code", "item_name", "item_group", "gst_hsn_code", "disabled", "lantav_id", "lantav_hsn_status",
-          "lantav_supply_status", "lantav_price_status", "lantav_source_note", "lantav_approval")
+          "lantav_supply_status", "lantav_price_status", "lantav_source_note", "lantav_approval", "brand", *PLACE)
 SHOW = 200  # rows per table on the page
 AT_ONCE = 50  # products per approve call; the page sends more in several calls
 
@@ -118,6 +121,24 @@ def _from_pim(item_group=None):
 
 def _types():
 	return sorted({r.item_group for r in _from_pim()})
+
+
+@frappe.whitelist()
+def browse_view(path=None):
+	"""The tree brand > division > category > type > product > variant, colour, code: one step of it, only for looking."""
+	_owner_only()
+	path = json.loads(path) if isinstance(path, str) and path else path or []
+	if not isinstance(path, list) or not all(isinstance(p, str) for p in path):
+		_refuse("This place in the tree cannot be read")
+	try:
+		entries = browse(_from_pim(), path)
+	except FeedError as e:
+		_refuse(e)
+	rows = [r for e in entries for r in e.get("rows", [])]
+	prices = _prices([r.name for r in rows])
+	for r in rows:
+		r.update({"state": line_state(r), "basic": None, "mrp": None, **prices.get(r.name, {})})
+	return {"path": path, "entries": entries}
 
 
 @frappe.whitelist()

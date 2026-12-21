@@ -16,15 +16,20 @@ HSN_STATUSES = (HSN_ESTIMATED, HSN_PROVISIONAL, HSN_CONFIRMED)
 HSN_FROM_FEED = (HSN_ESTIMATED, HSN_PROVISIONAL)  # Confirmed comes only from the brand's purchase invoice
 SUPPLY_STATUSES = ("Orderable", "Ask Interio", "Doubt")
 PRICE_STATUSES = ("Price list", "Provisional", "On request")
+KINDS = ("Fixed", "With parts", "Modular")
 PRICE_LISTS = {"basic": "Standard Selling", "mrp": "MRP"}  # basic = before GST; mrp = with GST, for reading
 
 TEXT_FIELDS = ("lantav_id", "item_code", "item_name", "item_group", "brand", "stock_uom", "gst_hsn_code",
-               "lantav_hsn_status", "lantav_supply_status", "lantav_price_status")
-OPTIONAL_TEXT = ("lantav_source_note",)
+               "lantav_hsn_status", "lantav_supply_status", "lantav_price_status", "lantav_kind", "lantav_division",
+               "lantav_category", "lantav_product")
+OPTIONAL_TEXT = ("lantav_source_note", "lantav_variant", "lantav_colour")
 # what the item IS: only while it stands on no document
 IDENTITY = ("item_code", "item_name", "item_group", "brand", "stock_uom")
 HSN_FIELDS = ("gst_hsn_code", "lantav_hsn_status")
-ALWAYS = ("lantav_supply_status", "lantav_price_status")
+# where the product stands in the PIM: only labels for looking it up, so they always follow the PIM
+PLACE = ("lantav_kind", "lantav_division", "lantav_category", "lantav_product", "lantav_variant", "lantav_colour")
+ALWAYS = ("lantav_supply_status", "lantav_price_status", *PLACE)
+LEVELS = ("brand", "lantav_division", "lantav_category", "item_group")  # the tree above the product; item group = the type
 
 
 class FeedError(ValueError):
@@ -72,7 +77,7 @@ def clean(payload):
 	if not re.fullmatch(r"\d{6}|\d{8}", fields["gst_hsn_code"]):
 		raise FeedError(f"HSN '{fields['gst_hsn_code']}' is not 6 or 8 digits")
 	for key, allowed in (("lantav_hsn_status", HSN_FROM_FEED), ("lantav_supply_status", SUPPLY_STATUSES),
-	                     ("lantav_price_status", PRICE_STATUSES)):
+	                     ("lantav_price_status", PRICE_STATUSES), ("lantav_kind", KINDS)):
 		if fields[key] not in allowed:
 			raise FeedError(f"{key} must be one of: {', '.join(allowed)}")
 	rows = payload.get("prices") or []
@@ -103,7 +108,7 @@ def plan_changes(current, new, used):
 	else:
 		changes.update({k: new[k] for k in HSN_FIELDS if (current.get(k) or "") != new[k]})
 	# the note says where HSN and price came from: it stays with a confirmed HSN
-	notes = () if current.get("lantav_hsn_status") == HSN_CONFIRMED else OPTIONAL_TEXT
+	notes = () if current.get("lantav_hsn_status") == HSN_CONFIRMED else ("lantav_source_note",)
 	for k in ALWAYS + notes:
 		if (current.get(k) or "") != new[k]:
 			changes[k] = new[k]
@@ -198,3 +203,32 @@ def run_state(run, now):
 	if (now - run["last_line_on"]).total_seconds() > RUN_SILENT_MINUTES * 60:
 		return f"Stopped after {lines} of {expected} lines"
 	return "Running"
+
+
+def line_state(item):
+	"""One word for a line: On, Waiting or Off."""
+	if not item.get("disabled"):
+		return "On"
+	return "Waiting" if item.get("lantav_approval") == APPROVAL_WAITING else "Off"
+
+
+def browse(items, path):
+	"""One step of the tree. path = the chosen names, brand first. Above the product: the next names with their counts;
+	below the type: the products, each with its lines (variant, colour, code)."""
+	if len(path) > len(LEVELS):
+		raise FeedError("the tree has no such level")
+	here = [i for i in items if all((i.get(level) or "") == name for level, name in zip(LEVELS, path))]
+	groups = {}
+	for i in here:
+		name = i.get(LEVELS[len(path)] if len(path) < len(LEVELS) else "lantav_product") or ""
+		groups.setdefault(name, []).append(i)
+	out = []
+	for name, rows in sorted(groups.items()):
+		states = [line_state(r) for r in rows]
+		entry = {"name": name, "lines": len(rows), "on": states.count("On"), "waiting": states.count("Waiting"),
+		         "products": len({(r.get("item_group"), r.get("lantav_product")) for r in rows})}
+		if len(path) == len(LEVELS):
+			entry["kind"] = rows[0].get("lantav_kind") or ""
+			entry["rows"] = sorted(rows, key=lambda r: (r.get("lantav_variant") or "", r.get("lantav_colour") or "", r.get("item_code") or ""))
+		out.append(entry)
+	return out
