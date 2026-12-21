@@ -1,7 +1,7 @@
 {
  "app": "amv_core",
  "creation": "2026-12-21 20:00:00.000000",
- "modified": "2026-12-21 20:00:00.000000",
+ "modified": "2026-12-21 21:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "docstatus": 0,
@@ -37,11 +37,12 @@
    "is_default_module": 0,
    "keep_closed": 0,
    "label": "HSN",
-   "link_type": "URL",
+   "link_to": "product-desk",
+   "link_type": "Page",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link",
-   "url": "/desk/product-desk/hsn"
+   "route": "hsn",
+   "type": "Link"
   },
   {
    "added": 0,
@@ -54,11 +55,12 @@
    "is_default_module": 0,
    "keep_closed": 0,
    "label": "Selling prices",
-   "link_type": "URL",
+   "link_to": "product-desk",
+   "link_type": "Page",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link",
-   "url": "/desk/product-desk/prices"
+   "route": "prices",
+   "type": "Link"
   },
   {
    "added": 0,

@@ -25,6 +25,10 @@ class TestPageParts(UnitTestCase):
 		self.assertEqual((first.link_type, first.link_to), ("Page", PRODUCTS_PAGE))
 		labels = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "parenttype": "Sidebar"}, pluck="label", order_by="idx")
 		self.assertEqual(labels, ["Products", "HSN", "Selling prices", "History"])
+		# a web address in the menu opens a new tab: every line links to a page or a record type (21 Dec 2026)
+		self.assertFalse(frappe.db.exists("Sidebar Item", {"parent": "AMV Products", "parenttype": "Sidebar", "link_type": "URL"}))
+		routes = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "link_to": PRODUCTS_PAGE}, pluck="route", order_by="idx")
+		self.assertEqual([r or "" for r in routes], ["", "hsn", "prices"])
 		self.assertTrue(frappe.db.exists("Number Card", PRODUCTS_CARD))
 		self.assertIn("Products to approve", frappe.get_all("Sidebar Item", filters={"parent": APPROVALS, "parenttype": "Sidebar"}, pluck="label"))
 
