@@ -266,7 +266,11 @@ before_request = ["amv_core.amv_core.setup.ai_requests.check_roles_on_request"]
 # Migration
 # ---------
 # 0.3.0: after every migrate - the AI Access settings page (area roles + rights) and the Approvals page (module AMV Core, shared by all modules)
-after_migrate = ["amv_core.amv_core.setup.after_migrate.run"]
+# 0.6.0: + the PIM fields on Item, the price list MRP and the rights of the role PIM Feed (module AMV Products)
+after_migrate = [
+	"amv_core.amv_core.setup.after_migrate.run",
+	"amv_core.amv_products.setup.item_fields.run",
+]
 
 # Fixtures
 # --------
@@ -284,6 +288,7 @@ fixtures = [
 					"AMV Capital Viewer",
 					"AI Reader",
 					"AI Requester",  # 0.5.0: may make and read AI Requests - nothing else
+					"PIM Feed",  # 0.6.0: n8n's login - reads items, may call receive_item, no right to change anything itself
 				],
 			]
 		],

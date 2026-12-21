@@ -1,0 +1,86 @@
+"""AMV Products - runs after every migrate: our own fields on Item, the price list MRP, and the READ rights of the role "PIM Feed".
+
+Safe to run any number of times. A failure is printed and logged but does not stop the migrate (as the other set-up steps).
+"""
+
+import frappe
+from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.permissions import add_permission, update_permission_property
+
+from amv_core.amv_products.rules import HSN_STATUSES, PRICE_STATUSES, SUPPLY_STATUSES
+
+MODULE = "AMV Products"
+ROLE = "PIM Feed"
+READS = ("Item", "Item Price", "Item Group", "Brand")
+NEVER = ("write", "create", "submit", "cancel", "delete", "amend", "import", "share", "email")
+MRP = "MRP"
+
+
+def _select(options):
+	return "\n" + "\n".join(options)
+
+
+def item_fields():
+	"""In this order, in one block of the Item form. All are filled by the feed and only read on the form, except the HSN status,
+	which the owner sets to Confirmed after the brand's purchase invoice."""
+	read = {"read_only": 1, "no_copy": 1, "module": MODULE}
+	return [
+		{"fieldname": "lantav_product_section", "label": "From the PIM", "fieldtype": "Section Break",
+		 "insert_after": "description", "module": MODULE},
+		{"fieldname": "lantav_id", "label": "Our own ID", "fieldtype": "Data", "unique": 1, "in_standard_filter": 1,
+		 "insert_after": "lantav_product_section", "description": "Links this item to the PIM. Never changes.", **read},
+		{"fieldname": "lantav_supply_status", "label": "Supply status", "fieldtype": "Select", "options": _select(SUPPLY_STATUSES),
+		 "in_standard_filter": 1, "insert_after": "lantav_id", **read},
+		{"fieldname": "lantav_product_column", "fieldtype": "Column Break", "insert_after": "lantav_supply_status",
+		 "module": MODULE},
+		{"fieldname": "lantav_hsn_status", "label": "HSN status", "fieldtype": "Select", "options": _select(HSN_STATUSES),
+		 "in_standard_filter": 1, "no_copy": 1, "module": MODULE, "insert_after": "lantav_product_column",
+		 "description": "Confirmed = checked with the brand's purchase invoice; the feed then leaves the HSN alone."},
+		{"fieldname": "lantav_price_status", "label": "Price status", "fieldtype": "Select", "options": _select(PRICE_STATUSES),
+		 "insert_after": "lantav_hsn_status", **read},
+		{"fieldname": "lantav_source_note", "label": "HSN and price taken from", "fieldtype": "Small Text",
+		 "insert_after": "lantav_price_status", **read},
+	]
+
+
+def _ensure_module():
+	if not frappe.db.exists("Module Def", MODULE):
+		frappe.get_doc({"doctype": "Module Def", "module_name": MODULE, "app_name": "amv_core"}).insert(ignore_permissions=True)
+
+
+def _ensure_mrp():
+	if not frappe.db.exists("Price List", MRP):
+		frappe.get_doc({"doctype": "Price List", "price_list_name": MRP, "currency": "INR", "selling": 1, "buying": 0,
+		                "enabled": 1}).insert(ignore_permissions=True)
+
+
+def _row(doctype):
+	return frappe.db.get_value("Custom DocPerm", {"parent": doctype, "role": ROLE, "permlevel": 0, "if_owner": 0},
+	                           ["name", *NEVER], as_dict=True)
+
+
+def _ensure_rights():
+	if not frappe.db.exists("Role", ROLE):
+		frappe.get_doc({"doctype": "Role", "role_name": ROLE, "desk_access": 0}).insert(ignore_permissions=True)
+	for doctype in READS:
+		if not _row(doctype):
+			add_permission(doctype=doctype, role=ROLE, permlevel=0)  # makes a read row; copies the standard rows first
+		row = _row(doctype)
+		for right in NEVER:
+			if row.get(right):
+				update_permission_property(doctype=doctype, role=ROLE, permlevel=0, ptype=right, value=0)
+
+
+def run():
+	try:
+		_ensure_module()
+		create_custom_fields({"Item": item_fields()}, update=True)
+		_ensure_mrp()
+		_ensure_rights()
+		frappe.clear_cache()
+		frappe.db.commit()
+		print("amv_core after_migrate - PIM fields on Item, price list MRP, role PIM Feed: OK")
+	except Exception:
+		frappe.db.rollback()
+		frappe.log_error(title="amv_core after_migrate: AMV Products failed")
+		print("amv_core after_migrate - AMV Products: FAILED (see Error Log)")

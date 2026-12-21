@@ -3,6 +3,18 @@
 amv_core is the ONE Frappe app for every Lantav addition to the ERPNext stack. Each need is its own module; pieces several
 modules use live in the shared module "AMV Core". One version number for the whole app (the Git tag).
 
+## 0.6.0 - Products come in from the PIM (December 2026)
+
+### Module AMV Products (new)
+- New fields on **Item**, block "From the PIM": **Our own ID** (unique, links the item to the PIM), **Supply status** (Orderable,
+  Ask Interio, Doubt), **HSN status** (Estimated, Provisional, Confirmed), **Price status** (Price list, Provisional, On request) and
+  a note saying where HSN and price were taken from.
+- New price list **MRP** (with GST, for reading); the price before GST goes to Standard Selling.
+- New door for n8n: `amv_core.amv_products.feed.receive_item`, one item per call. It makes a new item DISABLED and never touches that
+  switch again; code, name, group, brand and unit change only while the item is on no document (else flagged); a confirmed HSN is kept;
+  a new price is a new dated row. Anything it does not know is refused.
+- New role **PIM Feed** for n8n's login: reads items, prices, groups and brands, may call that door - no right to change anything itself.
+- Tests: the rules without a database; the door against the real site, every test rolled back, on the sandbox only.
 ## 0.5.0 - The AI asks, the owner approves: access requests and AI roles (December 2026)
 
 ### Module AMV Core
