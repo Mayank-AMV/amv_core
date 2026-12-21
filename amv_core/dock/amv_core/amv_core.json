@@ -1,0 +1,24 @@
+{
+ "app": "amv_core",
+ "creation": "2026-12-21 22:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Dock",
+ "idx": 0,
+ "items": [
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "package",
+   "link_to": "AMV Products",
+   "link_type": "Sidebar",
+   "title": "AMV Products"
+  }
+ ],
+ "modified": "2026-12-21 22:00:00.000000",
+ "modified_by": "Administrator",
+ "mount_on": "erpnext",
+ "name": "amv_core",
+ "owner": "Administrator",
+ "standard": 1,
+ "user": ""
+}

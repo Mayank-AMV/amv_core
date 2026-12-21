@@ -8,3 +8,4 @@ amv_core.patches.v0_4_0.rename_capital_contributions
 # Patches added in this section will be executed after doctypes are migrated
 amv_core.patches.v0_3_0.drop_app_custom_docperms
 amv_core.patches.v0_4_0.link_journal_entries
+amv_core.patches.v0_6_0.products_on_bar

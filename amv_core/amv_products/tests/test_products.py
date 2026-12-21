@@ -111,6 +111,25 @@ class TestProducts(UnitTestCase):
 		rates = frappe.get_all("Item Price", filters={"item_code": ITEM, "price_list": "Standard Selling"}, pluck="price_list_rate")
 		self.assertEqual(sorted(rates), [100, 110])
 
+	def test_line_on_the_erpnext_bar(self):
+		from frappe.desk.doctype.dock.dock import drop_dock_caches, get_app_base, get_dock, mounted_apps, resolve_app_dock
+
+		from amv_core.patches.v0_6_0 import products_on_bar
+
+		self.assertEqual(mounted_apps().get("amv_core"), "erpnext")
+		self.assertFalse(products_on_bar.missing(get_app_base("erpnext")))
+		# an arranged bar keeps its own lines and order; the new line comes once, at the end
+		# after the roll-back the site must also forget the trial bar it remembered
+		self.addCleanup(lambda: (frappe.clear_cache(), drop_dock_caches("")))
+		mine = get_dock("erpnext", user=frappe.session.user)
+		mine = frappe.get_doc("Dock", mine.name) if mine else frappe.new_doc("Dock", app="erpnext", user=frappe.session.user)
+		mine.set("items", [{"link_type": "Sidebar", "link_to": "Stock"}, {"link_type": "Sidebar", "link_to": "Accounts"}])
+		mine.save(ignore_permissions=True)
+		products_on_bar.execute()
+		products_on_bar.execute()
+		rail = [r["link_to"] for r in resolve_app_dock("erpnext")]
+		self.assertEqual([r for r in rail if r in ("Stock", "Accounts", "AMV Products")], ["Stock", "Accounts", "AMV Products"])
+
 	def test_products_tree(self):
 		feed.take(line(**READY))
 		brand = next(e for e in products.browse_view()["entries"] if e["name"] == "ZZ AMV test brand")

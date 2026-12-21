@@ -19,6 +19,8 @@ modules use live in the shared module "AMV Core". One version number for the who
   lines; the state of the last feed run. Its menu: Approvals (all of the above), Products (brand > division >
   category > type > product > variant, colour, code; new read-only fields on Item, block "Place in the PIM"), HSN (every HSN in use, how sure it is, its products) and
   Selling prices (price before GST and MRP: today's, the one before, the next one coming); then History. The Approvals page counts the waiting products and links here.
+- ERPNext's bar at the far left shows **AMV Products** and stays on screen there, as on Approvals (the app's own `Dock` file, mounted on
+  ERPNext); bars arranged by hand get the line once, at the end (patch `v0_6_0.products_on_bar`).
 - New field **Approval** on Item (Waiting, Approved, Switched off). New records **AMV Product Log** (history, never changed or deleted)
   and **PIM Feed Run** (one per run: `start_run`, `receive_item`, `finish_run`).
 - New role **PIM Feed** for n8n's login: reads items, prices, groups and brands, may call that door - no right to change anything itself.
