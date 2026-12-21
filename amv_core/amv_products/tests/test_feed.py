@@ -1,4 +1,4 @@
-"""AMV Products - the feed against this site's real ERPNext. Every test is rolled back, so no record stays.
+"""AMV Products - the two doors against this site's real ERPNext. Every test is rolled back, so no record stays.
 
 The database tests run ONLY on a site marked as sandbox (site setting lantav_site_kind); elsewhere they are skipped.
 """
@@ -7,23 +7,65 @@ import frappe
 from frappe.tests import UnitTestCase
 
 from amv_core.amv_core.setup.constants import SITE_KIND_KEY
-from amv_core.amv_products.feed import is_used, receive_item, take
+from amv_core.amv_products import notes, products
+from amv_core.amv_products.feed import is_used, receive_facts, receive_item, take, take_facts
 from amv_core.amv_products.rules import FeedError
-from amv_core.amv_products.setup.item_fields import NEVER, READS, ROLE, item_fields
+from amv_core.amv_products.setup.item_fields import ROLES, item_fields
+from amv_core.amv_products.store import PRODUCT
 
 ID = "ZZ-AMVTEST-V1"
+CODE = "ZZ-AMVTEST-CODE"
 
 
 def line(**changes):
+	"""The half from the PIM."""
 	return {
-		"lantav_id": ID, "item_code": ID, "item_name": "ZZ AMV test bench", "item_group": "ZZ AMV test group",
-		"brand": "ZZ AMV test brand", "stock_uom": "Nos", "gst_hsn_code": "94016100", "lantav_hsn_status": "Estimated",
-		"lantav_supply_status": "Ask Interio", "lantav_price_status": "Price list", "lantav_source_note": "test",
-		"lantav_kind": "Fixed", "lantav_division": "ZZ division", "lantav_category": "ZZ category", "lantav_product": "ZZ AMV bench",
-		"lantav_variant": "small bench", "lantav_colour": "Red",
+		"lantav_id": ID, "item_code": CODE, "item_name": "ZZ AMV test bench", "item_group": "ZZ AMV test group",
+		"brand": "ZZ AMV test brand", "lantav_kind": "Fixed", "lantav_division": "ZZ division", "lantav_category": "ZZ category",
+		"lantav_product": "ZZ AMV bench", "lantav_variant": "small bench", "lantav_colour": "Red", **changes,
+	}
+
+
+def facts(**changes):
+	"""The half from the price list."""
+	return {
+		"lantav_id": ID, "stock_uom": "Nos", "gst_hsn_code": "94016100", "lantav_hsn_status": "Provisional",
+		"lantav_supply_status": "Orderable", "lantav_price_status": "Price list", "lantav_source_note": "test",
 		"prices": [{"kind": "basic", "rate": 100, "valid_from": "2026-11-04"}, {"kind": "mrp", "rate": 118, "valid_from": "2026-11-04"}],
 		**changes,
 	}
+
+
+def basic(rate, valid_from):
+	return [{"kind": "basic", "rate": rate, "valid_from": valid_from}]
+
+
+class ProductTest(UnitTestCase):
+	"""A test product that is gone again after each test."""
+
+	def setUp(self):
+		if frappe.conf.get(SITE_KIND_KEY) != "sandbox":
+			self.skipTest("only on the sandbox")
+		self.assertFalse(frappe.db.exists(PRODUCT, ID) or frappe.db.exists("Item", {"lantav_id": ID}), "a test product was left behind")
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		frappe.clear_cache(doctype="Item")
+
+	def product(self, *fields):
+		return frappe.db.get_value(PRODUCT, ID, list(fields)) if len(fields) > 1 else frappe.db.get_value(PRODUCT, ID, fields[0])
+
+	def value(self, field, item=CODE):
+		return frappe.db.get_value("Item", item, field)
+
+	def rates(self, item=CODE):
+		return sorted(frappe.get_all("Item Price", filters={"item_code": item, "price_list": "Standard Selling"}, pluck="price_list_rate"))
+
+	def approved(self):
+		take(line())
+		take_facts(facts())
+		self.assertEqual(products.approve([ID]), {"approved": [ID], "refused": []})
 
 
 class TestSetup(UnitTestCase):
@@ -34,92 +76,115 @@ class TestSetup(UnitTestCase):
 		self.assertEqual(meta.get_field("lantav_id").unique, 1)
 		self.assertTrue(frappe.db.exists("Price List", "MRP"))
 
-	def test_role_only_reads(self):
-		for doctype in READS:
-			rows = frappe.get_all("Custom DocPerm", filters={"parent": doctype, "role": ROLE}, fields=["read", *NEVER])
-			self.assertEqual(len(rows), 1, doctype)
-			self.assertEqual(rows[0].read, 1, doctype)
-			for right in NEVER:
-				self.assertFalse(rows[0].get(right), f"{doctype}: {right}")
-		others = frappe.get_all("Custom DocPerm", filters={"role": ROLE, "parent": ("not in", READS)}, pluck="parent")
-		self.assertEqual(others, [])
+	def test_feed_roles_have_no_right_on_any_record(self):
+		for role in ROLES:
+			self.assertTrue(frappe.db.exists("Role", role), role)
+			self.assertEqual(frappe.get_all("DocPerm", filters={"role": role}), [], role)
+			self.assertEqual(frappe.get_all("Custom DocPerm", filters={"role": role}, pluck="parent"), [], role)
 
 	def test_other_roles_kept_their_rights(self):
-		for doctype in READS:
-			self.assertTrue(frappe.get_all("Custom DocPerm", filters={"parent": doctype, "write": 1}), doctype)
+		for doctype in ("Item", "Item Price", "Item Group", "Brand"):
+			table = "Custom DocPerm" if frappe.db.exists("Custom DocPerm", {"parent": doctype}) else "DocPerm"
+			self.assertTrue(frappe.get_all(table, filters={"parent": doctype, "write": 1}), doctype)
 
 
-class TestFeed(UnitTestCase):
-	def setUp(self):
-		if frappe.conf.get(SITE_KIND_KEY) != "sandbox":
-			self.skipTest("only on the sandbox")
-		self.assertFalse(frappe.db.exists("Item", {"lantav_id": ID}), "a test item was left behind")
-
-	def tearDown(self):
-		frappe.set_user("Administrator")
-		frappe.db.rollback()
-		frappe.clear_cache(doctype="Item")
-
-	def value(self, field, item=ID):
-		return frappe.db.get_value("Item", item, field)
-
-	def put_on_a_document(self, item=ID):
-		row = frappe.new_doc("Quotation Item")
-		row.update({"parent": "ZZ-AMVTEST", "parenttype": "Quotation", "parentfield": "items", "item_code": item})
-		row.db_insert()
-
-	def test_made_disabled_then_unchanged(self):
+class TestFromThePim(ProductTest):
+	def test_waits_without_hsn_and_makes_no_item(self):
 		r = take(line())
-		self.assertEqual((r["result"], r["item"], r["flags"]), ("made", ID, []))
-		self.assertEqual(self.value("disabled"), 1)
-		self.assertEqual(frappe.db.count("Item Price", {"item_code": ID}), 2)
-		r = take(line())
-		self.assertEqual((r["result"], r["changes"], r["flags"]), ("unchanged", [], []))
-		self.assertEqual(frappe.db.count("Item Price", {"item_code": ID}), 2)
+		self.assertEqual((r["result"], r["item"], r["flags"]), ("made", None, []))
+		self.assertEqual(self.product("lantav_approval", "to_decide", "gst_hsn_code"), ("Waiting", 1, None))
+		self.assertFalse(frappe.db.exists("Item", CODE))
+		self.assertFalse(frappe.db.exists("Brand", "ZZ AMV test brand"))
+		self.assertEqual(take(line())["result"], "unchanged")
+		self.assertEqual(take(line(item_name="ZZ AMV other name"))["result"], "changed")
+		self.assertEqual(self.product("item_name"), "ZZ AMV other name")
 
-	def test_owner_switch_is_never_touched(self):
-		take(line())
-		frappe.db.set_value("Item", ID, "disabled", 0)
-		take(line(item_name="ZZ AMV other name"))
-		self.assertEqual(self.value("disabled"), 0)
-		self.assertRaises(FeedError, take, line(disabled=0))
+	def test_hsn_price_and_approval_cannot_slip_in(self):
+		for extra in ({"gst_hsn_code": "94016100"}, {"prices": []}, {"lantav_approval": "Approved"}, {"disabled": 0}, {"item": "x"}):
+			self.assertRaises(FeedError, take, line(**extra))
 
 	def test_code_arrives_later(self):
-		take(line())
-		r = take(line(item_code="ZZ-AMVTEST-CODE", lantav_supply_status="Orderable"))
-		self.assertEqual(r["item"], "ZZ-AMVTEST-CODE")
-		self.assertFalse(frappe.db.exists("Item", ID))
-		self.assertEqual(self.value("item_code", "ZZ-AMVTEST-CODE"), "ZZ-AMVTEST-CODE")
-		self.assertEqual(self.value("lantav_id", "ZZ-AMVTEST-CODE"), ID)
-		self.assertEqual(self.value("disabled", "ZZ-AMVTEST-CODE"), 1)
-		self.assertEqual(frappe.db.count("Item Price", {"item_code": "ZZ-AMVTEST-CODE"}), 2)
-
-	def test_used_item_is_flagged(self):
-		take(line())
-		self.assertFalse(is_used(ID))
-		self.put_on_a_document()
-		self.assertTrue(is_used(ID))
-		r = take(line(item_name="ZZ AMV other name"))
-		self.assertEqual((r["result"], len(r["flags"])), ("unchanged", 1))
-		self.assertEqual(self.value("item_name"), "ZZ AMV test bench")
-
-	def test_new_price_is_a_new_row(self):
-		take(line())
-		r = take(line(prices=[{"kind": "basic", "rate": 110, "valid_from": "2027-01-01"}]))
-		self.assertEqual(r["result"], "changed")
-		rows = frappe.get_all("Item Price", filters={"item_code": ID, "price_list": "Standard Selling"}, pluck="price_list_rate")
-		self.assertEqual(sorted(rows), [100, 110])
-
-	def test_confirmed_hsn_stays(self):
-		take(line())
-		frappe.db.set_value("Item", ID, {"lantav_hsn_status": "Confirmed", "gst_hsn_code": "94017100"})
+		take(line(item_code=ID))
+		take_facts(facts())
+		products.approve([ID], looked=1)
 		r = take(line())
-		self.assertEqual((self.value("gst_hsn_code"), len(r["flags"])), ("94017100", 1))
-
-	def test_unknown_hsn_leaves_nothing(self):
-		self.assertRaises(FeedError, take, line(gst_hsn_code="99999999"))
+		self.assertEqual(r["item"], CODE)
 		self.assertFalse(frappe.db.exists("Item", ID))
+		self.assertEqual((self.value("item_code"), self.value("lantav_id"), self.value("disabled")), (CODE, ID, 0))
+		self.assertEqual(self.product("item", "item_code"), (CODE, CODE))
+		self.assertEqual(self.rates(), [100])
 
-	def test_stranger_is_refused(self):
+	def test_one_code_for_one_product(self):
+		take(line())
+		self.assertRaises(FeedError, take, line(lantav_id=ID + "-2"))
+
+	def test_name_of_an_item_on_a_document_is_kept(self):
+		self.approved()
+		take(line(item_name="ZZ AMV second name"))
+		self.assertEqual(self.value("item_name"), "ZZ AMV second name")
+		self.assertFalse(is_used(CODE))
+		row = frappe.new_doc("Quotation Item")
+		row.update({"parent": "ZZ-AMVTEST", "parenttype": "Quotation", "parentfield": "items", "item_code": CODE})
+		row.db_insert()
+		self.assertTrue(is_used(CODE))
+		r = take(line(item_name="ZZ AMV third name", lantav_colour="Blue"))
+		self.assertEqual((r["changes"], len(r["flags"])), (["lantav_colour"], 1))
+		self.assertEqual((self.value("item_name"), self.product("item_name")), ("ZZ AMV second name",) * 2)
+		self.assertEqual(self.value("lantav_colour"), "Blue")
+
+	def test_the_owners_switch_is_never_touched(self):
+		self.approved()
+		products.switch_off(ID, "not sold any more")
+		take(line(item_name="ZZ AMV other name"))
+		take_facts(facts(gst_hsn_code="94017100"))
+		self.assertEqual((self.value("disabled"), self.product("lantav_approval")), (1, "Switched off"))
+
+
+class TestHsnAndPrices(ProductTest):
+	def test_they_wait_on_the_product(self):
+		self.assertRaises(FeedError, take_facts, facts())  # not in AMV Products yet
+		take(line())
+		self.assertEqual(take_facts(facts())["result"], "changed")
+		self.assertEqual(self.product("gst_hsn_code", "basic_rate", "mrp_rate"), ("94016100", 100, 118))
+		self.assertFalse(frappe.db.exists("Item", CODE))
+		self.assertEqual((take_facts(facts())["result"], take(line())["result"]), ("unchanged", "unchanged"))
+		take_facts(facts(gst_hsn_code="", lantav_hsn_status=""))
+		self.assertEqual(self.product("gst_hsn_code"), "94016100")
+
+	def test_change_of_an_approved_product_waits(self):
+		self.approved()
+		self.assertEqual(self.product("to_decide"), 0)
+		r = take_facts(facts(gst_hsn_code="94017100", prices=basic(110, "2026-12-01")))
+		self.assertIn("HSN 94016100 -> 94017100", r["waiting"])
+		self.assertIn("Price 100.00 -> 110.00 from 2026-12-01", r["waiting"])
+		self.assertEqual((self.value("gst_hsn_code"), self.rates(), self.product("to_decide")), ("94016100", [100], 1))
+		self.assertEqual(take_facts(facts(gst_hsn_code="94017100", prices=basic(110, "2026-12-01")))["result"], "unchanged")
+		self.assertEqual(products.approve([ID])["approved"], [])
+		self.assertEqual(products.approve([ID], looked=1)["approved"], [ID])
+		self.assertEqual((self.value("gst_hsn_code"), self.rates(), self.product("to_decide")), ("94017100", [100, 110], 0))
+
+	def test_a_change_taken_back_waits_no_more(self):
+		self.approved()
+		take_facts(facts(prices=basic(110, "2026-12-01")))
+		self.assertEqual(self.product("to_decide"), 1)
+		take_facts(facts())
+		self.assertEqual((self.product("to_decide"), self.rates()), (0, [100]))
+
+	def test_older_price_list_is_flagged(self):
+		take(line())
+		take_facts(facts())
+		self.assertEqual(len(take_facts(facts(prices=basic(90, "2026-01-01")))["flags"]), 1)
+		self.assertEqual(self.product("basic_rate"), 100)
+
+	def test_a_bad_line_does_not_stop_the_others(self):
+		take(line())
+		r = receive_facts([facts(gst_hsn_code="99999999"), facts(lantav_id="ZZ-AMVTEST-NOT-THERE"), "x", facts()])
+		self.assertEqual([x["result"] for x in r], ["refused", "refused", "refused", "changed"])
+		self.assertEqual(frappe.db.count(notes.LOG, {"lantav_id": ID, "kind": notes.REFUSED, "status": "Open"}), 0)
+		self.assertEqual(frappe.db.count(notes.LOG, {"lantav_id": "ZZ-AMVTEST-NOT-THERE", "status": "Open"}), 1)
+		self.assertRaises(frappe.ValidationError, receive_facts, [])
+
+	def test_strangers_are_refused(self):
 		frappe.set_user("Guest")
 		self.assertRaises(frappe.PermissionError, receive_item, line())
+		self.assertRaises(frappe.PermissionError, receive_facts, [facts()])

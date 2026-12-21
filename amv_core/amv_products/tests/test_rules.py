@@ -2,92 +2,122 @@
 
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_products.rules import FeedError, clean, plan_changes, plan_price
+from amv_core.amv_products.rules import FeedError, clean_facts, clean_product, plan_facts, plan_price, plan_product, waiting_change
 
-LINE = {
+PIM = {
 	"lantav_id": "ABC-bn-V1-RED", "item_code": "MAKER-CODE-1", "item_name": "Bench - Test - small bench - Red",
-	"item_group": "Benches", "brand": "Test brand", "stock_uom": "Nos", "gst_hsn_code": "94016100",
-	"lantav_hsn_status": "Provisional", "lantav_supply_status": "Orderable", "lantav_price_status": "Price list",
-	"lantav_kind": "Fixed", "lantav_division": "Home", "lantav_category": "Seats", "lantav_product": "Test",
-	"lantav_variant": "small bench", "lantav_colour": "Red",
+	"item_group": "Benches", "brand": "Test brand", "lantav_kind": "Fixed", "lantav_division": "Home", "lantav_category": "Seats",
+	"lantav_product": "Test", "lantav_variant": "small bench", "lantav_colour": "Red",
+}
+FACTS = {
+	"lantav_id": "ABC-bn-V1-RED", "stock_uom": "Nos", "gst_hsn_code": "94016100", "lantav_hsn_status": "Provisional",
+	"lantav_supply_status": "Orderable", "lantav_price_status": "Price list", "lantav_source_note": "page 4",
 	"prices": [{"kind": "basic", "rate": 100, "valid_from": "2026-11-04"}, {"kind": "mrp", "rate": 118.0, "valid_from": "2026-11-04"}],
 }
 
 
-def line(**changes):
-	return {**LINE, **changes}
-
-
-def item(**changes):
-	return {**clean(LINE)[0], **changes}
-
-
-def yes():
-	return True
-
-
-def no():
-	return False
+def known(**changes):
+	"""A product as it stands in AMV Products."""
+	return {**clean_product(PIM), **clean_facts(FACTS)[0], "basic_rate": 100, "basic_from": "2026-11-04", **changes}
 
 
 class TestClean(UnitTestCase):
-	def test_good_line(self):
-		fields, prices = clean(LINE)
-		self.assertEqual(fields["lantav_source_note"], "")
+	def test_good_halves(self):
+		self.assertEqual(clean_product(PIM), PIM)
+		self.assertEqual(clean_product({**PIM, "lantav_colour": None})["lantav_colour"], "")
+		fields, prices = clean_facts(FACTS)
 		self.assertEqual({p["price_list"]: p["rate"] for p in prices}, {"Standard Selling": 100.0, "MRP": 118.0})
-		self.assertNotIn("disabled", fields)
+		self.assertNotIn("prices", fields)
 
 	def test_nothing_unknown_slips_in(self):
-		for extra in ({"disabled": 0}, {"valuation_rate": 1}, {"docstatus": 1}, {"name": "x"}):
-			self.assertRaises(FeedError, clean, line(**extra))
+		for extra in ({"disabled": 0}, {"gst_hsn_code": "94016100"}, {"prices": []}, {"lantav_approval": "Approved"}, {"name": "x"}):
+			self.assertRaises(FeedError, clean_product, {**PIM, **extra})
+		for extra in ({"disabled": 0}, {"item_name": "x"}, {"valuation_rate": 1}, {"lantav_approval": "Approved"}):
+			self.assertRaises(FeedError, clean_facts, {**FACTS, **extra})
+		for wrong in (None, "x", [], 1):
+			self.assertRaises(FeedError, clean_product, wrong)
+			self.assertRaises(FeedError, clean_facts, wrong)
 
 	def test_wrong_values(self):
-		bad = [
+		for change in ({"item_name": "x" * 141}, {"lantav_id": " "}, {"brand": ""}, {"lantav_kind": "Loose"}, {"item_code": 5}):
+			with self.subTest(change=change):
+				self.assertRaises(FeedError, clean_product, {**PIM, **change})
+		for change in (
 			{"gst_hsn_code": "some words"}, {"gst_hsn_code": ""}, {"gst_hsn_code": "9401"}, {"gst_hsn_code": 94016100},
-			{"lantav_hsn_status": "Confirmed"}, {"lantav_supply_status": "ORDERABLE"}, {"item_name": "x" * 141},
-			{"lantav_id": " "}, {"prices": []}, {"lantav_price_status": "On request"},
+			{"lantav_hsn_status": "Confirmed"}, {"lantav_hsn_status": "Set by hand"}, {"lantav_hsn_status": ""},
+			{"lantav_supply_status": "ORDERABLE"}, {"prices": []}, {"lantav_price_status": "On request"}, {"stock_uom": ""},
 			{"prices": [{"kind": "cost", "rate": 1, "valid_from": "2026-11-04"}]},
 			{"prices": [{"kind": "basic", "rate": 0, "valid_from": "2026-11-04"}]},
 			{"prices": [{"kind": "basic", "rate": float("nan"), "valid_from": "2026-11-04"}]},
 			{"prices": [{"kind": "basic", "rate": 1, "valid_from": "4 Nov 2026"}]},
-			{"prices": [LINE["prices"][0], LINE["prices"][0]]},
-		]
-		for change in bad:
+			{"prices": [FACTS["prices"][0], FACTS["prices"][0]]},
+		):
 			with self.subTest(change=change):
-				self.assertRaises(FeedError, clean, line(**change))
+				self.assertRaises(FeedError, clean_facts, {**FACTS, **change})
 
-	def test_no_price(self):
-		self.assertEqual(clean(line(prices=[], lantav_price_status="On request"))[1], [])
+	def test_no_hsn_and_no_price(self):
+		fields, prices = clean_facts({**FACTS, "gst_hsn_code": "", "lantav_hsn_status": "", "prices": [], "lantav_price_status": "On request"})
+		self.assertEqual((fields["gst_hsn_code"], prices), ("", []))
 
 
-class TestPlanChanges(UnitTestCase):
+class TestPlanProduct(UnitTestCase):
 	def test_same_again_changes_nothing(self):
 		def asked():
 			self.fail("the documents need not be searched when nothing differs")
 
-		self.assertEqual(plan_changes(item(), item(), asked), ({}, []))
-		self.assertEqual(plan_changes(item(lantav_source_note=None), item(), asked), ({}, []))
+		self.assertEqual(plan_product(known(), PIM, asked), ({}, []))
+		self.assertEqual(plan_product(known(), {**PIM, "lantav_colour": "Blue"}, asked), ({"lantav_colour": "Blue"}, []))
 
 	def test_identity_only_while_unused(self):
-		new = item(item_name="New name", item_code="NEW")
-		self.assertEqual(plan_changes(item(), new, no), ({"item_name": "New name", "item_code": "NEW"}, []))
-		changes, flags = plan_changes(item(), new, yes)
-		self.assertEqual(changes, {})
-		self.assertEqual(len(flags), 2)
+		new = {**PIM, "item_name": "New name", "item_code": "NEW", "lantav_colour": "Blue"}
+		self.assertEqual(plan_product(known(), new, lambda: False)[0], {"item_name": "New name", "item_code": "NEW", "lantav_colour": "Blue"})
+		changes, flags = plan_product(known(), new, lambda: True)
+		self.assertEqual((changes, len(flags)), ({"lantav_colour": "Blue"}, 2))
 
-	def test_supply_status_always(self):
-		self.assertEqual(plan_changes(item(), item(lantav_supply_status="Doubt"), yes), ({"lantav_supply_status": "Doubt"}, []))
 
-	def test_confirmed_hsn_is_kept(self):
-		now = item(lantav_hsn_status="Confirmed", gst_hsn_code="94017100", lantav_source_note="bill of the brand")
-		changes, flags = plan_changes(now, item(), no)
-		self.assertEqual(changes, {})
-		self.assertEqual(len(flags), 1)
-		self.assertEqual(plan_changes(item(lantav_hsn_status="Confirmed"), item(), no), ({}, []))
+class TestPlanFacts(UnitTestCase):
+	def plan(self, current, **new):
+		return plan_facts(current, clean_facts({**FACTS, **new})[0])
 
-	def test_estimated_hsn_is_replaced(self):
-		now = item(lantav_hsn_status="Estimated", gst_hsn_code="94017100")
-		self.assertEqual(plan_changes(now, item(), yes)[0], {"gst_hsn_code": "94016100", "lantav_hsn_status": "Provisional"})
+	def test_first_time_and_same_again(self):
+		changes, flags = self.plan({**PIM, "stock_uom": "Nos"})
+		self.assertEqual(changes["gst_hsn_code"], "94016100")
+		self.assertEqual((flags, self.plan(known())), ([], ({}, [])))
+
+	def test_decided_hsn_is_kept(self):
+		for status in ("Confirmed", "Set by hand"):
+			now = known(lantav_hsn_status=status, gst_hsn_code="94017100", lantav_source_note="bill")
+			changes, flags = self.plan(now)
+			self.assertEqual((changes, len(flags)), ({}, 1))
+			self.assertEqual(self.plan(known(lantav_hsn_status=status)), ({}, []))
+
+	def test_estimated_hsn_is_replaced_but_never_wiped(self):
+		now = known(lantav_hsn_status="Estimated", gst_hsn_code="94017100")
+		self.assertEqual(self.plan(now)[0], {"gst_hsn_code": "94016100", "lantav_hsn_status": "Provisional"})
+		self.assertEqual(self.plan(now, gst_hsn_code="", lantav_hsn_status=""), ({}, []))
+
+	def test_unit_only_before_the_item(self):
+		self.assertEqual(self.plan(known(), stock_uom="Set")[0], {"stock_uom": "Set"})
+		changes, flags = self.plan(known(item="X"), stock_uom="Set")
+		self.assertEqual((changes, len(flags)), ({}, 1))
+
+	def test_a_price_is_not_made_on_request(self):
+		none = {"prices": [], "lantav_price_status": "On request"}
+		self.assertEqual(self.plan(known(), **none)[0], {})
+		self.assertEqual(self.plan(known(basic_rate=0), **none)[0], {"lantav_price_status": "On request"})
+
+
+class TestWaitingChange(UnitTestCase):
+	ROWS = {"basic": [{"rate": 100, "valid_from": "2026-11-04"}]}
+
+	def test_words(self):
+		self.assertEqual(waiting_change(known(), "94016100", self.ROWS), "")
+		self.assertEqual(waiting_change(known(gst_hsn_code="94017100"), "94016100", self.ROWS), "HSN 94016100 -> 94017100")
+		new = known(basic_rate=110, basic_from="2026-12-01", mrp_rate=130, mrp_from="2026-12-01")
+		self.assertEqual(waiting_change(new, "94016100", self.ROWS), "Price 100.00 -> 110.00 from 2026-12-01; MRP none -> 130.00 from 2026-12-01")
+
+	def test_older_proposal_does_not_wait(self):
+		self.assertEqual(waiting_change(known(basic_rate=90, basic_from="2026-01-01"), "94016100", self.ROWS), "")
 
 
 class TestPlanPrice(UnitTestCase):

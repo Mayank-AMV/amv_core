@@ -1,0 +1,269 @@
+{
+ "actions": [],
+ "autoname": "field:lantav_id",
+ "creation": "2026-12-21 23:00:00.000000",
+ "modified": "2026-12-21 23:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "description": "One sellable line from the PIM. It waits here, also without HSN or price; the ERPNext item is made when the owner approves.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "lantav_id",
+  "item_name",
+  "item_code",
+  "item",
+  "column_break_main",
+  "lantav_approval",
+  "to_decide",
+  "change_waiting",
+  "place_section",
+  "brand",
+  "lantav_division",
+  "lantav_category",
+  "item_group",
+  "column_break_place",
+  "lantav_product",
+  "lantav_variant",
+  "lantav_colour",
+  "lantav_kind",
+  "hsn_section",
+  "gst_hsn_code",
+  "lantav_hsn_status",
+  "lantav_source_note",
+  "stock_uom",
+  "lantav_supply_status",
+  "column_break_price",
+  "lantav_price_status",
+  "basic_rate",
+  "basic_from",
+  "mrp_rate",
+  "mrp_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "lantav_id",
+   "fieldtype": "Data",
+   "label": "Our own ID",
+   "read_only": 1,
+   "reqd": 1,
+   "unique": 1,
+   "description": "Links PIM, AMV Products and ERPNext. Never changes."
+  },
+  {
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "label": "Name",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "item_code",
+   "fieldtype": "Data",
+   "label": "Code",
+   "read_only": 1,
+   "in_list_view": 1,
+   "search_index": 1,
+   "description": "The maker's code; our own ID until it arrives."
+  },
+  {
+   "fieldname": "item",
+   "fieldtype": "Link",
+   "label": "ERPNext item",
+   "read_only": 1,
+   "options": "Item",
+   "search_index": 1,
+   "description": "Made when the owner approves."
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "lantav_approval",
+   "fieldtype": "Select",
+   "label": "Approval",
+   "read_only": 1,
+   "options": "Waiting\nApproved\nSwitched off",
+   "default": "Waiting",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "to_decide",
+   "fieldtype": "Check",
+   "label": "Waits for the owner",
+   "read_only": 1,
+   "default": "1",
+   "search_index": 1
+  },
+  {
+   "fieldname": "change_waiting",
+   "fieldtype": "Small Text",
+   "label": "New HSN or price waiting",
+   "read_only": 1
+  },
+  {
+   "fieldname": "place_section",
+   "fieldtype": "Section Break",
+   "label": "Place in the PIM"
+  },
+  {
+   "fieldname": "brand",
+   "fieldtype": "Data",
+   "label": "Brand",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lantav_division",
+   "fieldtype": "Data",
+   "label": "Division",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lantav_category",
+   "fieldtype": "Data",
+   "label": "Category",
+   "read_only": 1
+  },
+  {
+   "fieldname": "item_group",
+   "fieldtype": "Data",
+   "label": "Type",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "column_break_place",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "lantav_product",
+   "fieldtype": "Data",
+   "label": "Product",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lantav_variant",
+   "fieldtype": "Data",
+   "label": "Variant",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lantav_colour",
+   "fieldtype": "Data",
+   "label": "Colour",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lantav_kind",
+   "fieldtype": "Select",
+   "label": "Kind",
+   "read_only": 1,
+   "options": "\nFixed\nWith parts\nModular"
+  },
+  {
+   "fieldname": "hsn_section",
+   "fieldtype": "Section Break",
+   "label": "HSN and price, as last sent or typed"
+  },
+  {
+   "fieldname": "gst_hsn_code",
+   "fieldtype": "Data",
+   "label": "HSN",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lantav_hsn_status",
+   "fieldtype": "Select",
+   "label": "HSN status",
+   "read_only": 1,
+   "options": "\nEstimated\nProvisional\nConfirmed\nSet by hand",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "lantav_source_note",
+   "fieldtype": "Small Text",
+   "label": "HSN and price taken from",
+   "read_only": 1
+  },
+  {
+   "fieldname": "stock_uom",
+   "fieldtype": "Data",
+   "label": "Unit",
+   "read_only": 1,
+   "default": "Nos"
+  },
+  {
+   "fieldname": "lantav_supply_status",
+   "fieldtype": "Select",
+   "label": "Supply status",
+   "read_only": 1,
+   "options": "\nOrderable\nAsk Interio\nDoubt"
+  },
+  {
+   "fieldname": "column_break_price",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "lantav_price_status",
+   "fieldtype": "Select",
+   "label": "Price status",
+   "read_only": 1,
+   "options": "\nPrice list\nProvisional\nOn request"
+  },
+  {
+   "fieldname": "basic_rate",
+   "fieldtype": "Currency",
+   "label": "Price before GST",
+   "read_only": 1
+  },
+  {
+   "fieldname": "basic_from",
+   "fieldtype": "Date",
+   "label": "Valid from",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mrp_rate",
+   "fieldtype": "Currency",
+   "label": "MRP with GST",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mrp_from",
+   "fieldtype": "Date",
+   "label": "MRP valid from",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "module": "AMV Products",
+ "name": "AMV Product",
+ "naming_rule": "By fieldname",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "AI Reader"
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "item_name,item_code",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "item_name",
+ "track_changes": 1
+}

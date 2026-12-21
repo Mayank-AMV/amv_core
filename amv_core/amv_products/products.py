@@ -1,22 +1,24 @@
-"""AMV Products - everything the Products page can do. Only the owner (System Manager) may call it; the AI's user never may.
+"""AMV Products - everything the page can do. Only the owner (System Manager) may call it; the AI's user never may.
 
-Nothing is stored twice: approving, HSN and price change ERPNext's own Item and Item Price. What a product IS (name, size, colour,
-code) is not changed here: "Suggest a correction" writes a line, the product folder is corrected and the feed brings it back.
+Products wait in the record type AMV Product; approving makes the ERPNext item (store.put_into_erpnext). `item` in the calls below is
+the product's own ID. What a product IS (name, size, colour, code) is not changed here: "Suggest a correction" writes a line, the
+product folder is corrected and the feed brings it back.
 """
 
 import json
 
 import frappe
 from frappe import _
-from frappe.utils import now_datetime, strip_html, today
+from frappe.utils import cint, flt, now_datetime, strip_html, today
 
 from amv_core.amv_core.setup.ai_requests import ai_user
-from amv_core.amv_products import notes
+from amv_core.amv_products import notes, store
 from amv_core.amv_products.rules import (
-	APPROVAL_APPROVED,
 	APPROVAL_OFF,
 	APPROVAL_WAITING,
+	HSN_BY_HAND,
 	HSN_CONFIRMED,
+	HSN_MISSING,
 	HSN_STATUSES,
 	PLACE,
 	PRICE_LISTS,
@@ -32,9 +34,11 @@ from amv_core.amv_products.rules import (
 	reasons_to_look,
 	run_state,
 )
+from amv_core.amv_products.store import PRODUCT
 
-FIELDS = ("name", "item_code", "item_name", "item_group", "gst_hsn_code", "disabled", "lantav_id", "lantav_hsn_status",
-          "lantav_supply_status", "lantav_price_status", "lantav_source_note", "lantav_approval", "brand", *PLACE)
+FIELDS = ("name", "item", "item_code", "item_name", "item_group", "brand", "lantav_id", "gst_hsn_code", "lantav_hsn_status",
+          "lantav_supply_status", "lantav_price_status", "lantav_source_note", "lantav_approval", "change_waiting",
+          "basic_rate", "basic_from", "mrp_rate", "mrp_from", *PLACE)
 SHOW = 200  # rows per table on the page
 AT_ONCE = 50  # products per approve call; the page sends more in several calls
 
@@ -49,37 +53,39 @@ def _refuse(error):
 	frappe.throw(str(error), title=_("Products"))
 
 
-def _item(name):
-	row = frappe.db.get_value("Item", name, FIELDS, as_dict=True)
-	if not row:
-		raise FeedError(f"item {name} is not in ERPNext")
-	if not row.lantav_id:
-		raise FeedError(f"item {name} did not come from the PIM - change it in the Item list")
-	return row
+def _rows(filters=None):
+	"""Products as they count now: once an item exists its HSN and switch are read from ERPNext, not from the last proposal."""
+	rows = frappe.get_all(PRODUCT, filters=filters or {}, fields=list(FIELDS), order_by="item_group, item_name", limit_page_length=0)
+	names = [r.item for r in rows if r.item]
+	items = {}
+	if names:
+		items = {i.name: i for i in frappe.get_all("Item", filters={"name": ("in", names)}, limit_page_length=0,
+		                                           fields=["name", "disabled", "gst_hsn_code", "lantav_hsn_status"])}
+	for r in rows:
+		if r.item in items:
+			r.update({k: items[r.item][k] for k in ("disabled", "gst_hsn_code", "lantav_hsn_status")})
+	return rows
 
 
-def _prices(items):
-	"""{item: {"basic": rate, "mrp": rate}} as they count today."""
-	kinds = {price_list: kind for kind, price_list in PRICE_LISTS.items()}
-	rows = {}
-	if items:
-		for r in frappe.get_all("Item Price", filters={"item_code": ("in", items), "price_list": ("in", list(kinds))},
-		                        fields=["item_code", "price_list", "price_list_rate as rate", "valid_from"], limit_page_length=0):
-			rows.setdefault(r.item_code, {}).setdefault(kinds[r.price_list], []).append(r)
-	return {item: {kind: current_price(r, today()) for kind, r in by_kind.items()} for item, by_kind in rows.items()}
+def _add_prices(rows):
+	"""Today's price before GST and MRP on each row."""
+	prices = store.price_rows([r.item for r in rows if r.item])
+	for r in rows:
+		for kind in PRICE_LISTS:
+			r[kind] = current_price(store.rows_of(r, kind, prices), today())
+	return rows
 
 
 def _waiting(names=None):
-	"""Products waiting for the owner, each with today's prices and the reasons to look at it."""
-	filters = {"lantav_id": ("is", "set"), "disabled": 1, "lantav_approval": APPROVAL_WAITING}
+	"""Everything the owner has to decide, each with today's prices and the reasons to look at it."""
+	filters = {"to_decide": 1}
 	if names is not None:
 		filters["name"] = ("in", names)
-	rows = frappe.get_all("Item", filters=filters, fields=list(FIELDS), order_by="item_group, item_name", limit_page_length=0)
-	prices = _prices([r.name for r in rows])
+	rows = _add_prices(_rows(filters))
 	for r in rows:
-		price = prices.get(r.name, {})
-		r.basic, r.mrp = price.get("basic"), price.get("mrp")
-		r.reasons = reasons_to_look(r, r.basic, r.mrp)
+		r.reasons = reasons_to_look(r, r.basic, r.mrp) if r.lantav_approval == APPROVAL_WAITING else []
+		if r.change_waiting:
+			r.reasons.append(r.change_waiting)
 	return rows
 
 
@@ -94,33 +100,25 @@ def overview(item_group=None):
 	shown = [r for r in waiting if not item_group or r.item_group == item_group]
 	clean = [r for r in shown if not r.reasons]
 	look = [r for r in shown if r.reasons]
-	from_pim = {"lantav_id": ("is", "set")}
+	missing = sum(1 for r in waiting if HSN_MISSING in r.reasons)
+	open_notes = frappe.get_all(notes.LOG, filters={"status": "Open"}, order_by="logged_on desc", limit_page_length=SHOW,
+	                            fields=["name", "kind", "item", "lantav_id", "detail", "logged_on"])
+	known = set(frappe.get_all(PRODUCT, filters={"name": ("in", [n.lantav_id for n in open_notes])}, pluck="name")) if open_notes else set()
+	for n in open_notes:
+		n.known = n.lantav_id in known
 	return {
 		"counts": {
 			"clean": sum(g["clean"] for g in groups.values()),
-			"look": sum(g["look"] for g in groups.values()),
-			"hsn": frappe.db.count("Item", {**from_pim, "lantav_hsn_status": ("!=", HSN_CONFIRMED)}),
-			"approved": frappe.db.count("Item", {**from_pim, "disabled": 0}),
+			"look": sum(g["look"] for g in groups.values()) - missing,
+			"missing": missing,
+			"approved": frappe.db.count("Item", {"lantav_id": ("is", "set"), "disabled": 0}),
 		},
 		"groups": sorted(groups.values(), key=lambda g: g["item_group"]),
 		"clean": clean[:SHOW], "clean_total": len(clean),
 		"look": look[:SHOW], "look_total": len(look),
-		"open": frappe.get_all(notes.LOG, filters={"status": "Open"}, order_by="logged_on desc", limit_page_length=SHOW,
-		                       fields=["name", "kind", "item", "lantav_id", "detail", "logged_on"]),
-		"open_total": frappe.db.count(notes.LOG, {"status": "Open"}),
+		"open": open_notes, "open_total": frappe.db.count(notes.LOG, {"status": "Open"}),
 		"run": _last_run(),
 	}
-
-
-def _from_pim(item_group=None):
-	filters = {"lantav_id": ("is", "set")}
-	if item_group:
-		filters["item_group"] = item_group
-	return frappe.get_all("Item", filters=filters, fields=list(FIELDS), order_by="item_group, item_name", limit_page_length=0)
-
-
-def _types():
-	return sorted({r.item_group for r in _from_pim()})
 
 
 @frappe.whitelist()
@@ -131,48 +129,47 @@ def browse_view(path=None):
 	if not isinstance(path, list) or not all(isinstance(p, str) for p in path):
 		_refuse("This place in the tree cannot be read")
 	try:
-		entries = browse(_from_pim(), path)
+		entries = browse(_rows(), path)
 	except FeedError as e:
 		_refuse(e)
-	rows = [r for e in entries for r in e.get("rows", [])]
-	prices = _prices([r.name for r in rows])
-	for r in rows:
-		r.update({"state": line_state(r), "basic": None, "mrp": None, **prices.get(r.name, {})})
+	for r in _add_prices([r for e in entries for r in e.get("rows", [])]):
+		r.state = line_state(r)
 	return {"path": path, "entries": entries}
 
 
 @frappe.whitelist()
 def hsn_view(hsn=None, status=None):
-	"""Every HSN in use with its types and how sure it is; below it the products, of one HSN and / or one status."""
+	"""Every HSN in use with its types and how sure it is; below it the products, of one HSN ("none" = without) and / or one status."""
 	_owner_only()
-	items = _from_pim()
-	codes = {}
-	for r in items:
-		c = codes.setdefault(r.gst_hsn_code or "", {"hsn": r.gst_hsn_code or "", "types": set(), "items": 0, **dict.fromkeys(HSN_STATUSES, 0)})
+	rows = _rows()
+	codes, missing = {}, {}
+	for r in rows:
+		code = r.gst_hsn_code or ""
+		c = codes.setdefault(code, {"hsn": code, "types": set(), "items": 0, **dict.fromkeys(HSN_STATUSES, 0)})
 		c["types"].add(r.item_group)
 		c["items"] += 1
-		if r.lantav_hsn_status in HSN_STATUSES:
+		if code and r.lantav_hsn_status in HSN_STATUSES:
 			c[r.lantav_hsn_status] += 1
-	shown = [r for r in items if (not hsn or r.gst_hsn_code == hsn) and (not status or r.lantav_hsn_status == status)]
-	return {"codes": [{**c, "types": sorted(c["types"])} for _hsn, c in sorted(codes.items())], "items": shown[:SHOW], "total": len(shown)}
+		if not code:
+			missing[r.item_group] = missing.get(r.item_group, 0) + 1
+	wanted = "" if hsn == "none" else hsn
+	shown = [r for r in rows if (not hsn or (r.gst_hsn_code or "") == wanted) and (not status or r.lantav_hsn_status == status)]
+	return {"codes": [{**c, "types": sorted(c["types"])} for _hsn, c in sorted(codes.items())], "items": shown[:SHOW], "total": len(shown),
+	        "missing": [{"item_group": g, "items": n} for g, n in sorted(missing.items())]}
 
 
 @frappe.whitelist()
 def prices_view(item_group=None):
 	"""Price before GST and MRP of every product: today's with its date, the one before it and the next one coming."""
 	_owner_only()
-	items = _from_pim(item_group)
-	kinds = {price_list: kind for kind, price_list in PRICE_LISTS.items()}
-	rows = {}
-	shown = items[:SHOW]
-	if shown:
-		for r in frappe.get_all("Item Price", filters={"item_code": ("in", [i.name for i in shown]), "price_list": ("in", list(kinds))},
-		                        fields=["item_code", "price_list", "price_list_rate as rate", "valid_from"], limit_page_length=0):
-			rows.setdefault((r.item_code, kinds[r.price_list]), []).append(r)
-	for i in shown:
+	rows = _rows({"item_group": item_group} if item_group else None)
+	shown = rows[:SHOW]
+	prices = store.price_rows([r.item for r in shown if r.item])
+	for r in shown:
 		for kind in PRICE_LISTS:
-			i[kind] = price_story(rows.get((i.name, kind), []), today())
-	return {"types": _types(), "items": shown, "total": len(items)}
+			r[kind] = price_story(store.rows_of(r, kind, prices), today())
+	types = sorted(set(frappe.get_all(PRODUCT, pluck="item_group", limit_page_length=0)))
+	return {"types": types, "items": shown, "total": len(rows)}
 
 
 def _last_run():
@@ -185,14 +182,14 @@ def _last_run():
 
 @frappe.whitelist(methods=["POST"])
 def approve(items, looked=0):
-	"""Switch waiting products on. looked = 0: only clean ones pass (the whole-type button); 1: the owner looked at this one."""
+	"""Make the ERPNext items. looked = 0: only clean ones pass (the whole-type button); 1: the owner looked at this one."""
 	_owner_only()
 	names = json.loads(items) if isinstance(items, str) else items
 	if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
 		_refuse("Choose at least one product")
 	if len(names) > AT_ONCE:
 		_refuse(f"At most {AT_ONCE} products in one call")
-	looked = frappe.utils.cint(looked)
+	looked = cint(looked)
 	if looked and len(names) > 1:
 		_refuse("Products that need a look are approved one at a time")
 	waiting = {r.name: r for r in _waiting(names)}
@@ -202,38 +199,37 @@ def approve(items, looked=0):
 		if not row:
 			refused.append({"item": name, "why": "not waiting any more"})
 			continue
-		if row.reasons and not looked:
+		if row.reasons and (not looked or HSN_MISSING in row.reasons):
 			refused.append({"item": name, "why": ", ".join(row.reasons)})
 			continue
 		frappe.db.savepoint("amv_approve")
 		try:
-			_switch(name, 0, APPROVAL_APPROVED)
-			detail = "Looked at: " + ", ".join(row.reasons) if row.reasons else "Clean"
-			notes.note("Approved", detail, name, row.lantav_id)
+			doc = store.get(name)
+			store.put_into_erpnext(doc)
+			notes.note("Approved", "Looked at: " + ", ".join(row.reasons) if row.reasons else "Clean", doc.item, name)
 			done.append(name)
-		except frappe.ValidationError as e:
+		except (FeedError, frappe.ValidationError) as e:
 			frappe.db.rollback(save_point="amv_approve")
 			frappe.clear_messages()
 			refused.append({"item": name, "why": strip_html(str(e)) or type(e).__name__})
 	return {"approved": done, "refused": refused}
 
 
-def _switch(name, disabled, status):
-	doc = frappe.get_doc("Item", name)
-	doc.update({"disabled": disabled, "lantav_approval": status})
-	doc.save(ignore_permissions=True)
-
-
 @frappe.whitelist(methods=["POST"])
 def switch_off(item, reason):
 	_owner_only()
 	try:
-		row, reason = _item(item), clean_reason(reason)
+		doc, reason = store.get(item), clean_reason(reason)
+		if doc.lantav_approval == APPROVAL_OFF:
+			raise FeedError(f"{doc.item_name} is switched off already")
 	except FeedError as e:
 		_refuse(e)
-	_switch(row.name, 1, APPROVAL_OFF)
-	notes.note("Switched off", reason, row.name, row.lantav_id)
-	return {"item": row.name}
+	if doc.item:
+		store.change_item(doc.item, {"disabled": 1})
+	doc.lantav_approval = APPROVAL_OFF
+	store.settle(doc)
+	notes.note("Switched off", reason, doc.item, doc.name)
+	return {"item": doc.name}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -241,71 +237,114 @@ def wait_again(item, reason):
 	"""A switched-off product goes back among those waiting; it is not switched on by this."""
 	_owner_only()
 	try:
-		row, reason = _item(item), clean_reason(reason)
-		if row.lantav_approval != APPROVAL_OFF or not row.disabled:
-			raise FeedError(f"{row.name} is not switched off")
+		doc, reason = store.get(item), clean_reason(reason)
+		if doc.lantav_approval != APPROVAL_OFF:
+			raise FeedError(f"{doc.item_name} is not switched off")
 	except FeedError as e:
 		_refuse(e)
-	_switch(row.name, 1, APPROVAL_WAITING)
-	notes.note("Waiting again", reason, row.name, row.lantav_id)
-	return {"item": row.name}
+	doc.lantav_approval = APPROVAL_WAITING
+	store.settle(doc)
+	notes.note("Waiting again", reason, doc.item, doc.name)
+	return {"item": doc.name}
+
+
+def _known_hsn(hsn):
+	hsn = clean_hsn(hsn)
+	if not frappe.db.exists("GST HSN Code", hsn):
+		raise FeedError(f"HSN {hsn} is not in ERPNext's list - check the digits")
+	return hsn
+
+
+def _write_hsn(doc, hsn, status, source):
+	"""The owner's own decision: it counts at once, also on an item that exists."""
+	doc.update({"gst_hsn_code": hsn, "lantav_hsn_status": status, "lantav_source_note": source})
+	if doc.item:
+		store.change_item(doc.item, {"gst_hsn_code": hsn, "lantav_hsn_status": status})
+	store.settle(doc)
+
+
+def _hsn_now(doc):
+	return (frappe.db.get_value("Item", doc.item, "gst_hsn_code") if doc.item else doc.gst_hsn_code) or ""
+
+
+@frappe.whitelist(methods=["POST"])
+def set_hsn(hsn, reason, item=None, item_group=None):
+	"""Type an HSN for one product, or for every product of a type that has none."""
+	_owner_only()
+	try:
+		hsn, reason = _known_hsn(hsn), clean_reason(reason, "source of the HSN")
+		if bool(item) == bool(item_group):
+			raise FeedError("Choose one product or one type")
+		if item:
+			docs = [store.get(item)]
+			if docs[0].lantav_hsn_status == HSN_CONFIRMED:
+				raise FeedError("This HSN is confirmed with a bill - use Check with the bill")
+		else:
+			docs = [store.get(r.name) for r in _rows({"item_group": item_group}) if not r.gst_hsn_code]
+			if not docs:
+				raise FeedError(f"No product of {item_group} is without an HSN")
+	except FeedError as e:
+		_refuse(e)
+	for doc in docs:
+		before = _hsn_now(doc)
+		_write_hsn(doc, hsn, HSN_BY_HAND, reason)
+		notes.note("HSN set", f"{before or 'none'} -> {hsn} - {reason}", doc.item, doc.name)
+	return {"result": "set", "items": len(docs)}
 
 
 @frappe.whitelist(methods=["POST"])
 def confirm_hsn(item, hsn, reason, replace=0):
-	"""Compare with the brand's bill. Same = confirmed. Different = nothing changes until the owner says replace."""
+	"""Compare with the brand's bill. Same (or none yet) = confirmed. Different = nothing changes until the owner says replace."""
 	_owner_only()
 	try:
-		row, hsn, reason = _item(item), clean_hsn(hsn), clean_reason(reason, "number of the bill")
-		if not frappe.db.exists("GST HSN Code", hsn):
-			raise FeedError(f"HSN {hsn} is not in ERPNext's list - check the digits")
+		doc, hsn, reason = store.get(item), _known_hsn(hsn), clean_reason(reason, "number of the bill")
 	except FeedError as e:
 		_refuse(e)
-	ours = row.gst_hsn_code
-	if hsn != ours and not frappe.utils.cint(replace):
+	ours = _hsn_now(doc)
+	if ours and hsn != ours and not cint(replace):
 		return {"result": "different", "ours": ours, "bill": hsn}
-	doc = frappe.get_doc("Item", row.name)
-	doc.update({"gst_hsn_code": hsn, "lantav_hsn_status": HSN_CONFIRMED})
-	doc.save(ignore_permissions=True)
-	if hsn == ours:
-		notes.note("HSN confirmed", f"{hsn} - bill: {reason}", row.name, row.lantav_id)
+	_write_hsn(doc, hsn, HSN_CONFIRMED, f"bill: {reason}")
+	if not ours or hsn == ours:
+		notes.note("HSN confirmed", f"{hsn} - bill: {reason}", doc.item, doc.name)
 		return {"result": "confirmed", "ours": ours, "bill": hsn}
-	notes.note("HSN replaced", f"{ours} -> {hsn} - bill: {reason}", row.name, row.lantav_id)
+	notes.note("HSN replaced", f"{ours} -> {hsn} - bill: {reason}", doc.item, doc.name)
 	return {"result": "replaced", "ours": ours, "bill": hsn}
 
 
 @frappe.whitelist(methods=["POST"])
 def add_price(item, kind, rate, valid_from, reason):
-	"""A new dated row; the old one stays. An older date than the item's newest price is refused."""
+	"""The owner's own price: a new dated row in ERPNext, or on the waiting product. A date before the newest price is refused."""
 	_owner_only()
 	try:
-		row, reason = _item(item), clean_reason(reason)
-		price = check_price({"kind": kind, "rate": frappe.utils.flt(rate), "valid_from": valid_from})
-		rows = frappe.get_all("Item Price", filters={"item_code": row.name, "price_list": price["price_list"]},
-		                      fields=["price_list_rate as rate", "valid_from"])
+		doc, reason = store.get(item), clean_reason(reason)
+		price = check_price({"kind": kind, "rate": flt(rate), "valid_from": valid_from})
+		rows = store.rows_of(doc, kind, store.price_rows([doc.item] if doc.item else []))
 		plan = plan_price(rows, price)
 		if plan == "same":
 			raise FeedError(f"{price['price_list']} is {price['rate']:.2f} already")
 		if plan != "add":
-			newest = max(str(r.valid_from or "") for r in rows)
+			newest = max(str(r["valid_from"] or "") for r in rows)
 			raise FeedError(f"{price['price_list']}: choose a date after {newest}, the date of the present price")
 	except FeedError as e:
 		_refuse(e)
-	unit = frappe.db.get_value("Item", row.name, "stock_uom")
-	frappe.get_doc({"doctype": "Item Price", "item_code": row.name, "price_list": price["price_list"], "uom": unit,
-	                "price_list_rate": price["rate"], "valid_from": price["valid_from"]}).insert(ignore_permissions=True)
-	notes.note("Price added", f"{price['price_list']} {price['rate']:.2f} from {price['valid_from']} - {reason}", row.name, row.lantav_id)
-	return {"item": row.name}
+	if doc.item:
+		store.add_item_price(doc.item, price)
+	doc.update({f"{kind}_rate": price["rate"], f"{kind}_from": price["valid_from"]})
+	if doc.lantav_price_status != "Price list":
+		doc.lantav_price_status = "Provisional"
+	store.settle(doc)
+	notes.note("Price added", f"{price['price_list']} {price['rate']:.2f} from {price['valid_from']} - {reason}", doc.item, doc.name)
+	return {"item": doc.name}
 
 
 @frappe.whitelist(methods=["POST"])
 def suggest_correction(item, text):
 	_owner_only()
 	try:
-		row, text = _item(item), clean_reason(text, "correction")
+		doc, text = store.get(item), clean_reason(text, "correction")
 	except FeedError as e:
 		_refuse(e)
-	return {"note": notes.note(notes.CORRECTION, text, row.name, row.lantav_id)}
+	return {"note": notes.note(notes.CORRECTION, text, doc.item, doc.name)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -323,10 +362,9 @@ def close_note(name, answer):
 @frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def search_items(doctype, txt, searchfield, start, page_len, filters):
-	"""Items from the PIM for the page's product field - also the ones still switched off, which ERPNext's own search hides."""
+	"""Products for the page's product field: found by name, code or our own ID."""
 	_owner_only()
 	like = f"%{txt}%"
-	return frappe.get_all("Item", filters={"lantav_id": ("is", "set")},
-	                      or_filters={"name": ("like", like), "item_name": ("like", like), "lantav_id": ("like", like)},
-	                      fields=["name", "item_name", "item_group"], order_by="item_name", limit_start=start,
+	return frappe.get_all(PRODUCT, or_filters={"name": ("like", like), "item_name": ("like", like), "item_code": ("like", like)},
+	                      fields=["name", "item_name", "item_code"], order_by="item_name", limit_start=start,
 	                      limit_page_length=page_len, as_list=True)

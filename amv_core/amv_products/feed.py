@@ -1,11 +1,14 @@
-"""AMV Products - the ONE door for products coming from the PIM. n8n calls receive_item once per sellable line:
+"""AMV Products - the two doors for products. Both only fill AMV Products; neither makes, enables or prices an ERPNext item.
 
+From the PIM, by n8n (role "PIM Feed"), once per sellable line:
     POST /api/method/amv_core.amv_products.feed.start_run      {"expected": 8}            -> the run's name
     POST /api/method/amv_core.amv_products.feed.receive_item   {"item": {...}, "run": "..."}
     POST /api/method/amv_core.amv_products.feed.finish_run     {"run": "..."}
+Unit, HSN, prices and supply status, sent from the PC (role "Price Feed"), up to 100 lines in one call:
+    POST /api/method/amv_core.amv_products.feed.receive_facts  {"lines": [{...}, ...]}
 
-The caller needs the role "PIM Feed", which itself has no right to change anything: every change goes through the rules in rules.py.
-A new item is always disabled. Nothing here enables, deletes or submits. One line = one transaction: an error leaves nothing behind.
+The one thing the PIM door changes in ERPNext: a corrected name, code, group or brand of an item that is on no document yet.
+The roles themselves have no right on any record: every change goes through the rules in rules.py. An error leaves nothing of its line.
 """
 
 import json
@@ -14,16 +17,25 @@ import frappe
 from frappe import _
 from frappe.model.rename_doc import get_link_fields, rename_doc
 from frappe.utils import cint, strip_html
-from frappe.utils.nestedset import get_root_of
 
-from amv_core.amv_products import notes
-from amv_core.amv_products.rules import APPROVAL_WAITING, PLACE, FeedError, clean, plan_changes, plan_price
+from amv_core.amv_products import notes, store
+from amv_core.amv_products.rules import (
+	APPROVAL_WAITING,
+	IDENTITY,
+	FeedError,
+	clean_facts,
+	clean_product,
+	plan_facts,
+	plan_price,
+	plan_product,
+)
+from amv_core.amv_products.store import PRODUCT
 
 ROLE = "PIM Feed"
-ITEM_FIELDS = ("name", "item_code", "item_name", "item_group", "brand", "stock_uom", "gst_hsn_code", "disabled", "lantav_id",
-               "lantav_hsn_status", "lantav_supply_status", "lantav_price_status", "lantav_source_note", *PLACE)
+PRICE_ROLE = "Price Feed"
+LINES_AT_ONCE = 100
 # records that belong to the item itself; everything else that points to it counts as "the item is on a document"
-OWN_RECORDS = {"Item", "Item Price", "Bin"}
+OWN_RECORDS = {"Item", "Item Price", "Bin", PRODUCT, notes.LOG}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -40,7 +52,7 @@ def receive_item(item, run=None):
 			lantav_id = str(item.get("lantav_id") or "")[:140]
 		result = take(item)
 	except Exception as e:
-		# nothing of the line stays; only the refusal is kept, so the owner sees it on the Products page
+		# nothing of the line stays; only the refusal is kept, so the owner sees it on the page
 		reason = strip_html(str(e)) or type(e).__name__
 		frappe.db.rollback()
 		notes.note(notes.REFUSED, reason, lantav_id=lantav_id)
@@ -55,6 +67,37 @@ def receive_item(item, run=None):
 	notes.close_refusals(result["lantav_id"])
 	if run:
 		notes.count(run, result["result"], *(["flagged"] if result["flags"] else []))
+	return result
+
+
+@frappe.whitelist(methods=["POST"])
+def receive_facts(lines):
+	"""Each line stands alone: a refused one is noted and named in the answer, the others are taken."""
+	frappe.only_for((PRICE_ROLE, "System Manager"))
+	if isinstance(lines, str):
+		try:
+			lines = json.loads(lines)
+		except ValueError:
+			lines = None
+	if not isinstance(lines, list) or not 0 < len(lines) <= LINES_AT_ONCE:
+		frappe.throw(_("Send a list of 1 to {0} lines").format(LINES_AT_ONCE), title=_("Price feed"))
+	return [_one_fact(line) for line in lines]
+
+
+def _one_fact(line):
+	lantav_id = str(line.get("lantav_id") or "")[:140] if isinstance(line, dict) else ""
+	frappe.db.savepoint("amv_facts")
+	try:
+		result = take_facts(line)
+	except (FeedError, frappe.ValidationError) as e:
+		frappe.db.rollback(save_point="amv_facts")
+		frappe.clear_messages()
+		reason = strip_html(str(e)) or type(e).__name__
+		notes.note(notes.REFUSED, notes.FACTS_MARK + reason, lantav_id=lantav_id)
+		return {"lantav_id": lantav_id, "result": "refused", "why": reason}
+	for flag in result["flags"]:
+		notes.note(notes.FLAG, flag, result["item"], lantav_id)
+	notes.close_refusals(result["lantav_id"], facts=True)
 	return result
 
 
@@ -83,92 +126,76 @@ def _keep():
 	frappe.db.commit()
 
 
+def _result(doc, result, changes=(), flags=()):
+	return {"lantav_id": doc.lantav_id, "item": doc.item, "result": result, "changes": sorted(changes), "flags": list(flags),
+	        "waiting": doc.change_waiting or ""}
+
+
 def take(payload):
-	fields, prices = clean(payload)
-	_check_site(fields, prices)
-	name = frappe.db.get_value("Item", {"lantav_id": fields["lantav_id"]})
-	result = _update(name, fields) if name else _make(fields)
-	for price in prices:
-		_take_price(result, price)
-	if result["result"] == "unchanged" and result["changes"]:
-		result["result"] = "changed"
-	return result
+	"""One line from the PIM into AMV Products."""
+	fields = clean_product(payload)
+	if frappe.db.get_value("Item Group", fields["item_group"], "is_group"):
+		raise FeedError(f"item group {fields['item_group']} holds other groups, not items")
+	if not frappe.db.exists(PRODUCT, fields["lantav_id"]):
+		_code_is_free(fields["item_code"], fields["lantav_id"])
+		doc = frappe.get_doc({"doctype": PRODUCT, **fields, "lantav_approval": APPROVAL_WAITING, "to_decide": 1})
+		return _result(doc.insert(ignore_permissions=True), "made")
+	doc = store.get(fields["lantav_id"])
+	changes, flags = plan_product(doc, fields, lambda: bool(doc.item) and is_used(doc.item))
+	if not changes:
+		return _result(doc, "unchanged", flags=flags)
+	if "item_code" in changes:
+		_code_is_free(changes["item_code"], doc.name, doc.item)
+	if doc.item and set(changes) & set(IDENTITY):
+		_correct_item(doc.item, changes)
+		doc.reload()  # a rename also changed the link on the product
+	doc.update(changes)
+	store.settle(doc)
+	return _result(doc, "changed", changes, flags)
 
 
-def _check_site(fields, prices):
-	if (frappe.db.get_single_value("Stock Settings", "item_naming_by") or "Item Code") != "Item Code":
-		raise FeedError("Stock Settings: items must be named by Item Code")
-	if not frappe.db.exists("GST HSN Code", fields["gst_hsn_code"]):
+def _code_is_free(code, lantav_id, own_item=None):
+	other = frappe.db.get_value(PRODUCT, {"item_code": code, "name": ("!=", lantav_id)})
+	if other:
+		raise FeedError(f"code {code} stands on {other} already")
+	if code != own_item and frappe.db.exists("Item", code):
+		raise FeedError(f"item {code} exists already in ERPNext - look at it by hand")
+
+
+def _correct_item(name, changes):
+	"""Only for an item on no document (plan_product asked)."""
+	item = frappe.get_doc("Item", name)
+	values = {k: changes[k] for k in IDENTITY if k in changes and k != "item_code"}
+	if values:
+		store.ensure_lists({"brand": item.brand, "item_group": item.item_group, **values})
+		store.change_item(name, values)
+	if "item_code" in changes:
+		rename_doc("Item", name, changes["item_code"], ignore_permissions=True, show_alert=False)
+
+
+def take_facts(payload):
+	"""Unit, HSN, prices and supply status of one product. They wait on it; an existing item keeps its HSN and prices until approved."""
+	fields, prices = clean_facts(payload)
+	if fields["gst_hsn_code"] and not frappe.db.exists("GST HSN Code", fields["gst_hsn_code"]):
 		raise FeedError(f"HSN {fields['gst_hsn_code']} is not in ERPNext's list")
 	if not frappe.db.exists("UOM", fields["stock_uom"]):
 		raise FeedError(f"unit {fields['stock_uom']} is not in ERPNext")
+	doc = store.get(fields["lantav_id"])
+	changes, flags = plan_facts(doc, fields)
+	standing = store.price_rows([doc.item] if doc.item else [])
 	for price in prices:
-		if not frappe.db.exists("Price List", price["price_list"]):
-			raise FeedError(f"price list {price['price_list']} is missing")
-	if frappe.db.get_value("Item Group", fields["item_group"], "is_group"):
-		raise FeedError(f"item group {fields['item_group']} holds other groups, not items")
-
-
-def _ensure_lists(fields):
-	if not frappe.db.exists("Brand", fields["brand"]):
-		frappe.get_doc({"doctype": "Brand", "brand": fields["brand"]}).insert(ignore_permissions=True)
-	if not frappe.db.exists("Item Group", fields["item_group"]):
-		top = get_root_of("Item Group")
-		if not top:
-			raise FeedError("ERPNext has no top item group")
-		frappe.get_doc({"doctype": "Item Group", "item_group_name": fields["item_group"], "parent_item_group": top,
-		                "is_group": 0}).insert(ignore_permissions=True)
-
-
-def _result(name, fields, result):
-	return {"lantav_id": fields["lantav_id"], "item": name, "result": result, "changes": [], "flags": []}
-
-
-def _make(fields):
-	if frappe.db.exists("Item", fields["item_code"]):
-		raise FeedError(f"item {fields['item_code']} exists already, with another or no own ID - look at it by hand")
-	_ensure_lists(fields)
-	doc = frappe.get_doc({"doctype": "Item", "is_stock_item": 1, **fields, "disabled": 1,
-	                      "lantav_approval": APPROVAL_WAITING})
-	doc.insert(ignore_permissions=True)
-	return _result(doc.name, fields, "made")
-
-
-def _update(name, fields):
-	current = frappe.db.get_value("Item", name, ITEM_FIELDS, as_dict=True)
-	changes, flags = plan_changes(current, fields, lambda: is_used(name))
-	result = _result(name, fields, "unchanged")
-	result["flags"] = flags
+		plan = plan_price(store.rows_of(doc, price["kind"], standing), price)
+		if plan not in ("add", "same"):
+			flags.append(plan)
+		elif plan == "add" or doc.item:  # "same" as ERPNext's: an older proposal that still waits is taken back
+			now = store.proposed_price(doc, price["kind"])
+			if not now or (now["rate"], now["valid_from"]) != (price["rate"], price["valid_from"]):
+				changes.update({f"{price['kind']}_rate": price["rate"], f"{price['kind']}_from": price["valid_from"]})
 	if not changes:
-		return result
-	new_code = changes.pop("item_code", None)
-	if new_code and frappe.db.exists("Item", new_code):
-		raise FeedError(f"item {new_code} exists already - {name} was not given that code")
-	if changes:
-		_ensure_lists({**fields, **changes} if {"brand", "item_group"} & set(changes) else current)
-		doc = frappe.get_doc("Item", name)
-		doc.update(changes)
-		doc.save(ignore_permissions=True)
-	if new_code:
-		result["item"] = rename_doc("Item", name, new_code, ignore_permissions=True, show_alert=False)
-		changes["item_code"] = new_code
-	result["changes"] = sorted(changes)
-	return result
-
-
-def _take_price(result, price):
-	rows = frappe.get_all("Item Price", filters={"item_code": result["item"], "price_list": price["price_list"]},
-	                      fields=["price_list_rate as rate", "valid_from"])
-	plan = plan_price(rows, price)
-	if plan == "same":
-		return
-	if plan != "add":
-		result["flags"].append(plan)
-		return
-	unit = frappe.db.get_value("Item", result["item"], "stock_uom")  # ERPNext refuses a price without a unit
-	frappe.get_doc({"doctype": "Item Price", "item_code": result["item"], "price_list": price["price_list"], "uom": unit,
-	                "price_list_rate": price["rate"], "valid_from": price["valid_from"]}).insert(ignore_permissions=True)
-	result["changes"].append(f"price {price['price_list']} from {price['valid_from']}")
+		return _result(doc, "unchanged", flags=flags)
+	doc.update(changes)
+	store.settle(doc)
+	return _result(doc, "changed", changes, flags)
 
 
 def is_used(item):

@@ -9,6 +9,7 @@ from frappe.utils import now_datetime
 LOG = "AMV Product Log"
 RUN = "PIM Feed Run"
 CORRECTION, FLAG, REFUSED = "Correction", "Flagged change", "Refused line"
+FACTS_MARK = "HSN and price: "  # a refused line of the price half; a good line of the PIM half does not close it
 OPEN_KINDS = (CORRECTION, FLAG, REFUSED)
 COUNTERS = ("made", "changed", "unchanged", "refused", "flagged")
 
@@ -34,8 +35,9 @@ def close(name, answer):
 	doc.save(ignore_permissions=True)
 
 
-def close_refusals(lantav_id):
-	for name in frappe.get_all(LOG, filters={"kind": REFUSED, "status": "Open", "lantav_id": lantav_id}, pluck="name"):
+def close_refusals(lantav_id, facts=False):
+	mark = ("like" if facts else "not like", FACTS_MARK + "%")
+	for name in frappe.get_all(LOG, filters={"kind": REFUSED, "status": "Open", "lantav_id": lantav_id, "detail": mark}, pluck="name"):
 		close(name, "Came through later")
 
 

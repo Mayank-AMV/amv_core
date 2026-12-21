@@ -1,53 +1,69 @@
-"""AMV Products - the rules for an item that comes from the PIM. Pure Python: no database, no Frappe - so they can be tested anywhere.
+"""AMV Products - the rules for a product that comes from the PIM. Pure Python: no database, no Frappe - so they can be tested anywhere.
 
 Owner's rules (Lantav 15.6 Integrations Rule Book C3 + its Integration Procedure part B, 21 Dec 2026):
-- a product starts in the PIM; n8n makes the ERPNext item, always DISABLED; only the owner enables it - nothing here ever does;
+- a product starts in the PIM; n8n brings it to AMV Products, where it waits - HSN and price may still be missing;
+- unit, HSN, prices and supply status come separately (sent from the PC, or typed by the owner); they too only wait;
+- the ERPNext item is made when the owner approves, never before; a new HSN or price of an approved product waits again;
 - the two are matched by our own ID, which never changes;
-- code, name, group, brand and unit change only while the item is on no document, else the change is flagged, not made;
-- HSN comes from the price list (Provisional) or is estimated from it (Estimated); once Confirmed the feed cannot change it;
+- code, name, group and brand change only while the item is on no document, else the change is flagged, not made;
+- an HSN confirmed with the brand's bill or set by the owner cannot be changed by the feed;
 - a new price is a new dated row; an old row is never changed.
 """
 
 import re
 from datetime import date
 
-HSN_ESTIMATED, HSN_PROVISIONAL, HSN_CONFIRMED = "Estimated", "Provisional", "Confirmed"
-HSN_STATUSES = (HSN_ESTIMATED, HSN_PROVISIONAL, HSN_CONFIRMED)
-HSN_FROM_FEED = (HSN_ESTIMATED, HSN_PROVISIONAL)  # Confirmed comes only from the brand's purchase invoice
+HSN_ESTIMATED, HSN_PROVISIONAL, HSN_CONFIRMED, HSN_BY_HAND = "Estimated", "Provisional", "Confirmed", "Set by hand"
+HSN_STATUSES = (HSN_ESTIMATED, HSN_PROVISIONAL, HSN_CONFIRMED, HSN_BY_HAND)
+HSN_FROM_FEED = (HSN_ESTIMATED, HSN_PROVISIONAL)
+HSN_KEPT = (HSN_CONFIRMED, HSN_BY_HAND)  # decided by the brand's bill or by the owner: the feed leaves it alone
 SUPPLY_STATUSES = ("Orderable", "Ask Interio", "Doubt")
 PRICE_STATUSES = ("Price list", "Provisional", "On request")
 KINDS = ("Fixed", "With parts", "Modular")
 PRICE_LISTS = {"basic": "Standard Selling", "mrp": "MRP"}  # basic = before GST; mrp = with GST, for reading
+PRICE_NAMES = {"basic": "Price", "mrp": "MRP"}
 
-TEXT_FIELDS = ("lantav_id", "item_code", "item_name", "item_group", "brand", "stock_uom", "gst_hsn_code",
-               "lantav_hsn_status", "lantav_supply_status", "lantav_price_status", "lantav_kind", "lantav_division",
-               "lantav_category", "lantav_product")
-OPTIONAL_TEXT = ("lantav_source_note", "lantav_variant", "lantav_colour")
 # what the item IS: only while it stands on no document
-IDENTITY = ("item_code", "item_name", "item_group", "brand", "stock_uom")
-HSN_FIELDS = ("gst_hsn_code", "lantav_hsn_status")
+IDENTITY = ("item_code", "item_name", "item_group", "brand")
 # where the product stands in the PIM: only labels for looking it up, so they always follow the PIM
 PLACE = ("lantav_kind", "lantav_division", "lantav_category", "lantav_product", "lantav_variant", "lantav_colour")
-ALWAYS = ("lantav_supply_status", "lantav_price_status", *PLACE)
+LABELS = ("lantav_supply_status", "lantav_price_status")
 LEVELS = ("brand", "lantav_division", "lantav_category", "item_group")  # the tree above the product; item group = the type
+MAY_BE_EMPTY = ("lantav_variant", "lantav_colour", "gst_hsn_code", "lantav_hsn_status", "lantav_source_note")
+FROM_PIM = ("lantav_id", *IDENTITY, *PLACE)
+FACTS = ("lantav_id", "stock_uom", "gst_hsn_code", "lantav_hsn_status", "lantav_source_note", *LABELS)
 
 
 class FeedError(ValueError):
 	"""The line cannot be taken; the message says why, in plain words."""
 
 
-def _text(payload, key, needed=True):
+def _text(payload, key):
 	value = payload.get(key)
 	if value is None:
 		value = ""
 	if not isinstance(value, str):
 		raise FeedError(f"{key}: text expected")
 	value = re.sub(r"\s+", " ", value).strip()
-	if needed and not value:
+	if not value and key not in MAY_BE_EMPTY:
 		raise FeedError(f"{key} is empty")
 	if len(value) > 140 and key != "lantav_source_note":
 		raise FeedError(f"{key} is longer than 140 characters")
 	return value
+
+
+def _fields(payload, allowed, extra=()):
+	if not isinstance(payload, dict):
+		raise FeedError("one product expected")
+	unknown = set(payload) - set(allowed) - set(extra)
+	if unknown:
+		raise FeedError("not allowed in the feed: " + ", ".join(sorted(map(str, unknown))))
+	return {k: _text(payload, k) for k in allowed}
+
+
+def _one_of(fields, key, allowed):
+	if fields[key] not in allowed:
+		raise FeedError(f"{key} must be one of: {', '.join(allowed)}")
 
 
 def check_price(row):
@@ -62,29 +78,32 @@ def check_price(row):
 		valid_from = date.fromisoformat(str(row["valid_from"])).isoformat()
 	except ValueError:
 		raise FeedError(f"price {row['kind']}: the date must be yyyy-mm-dd") from None
-	return {"price_list": PRICE_LISTS[row["kind"]], "rate": round(float(rate), 2), "valid_from": valid_from}
+	return {"kind": row["kind"], "price_list": PRICE_LISTS[row["kind"]], "rate": round(float(rate), 2), "valid_from": valid_from}
 
 
-def clean(payload):
-	"""The checked line: (fields, prices). Anything unknown is refused - so 'disabled' or a cost can never slip in."""
-	if not isinstance(payload, dict):
-		raise FeedError("one item expected")
-	unknown = set(payload) - set(TEXT_FIELDS) - set(OPTIONAL_TEXT) - {"prices"}
-	if unknown:
-		raise FeedError("not allowed in the feed: " + ", ".join(sorted(unknown)))
-	fields = {k: _text(payload, k) for k in TEXT_FIELDS}
-	fields.update({k: _text(payload, k, needed=False) for k in OPTIONAL_TEXT})
-	if not re.fullmatch(r"\d{6}|\d{8}", fields["gst_hsn_code"]):
-		raise FeedError(f"HSN '{fields['gst_hsn_code']}' is not 6 or 8 digits")
-	for key, allowed in (("lantav_hsn_status", HSN_FROM_FEED), ("lantav_supply_status", SUPPLY_STATUSES),
-	                     ("lantav_price_status", PRICE_STATUSES), ("lantav_kind", KINDS)):
-		if fields[key] not in allowed:
-			raise FeedError(f"{key} must be one of: {', '.join(allowed)}")
+def clean_product(payload):
+	"""The half from the PIM. Anything unknown is refused - so an HSN, a price or an approval can never slip in here."""
+	fields = _fields(payload, FROM_PIM)
+	_one_of(fields, "lantav_kind", KINDS)
+	return fields
+
+
+def clean_facts(payload):
+	"""The half from the price list: (fields, prices). The HSN may be missing; then its status is empty too."""
+	fields = _fields(payload, FACTS, ("prices",))
+	if fields["gst_hsn_code"]:
+		if not re.fullmatch(r"\d{6}|\d{8}", fields["gst_hsn_code"]):
+			raise FeedError(f"HSN '{fields['gst_hsn_code']}' is not 6 or 8 digits")
+		_one_of(fields, "lantav_hsn_status", HSN_FROM_FEED)
+	elif fields["lantav_hsn_status"]:
+		raise FeedError("an HSN status but no HSN")
+	_one_of(fields, "lantav_supply_status", SUPPLY_STATUSES)
+	_one_of(fields, "lantav_price_status", PRICE_STATUSES)
 	rows = payload.get("prices") or []
 	if not isinstance(rows, list):
 		raise FeedError("prices: a list expected")
 	prices = [check_price(r) for r in rows]
-	if len({p["price_list"] for p in prices}) != len(prices):
+	if len({p["kind"] for p in prices}) != len(prices):
 		raise FeedError("the same kind of price twice")
 	if prices and fields["lantav_price_status"] == "On request":
 		raise FeedError("price status 'On request' but a price is given")
@@ -93,26 +112,60 @@ def clean(payload):
 	return fields, prices
 
 
-def plan_changes(current, new, used):
-	"""What to change on an existing item: (changes, flags). `used` = the item stands on a document (called only if needed)."""
-	changes, flags = {}, []
-	different = [k for k in IDENTITY if (current.get(k) or "") != new[k]]
-	if different:
-		if used():
-			flags += [f"{k}: the item is on a document - '{current.get(k) or ''}' kept, the feed says '{new[k]}'" for k in different]
-		else:
-			changes.update({k: new[k] for k in different})
-	if current.get("lantav_hsn_status") == HSN_CONFIRMED:
-		if current.get("gst_hsn_code") != new["gst_hsn_code"]:
-			flags.append(f"HSN {current.get('gst_hsn_code')} is confirmed and kept; the feed says {new['gst_hsn_code']}")
+def _different(current, new, keys):
+	return {k: new[k] for k in keys if (current.get(k) or "") != new[k]}
+
+
+def plan_product(current, new, used):
+	"""What the PIM changes on a known product: (changes, flags). `used` = its item stands on a document (called only if needed)."""
+	changes, flags = _different(current, new, PLACE), []
+	identity = _different(current, new, IDENTITY)
+	if identity and used():
+		flags = [f"{k}: the item is on a document - '{current.get(k) or ''}' kept, the feed says '{v}'" for k, v in identity.items()]
 	else:
-		changes.update({k: new[k] for k in HSN_FIELDS if (current.get(k) or "") != new[k]})
-	# the note says where HSN and price came from: it stays with a confirmed HSN
-	notes = () if current.get("lantav_hsn_status") == HSN_CONFIRMED else ("lantav_source_note",)
-	for k in ALWAYS + notes:
-		if (current.get(k) or "") != new[k]:
-			changes[k] = new[k]
+		changes.update(identity)
 	return changes, flags
+
+
+def plan_facts(current, new):
+	"""What unit, HSN and labels change on a product: (changes, flags). An empty HSN never wipes one that is there."""
+	changes, flags = _different(current, new, ("lantav_supply_status",)), []
+	if new["lantav_price_status"] != "On request" or not current.get("basic_rate"):  # a price that is there is not made "On request"
+		changes.update(_different(current, new, ("lantav_price_status",)))
+	unit = _different(current, new, ("stock_uom",))
+	if unit and current.get("item"):
+		flags.append(f"stock_uom: the item exists - '{current.get('stock_uom')}' kept, the feed says '{new['stock_uom']}'")
+	else:
+		changes.update(unit)
+	if current.get("lantav_hsn_status") in HSN_KEPT:
+		if new["gst_hsn_code"] and current.get("gst_hsn_code") != new["gst_hsn_code"]:
+			how = "confirmed" if current.get("lantav_hsn_status") == HSN_CONFIRMED else "set by hand"
+			flags.append(f"HSN {current.get('gst_hsn_code')} is {how} and kept; the feed says {new['gst_hsn_code']}")
+	elif new["gst_hsn_code"]:
+		changes.update(_different(current, new, ("gst_hsn_code", "lantav_hsn_status", "lantav_source_note")))
+	return changes, flags
+
+
+def proposed_price(product, kind):
+	"""The price that stands on the AMV Product itself, or None."""
+	rate = product.get(f"{kind}_rate")
+	if not rate:
+		return None
+	return {"kind": kind, "price_list": PRICE_LISTS[kind], "rate": round(float(rate), 2), "valid_from": str(product.get(f"{kind}_from") or "")}
+
+
+def waiting_change(product, hsn, rows):
+	"""An approved product: what is proposed on it and not yet in ERPNext, in words; '' = nothing. `rows` = ERPNext's prices per kind."""
+	words = []
+	if product.get("gst_hsn_code") and product.get("gst_hsn_code") != hsn:
+		words.append(f"HSN {hsn} -> {product.get('gst_hsn_code')}")
+	for kind in PRICE_LISTS:
+		new = proposed_price(product, kind)
+		if new and plan_price(rows.get(kind) or [], new) == "add":
+			last = max(rows.get(kind) or [], key=lambda r: str(r.get("valid_from") or ""), default=None)
+			now = f"{float(last['rate']):.2f}" if last else "none"
+			words.append(f"{PRICE_NAMES[kind]} {now} -> {new['rate']:.2f} from {new['valid_from']}")
+	return "; ".join(words)
 
 
 def plan_price(rows, new):
@@ -134,6 +187,7 @@ def plan_price(rows, new):
 
 APPROVAL_WAITING, APPROVAL_APPROVED, APPROVAL_OFF = "Waiting", "Approved", "Switched off"
 APPROVAL_STATUSES = (APPROVAL_WAITING, APPROVAL_APPROVED, APPROVAL_OFF)
+HSN_MISSING = "HSN missing"  # the one reason that cannot be waved through
 RUN_SILENT_MINUTES = 15  # a run without a new line for this long, and never finished, has stopped
 
 
@@ -158,13 +212,17 @@ def price_story(rows, today):
 def reasons_to_look(item, basic, mrp):
 	"""Why a waiting product must be looked at singly; an empty list = clean, may be approved with its whole type."""
 	reasons = []
+	if not item.get("gst_hsn_code"):
+		reasons.append(HSN_MISSING)
 	if item.get("lantav_supply_status") == "Doubt":
 		reasons.append("Code not sure")
+	elif not item.get("lantav_supply_status"):
+		reasons.append("No supply status")
 	elif item.get("lantav_supply_status") != "Orderable":
 		reasons.append("Ask Interio")
 	if not item.get("item_code") or item.get("item_code") == item.get("lantav_id"):
 		reasons.append("No brand code")
-	if item.get("lantav_hsn_status") not in (HSN_PROVISIONAL, HSN_CONFIRMED):
+	if item.get("gst_hsn_code") and item.get("lantav_hsn_status") not in (HSN_PROVISIONAL, *HSN_KEPT):
 		reasons.append("HSN estimated")
 	if item.get("lantav_price_status") == "On request" or not basic:
 		reasons.append("No price")
@@ -206,10 +264,10 @@ def run_state(run, now):
 
 
 def line_state(item):
-	"""One word for a line: On, Waiting or Off."""
-	if not item.get("disabled"):
-		return "On"
-	return "Waiting" if item.get("lantav_approval") == APPROVAL_WAITING else "Off"
+	"""One word for a line: On (an ERPNext item, switched on), Waiting (for the owner) or Off."""
+	if item.get("lantav_approval") == APPROVAL_WAITING:
+		return "Waiting"
+	return "On" if item.get("item") and not item.get("disabled") else "Off"
 
 
 def browse(items, path):

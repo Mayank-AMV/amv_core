@@ -100,7 +100,7 @@ PRODUCTS_PAGE = "product-desk"
 def products_part():
 	"""0.6.0: how many products from the PIM wait - counted here, decided on the AMV Products page: (label, icon, card, filter, address)."""
 	return ("Products to approve", "package", PRODUCTS_CARD,
-	        [["Item", "lantav_approval", "=", "Waiting", False], ["Item", "disabled", "=", "1", False]], f"/desk/{PRODUCTS_PAGE}")
+	        [["AMV Product", "to_decide", "=", "1", False]], f"/desk/{PRODUCTS_PAGE}")
 
 
 def settings_links():
@@ -224,13 +224,13 @@ def ensure_approvals(doctypes, ai_user):
 			content.append({"id": f"appr{n}", "type": "number_card", "data": {"number_card_name": card, "col": 6}})
 		label, icon, _t, target = ALL_REQUESTS
 		items.append({"type": "Link", "child": 1, "link_type": "DocType", "link_to": target, "label": label, "icon": icon})
-	if frappe.db.exists("Page", PRODUCTS_PAGE) and frappe.get_meta("Item").has_field("lantav_approval"):
+	if frappe.db.exists("Page", PRODUCTS_PAGE) and frappe.db.exists("DocType", "AMV Product"):
 		label, icon, card, card_filter, url = products_part()
 		items.append({"type": "Section Break", "child": 0, "collapsible": 1, "label": "Products", "icon": icon})
 		items.append({"type": "Link", "child": 1, "link_type": "URL", "label": label, "icon": icon, "url": url})
 		content.append({"id": "appprod", "type": "header", "data": {"text": "<b>Products</b>", "col": 12}})
 		r = _upsert("Number Card", card, {
-			"label": card, "type": "Document Type", "document_type": "Item", "function": "Count",
+			"label": card, "type": "Document Type", "document_type": "AMV Product", "function": "Count",
 			"filters_json": json.dumps(card_filter), "is_public": 1, "show_percentage_stats": 0, "color": "#ECAD4B",
 		})
 		if r == "made":

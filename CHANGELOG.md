@@ -10,11 +10,15 @@ modules use live in the shared module "AMV Core". One version number for the who
   Ask Interio, Doubt), **HSN status** (Estimated, Provisional, Confirmed), **Price status** (Price list, Provisional, On request) and
   a note saying where HSN and price were taken from.
 - New price list **MRP** (with GST, for reading); the price before GST goes to Standard Selling.
-- New door for n8n: `amv_core.amv_products.feed.receive_item`, one item per call. It makes a new item DISABLED and never touches that
-  switch again; code, name, group, brand and unit change only while the item is on no document (else flagged); a confirmed HSN is kept;
-  a new price is a new dated row. Anything it does not know is refused.
+- New record **AMV Product**, one per sellable line: a product from the PIM waits here, also without HSN or price. The ERPNext item is
+  made only when the owner approves; without an HSN it cannot be approved. A new HSN or price of an approved product waits again, old
+  and new shown.
+- Two doors, both only filling AMV Products and refusing anything they do not know: `feed.receive_item` for n8n (what the product is) and
+  `feed.receive_facts` for unit, HSN, prices and supply status, up to 100 lines a call. Code, name, group and brand of an existing item
+  change only while it is on no document (else flagged); an HSN confirmed with a bill or set by hand is kept; a new price is a new dated row.
 - New page **Products** with its own icon and menu (AMV Products), for the owner only: approve clean products of a type together and the
   others one at a time with the reason shown; check the HSN with the brand's bill (same = confirmed, different = the owner decides);
+  set an HSN by hand, also one for all products of a type that have none;
   add a dated price; suggest a correction (made at the source, comes back through the PIM); switch off; flagged changes and refused
   lines; the state of the last feed run. Its menu: Approvals (all of the above), Products (brand > division >
   category > type > product > variant, colour, code; new read-only fields on Item, block "Place in the PIM"), HSN (every HSN in use, how sure it is, its products) and
@@ -23,7 +27,7 @@ modules use live in the shared module "AMV Core". One version number for the who
   ERPNext); bars arranged by hand get the line once, at the end (patch `v0_6_0.products_on_bar`).
 - New field **Approval** on Item (Waiting, Approved, Switched off). New records **AMV Product Log** (history, never changed or deleted)
   and **PIM Feed Run** (one per run: `start_run`, `receive_item`, `finish_run`).
-- New role **PIM Feed** for n8n's login: reads items, prices, groups and brands, may call that door - no right to change anything itself.
+- New roles **PIM Feed** (n8n's login) and **Price Feed**: each may call its own door and has no right on any record.
 - Tests: the rules without a database; the door against the real site, every test rolled back, on the sandbox only.
 ## 0.5.0 - The AI asks, the owner approves: access requests and AI roles (December 2026)
 

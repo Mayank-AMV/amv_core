@@ -4,9 +4,9 @@ from datetime import datetime, timedelta
 
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_products.rules import FeedError, browse, clean_hsn, clean_reason, current_price, price_story, reasons_to_look, run_state
+from amv_core.amv_products.rules import FeedError, browse, clean_hsn, clean_reason, current_price, line_state, price_story, reasons_to_look, run_state
 
-GOOD = {"item_code": "MAKER-1", "lantav_id": "ABC-V1", "lantav_supply_status": "Orderable", "lantav_hsn_status": "Provisional",
+GOOD = {"gst_hsn_code": "94016100", "item_code": "MAKER-1", "lantav_id": "ABC-V1", "lantav_supply_status": "Orderable", "lantav_hsn_status": "Provisional",
         "lantav_price_status": "Price list"}
 NOW = datetime(2026, 12, 21, 12, 0)
 
@@ -14,13 +14,16 @@ NOW = datetime(2026, 12, 21, 12, 0)
 class TestDeskRules(UnitTestCase):
 	def test_clean_product(self):
 		self.assertEqual(reasons_to_look(GOOD, 100, 118), [])
-		self.assertEqual(reasons_to_look({**GOOD, "lantav_hsn_status": "Confirmed"}, 100, 100), [])
+		for status in ("Confirmed", "Set by hand"):
+			self.assertEqual(reasons_to_look({**GOOD, "lantav_hsn_status": status}, 100, 100), [])
+		self.assertEqual(reasons_to_look({"item_code": "MAKER-1", "lantav_id": "ABC-V1"}, None, None), ["HSN missing", "No supply status", "No price"])
 
 	def test_every_reason(self):
 		for change, basic, mrp, reason in (
 			({"lantav_supply_status": "Doubt"}, 100, 118, "Code not sure"),
 			({"lantav_supply_status": "Ask Interio"}, 100, 118, "Ask Interio"),
-			({"lantav_supply_status": None}, 100, 118, "Ask Interio"),
+			({"lantav_supply_status": None}, 100, 118, "No supply status"),
+			({"gst_hsn_code": ""}, 100, 118, "HSN missing"),
 			({"item_code": "ABC-V1"}, 100, 118, "No brand code"),
 			({"lantav_hsn_status": "Estimated"}, 100, 118, "HSN estimated"),
 			({"lantav_hsn_status": None}, 100, 118, "HSN estimated"),
@@ -56,10 +59,12 @@ class TestDeskRules(UnitTestCase):
 	def test_tree(self):
 		def item(code, group, product, variant, **more):
 			return {"brand": "B", "lantav_division": "Home", "lantav_category": "Seats", "item_group": group, "lantav_product": product,
-			        "lantav_variant": variant, "lantav_colour": "Red", "item_code": code, "disabled": 1, "lantav_approval": "Waiting", **more}
+			        "lantav_variant": variant, "lantav_colour": "Red", "item_code": code, "lantav_approval": "Waiting", **more}
 
-		items = [item("3", "Benches", "Two", "large"), item("2", "Benches", "One", "small", disabled=0), item("1", "Benches", "One", "large"),
+		items = [item("3", "Benches", "Two", "large"), item("2", "Benches", "One", "small", item="2", lantav_approval="Approved"), item("1", "Benches", "One", "large"),
 		         item("4", "Stools", "One", "stool", lantav_approval="Switched off")]
+		self.assertEqual([line_state(i) for i in items], ["Waiting", "On", "Waiting", "Off"])
+		self.assertEqual(line_state({**items[1], "disabled": 1}), "Off")
 		top = browse(items, [])
 		self.assertEqual((len(top), top[0]["name"], top[0]["lines"], top[0]["products"], top[0]["on"], top[0]["waiting"]), (1, "B", 4, 3, 1, 2))
 		self.assertEqual([e["name"] for e in browse(items, ["B", "Home", "Seats"])], ["Benches", "Stools"])

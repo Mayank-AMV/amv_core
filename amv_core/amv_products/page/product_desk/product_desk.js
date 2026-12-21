@@ -94,13 +94,19 @@ class ProductDesk {
 		return value ? this.esc(frappe.datetime.str_to_user(value)) : "";
 	}
 
+	// the ERPNext item once it is made, before that the product that waits
+	link(row) {
+		return row.item ? `/desk/item/${encodeURIComponent(row.item)}` : `/desk/amv-product/${encodeURIComponent(row.name)}`;
+	}
+
 	name_cell(row) {
 		const code = row.item_code === row.lantav_id ? __("No brand code") : row.item_code;
-		return `<a href="/desk/item/${encodeURIComponent(row.name)}">${this.esc(row.item_name)}</a>
+		return `<a href="${this.link(row)}">${this.esc(row.item_name)}</a>
 			<span class="pd-sub">${this.esc(code)}</span>`;
 	}
 
 	hsn_cell(row) {
+		if (!row.gst_hsn_code) return `<span class="indicator-pill red no-indicator-dot">${__("HSN missing")}</span>`;
 		return `${this.esc(row.gst_hsn_code)}<span class="pd-sub">${this.esc(row.lantav_hsn_status)}</span>`;
 	}
 
@@ -120,7 +126,7 @@ class ProductDesk {
 		this.$content.html(`
 			<div class="pd-cards">
 				${card(__("Clean, to approve"), d.counts.clean)}${card(__("Need a look"), d.counts.look)}
-				${card(__("HSN not confirmed"), d.counts.hsn)}${card(__("Switched on"), d.counts.approved)}
+				${card(__("HSN missing"), d.counts.missing)}${card(__("Switched on"), d.counts.approved)}
 			</div>
 			${this.draw_run()}${this.draw_clean()}${this.draw_look()}${this.draw_one()}${this.draw_open()}`);
 	}
@@ -153,7 +159,7 @@ class ProductDesk {
 			<span class="text-muted">${this.esc(e.kind)}</span></div>${this.table([{ label: __("Variant") }, { label: __("Colour") }, { label: __("Code") },
 				{ label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") }, { label: __("Status") }],
 			e.rows.map((r) => `<tr><td>${this.esc(r.lantav_variant)}</td><td>${this.esc(r.lantav_colour)}</td>
-				<td><a href="/desk/item/${encodeURIComponent(r.name)}">${this.esc(r.item_code)}</a>
+				<td><a href="${this.link(r)}">${this.esc(r.item_code)}</a>
 				${r.item_code === r.lantav_id ? `<span class="pd-sub">${__("our own ID, no brand code yet")}</span>` : ""}</td>
 				<td class="pd-num">${this.money(r.basic)}</td><td class="pd-num">${r.mrp ? this.money(r.mrp) : "-"}</td><td>${this.hsn_cell(r)}</td>
 				<td><span class="indicator-pill ${colour[r.state]} no-indicator-dot">${__(r.state)}</span></td></tr>`))}</div>`).join("");
@@ -161,18 +167,21 @@ class ProductDesk {
 
 	draw_hsn() {
 		const d = this.data;
-		const statuses = ["Confirmed", "Provisional", "Estimated"];
-		const codes = d.codes.map((c) => `<tr><td>${c.hsn ? `<a href="#" class="pd-hsn" data-hsn="${this.esc(c.hsn)}">${this.esc(c.hsn)}</a>` : __("No HSN")}</td>
+		const statuses = ["Confirmed", "Set by hand", "Provisional", "Estimated"];
+		const codes = d.codes.map((c) => `<tr><td>${c.hsn ? `<a href="#" class="pd-hsn" data-hsn="${this.esc(c.hsn)}">${this.esc(c.hsn)}</a>`
+				: `<a href="#" class="pd-hsn" data-hsn="none">${__("HSN missing")}</a>`}</td>
 			<td>${this.esc(c.types.join(", "))}</td><td class="pd-num">${this.esc(c.items)}</td>
 			${statuses.map((s) => `<td class="pd-num">${this.esc(c[s])}</td>`).join("")}</tr>`);
 		const rows = d.items.map((r) => `<tr><td>${this.name_cell(r)}</td><td>${this.hsn_cell(r)}</td>
 			<td>${this.esc(r.lantav_source_note)}</td>
-			<td class="pd-num">${this.button("hsn", __("Check with the bill"), r.name)}</td></tr>`);
+			<td class="pd-num">${r.lantav_hsn_status === "Confirmed" ? "" : this.button("sethsn", __("Set HSN"), r.name)}
+			${this.button("hsn", __("Check with the bill"), r.name)}</td></tr>`);
 		const empty = `<p class="text-muted">${__("No product to show.")}</p>`;
-		return `<div class="pd-part" style="margin-top:0"><div class="pd-head"><h4>${__("HSN in use")}</h4></div>${codes.length
+		return `<div class="pd-part" style="margin-top:0"><div class="pd-head"><h4>${__("HSN in use")}</h4>
+			${d.missing.length ? `<div class="pd-tools">${this.button("typehsn", __("Set one HSN for a type"))}</div>` : ""}</div>${codes.length
 				? this.table([{ label: __("HSN") }, { label: __("Used for") }, { label: __("Products"), num: 1 },
 					...statuses.map((s) => ({ label: __(s), num: 1 }))], codes) : empty}</div>
-			<div class="pd-part"><div class="pd-head"><h4>${this.hsn.hsn ? __("Products with HSN {0}", [this.esc(this.hsn.hsn)]) : __("All products")}</h4>
+			<div class="pd-part"><div class="pd-head"><h4>${this.hsn.hsn === "none" ? __("Products without HSN") : this.hsn.hsn ? __("Products with HSN {0}", [this.esc(this.hsn.hsn)]) : __("All products")}</h4>
 			<div class="pd-tools">${this.hsn.hsn ? `<button class="btn btn-default btn-sm pd-hsn" data-hsn="">${__("Show every HSN")}</button>` : ""}
 			<select class="form-control input-sm pd-status" style="width:auto" aria-label="${__("HSN status")}">
 			${this.options(__("Every status"), statuses, this.hsn.status)}</select></div></div>
@@ -224,7 +233,8 @@ class ProductDesk {
 			<td class="pd-num">${r.mrp ? this.money(r.mrp) : "-"}</td><td>${this.hsn_cell(r)}</td>
 			<td>${r.reasons.map((x) => `<span class="indicator-pill orange no-indicator-dot">${this.esc(x)}</span>`).join(" ")}
 			<span class="pd-sub">${this.esc(r.lantav_source_note)}</span></td>
-			<td class="pd-num"><button class="btn btn-default btn-xs pd-one" data-item="${this.esc(r.name)}">${__("Approve")}</button></td></tr>`);
+			<td class="pd-num">${r.gst_hsn_code ? `<button class="btn btn-default btn-xs pd-one" data-item="${this.esc(r.name)}">${__("Approve")}</button>`
+				: this.button("sethsn", __("Set HSN"), r.name)}</td></tr>`);
 		return `<div class="pd-part"><div class="pd-head"><h4>${__("Need a look")}</h4></div>${rows.length
 			? this.table([{ label: __("Product") }, { label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") },
 				{ label: __("Why") }, { label: "" }], rows) + this.more(rows.length, d.look_total)
@@ -240,7 +250,7 @@ class ProductDesk {
 	draw_open() {
 		const d = this.data;
 		const rows = d.open.map((n) => `<tr><td>${this.esc(__(n.kind))}<span class="pd-sub">${this.when(n.logged_on)}</span></td>
-			<td>${n.item ? `<a href="/desk/item/${encodeURIComponent(n.item)}">${this.esc(n.item)}</a>` : this.esc(n.lantav_id)}</td>
+			<td>${n.item || n.known ? `<a href="${this.link({ item: n.item, name: n.lantav_id })}">${this.esc(n.item || n.lantav_id)}</a>` : this.esc(n.lantav_id)}</td>
 			<td>${this.esc(n.detail)}</td>
 			<td class="pd-num"><button class="btn btn-default btn-xs pd-close" data-note="${this.esc(n.name)}">${__("Close")}</button></td></tr>`);
 		return `<div class="pd-part"><div class="pd-head"><h4>${__("Corrections, flagged changes and refused lines")}</h4></div>${rows.length
@@ -286,7 +296,7 @@ class ProductDesk {
 	approve_ticked() {
 		const items = this.$content.find(".pd-tick:checked").map((_i, e) => $(e).attr("data-item")).get();
 		if (!items.length) return frappe.show_alert({ message: __("Tick at least one product"), indicator: "orange" });
-		frappe.confirm(__("Switch on {0} products of {1}?", [items.length, this.esc(this.group)]), async () => {
+		frappe.confirm(__("Approve {0} products of {1}? They become items in ERPNext.", [items.length, this.esc(this.group)]), async () => {
 			const done = [], refused = [];
 			for (let i = 0; i < items.length; i += 50) {
 				const r = await this.call("approve", { items: JSON.stringify(items.slice(i, i + 50)) }, __("Approving"));
@@ -301,14 +311,14 @@ class ProductDesk {
 	approve_one(item) {
 		const row = this.data.look.find((r) => r.name === item);
 		const why = row.reasons.map((x) => this.esc(x)).join(", ");
-		frappe.confirm(`${this.esc(row.item_name)}<br>${why}<br><br>${__("Switch it on anyway?")}`, () =>
+		frappe.confirm(`${this.esc(row.item_name)}<br>${why}<br><br>${__("Approve it anyway?")}`, () =>
 			this.call("approve", { items: JSON.stringify([item]), looked: 1 }, __("Approving")).then((r) => r && this.after_approve(r.approved, r.refused)));
 	}
 
 	after_approve(done, refused) {
-		if (done.length) frappe.show_alert({ message: __("{0} switched on", [done.length]), indicator: "green" });
+		if (done.length) frappe.show_alert({ message: __("{0} approved, now in ERPNext", [done.length]), indicator: "green" });
 		if (refused.length) {
-			frappe.msgprint({ title: __("Not switched on"), indicator: "orange",
+			frappe.msgprint({ title: __("Not approved"), indicator: "orange",
 				message: refused.map((r) => `${this.esc(r.item)}: ${this.esc(r.why)}`).join("<br>") });
 		}
 		this.load();
@@ -321,9 +331,15 @@ class ProductDesk {
 
 	one_product(action, item) {
 		const reason = (label) => ({ fieldname: "reason", fieldtype: "Data", label, reqd: 1 });
+		const hsn = (label) => ({ fieldname: "hsn", fieldtype: "Data", label, reqd: 1 });
 		const forms = {
+			sethsn: { title: __("Set HSN"), button: __("Set HSN"), method: "set_hsn", fields: [hsn(__("HSN")), reason(__("Where it comes from"))] },
+			typehsn: { title: __("Set one HSN for a type"), button: __("Set HSN"), method: "set_hsn", no_item: 1, fields: [
+				{ fieldname: "item_group", fieldtype: "Select", label: __("Type"), reqd: 1,
+					options: (this.data.missing || []).map((m) => ({ value: m.item_group, label: `${m.item_group} (${__("{0} without HSN", [m.items])})` })),
+					description: __("Only its products without an HSN get this one.") }, hsn(__("HSN")), reason(__("Where it comes from"))] },
 			hsn: { title: __("Check HSN with the bill"), button: __("Compare"), method: "confirm_hsn",
-				fields: [{ fieldname: "hsn", fieldtype: "Data", label: __("HSN on the bill"), reqd: 1 }, reason(__("Bill number"))] },
+				fields: [hsn(__("HSN on the bill")), reason(__("Bill number"))] },
 			price: { title: __("Add a price"), button: __("Add price"), method: "add_price",
 				fields: [{ fieldname: "kind", fieldtype: "Select", label: __("Which price"), reqd: 1, default: "basic",
 					options: [{ value: "basic", label: __("Price before GST") }, { value: "mrp", label: __("MRP with GST") }] },
@@ -339,9 +355,9 @@ class ProductDesk {
 		const form = forms[action];
 		const dialog = new frappe.ui.Dialog({
 			title: form.title,
-			fields: [{ fieldname: "item", fieldtype: "Link", options: "Item", label: __("Product"), reqd: 1, only_select: 1, default: item || "",
-				read_only: item ? 1 : 0,
-				get_query: () => ({ query: "amv_core.amv_products.products.search_items" }) }, ...form.fields],
+			fields: (form.no_item ? [] : [{ fieldname: "item", fieldtype: "Link", options: "AMV Product", label: __("Product"), reqd: 1, only_select: 1,
+				default: item || "", read_only: item ? 1 : 0,
+				get_query: () => ({ query: "amv_core.amv_products.products.search_items" }) }]).concat(form.fields),
 			primary_action_label: form.button,
 			primary_action: (values) => this.send(dialog, form.method, values),
 		});
@@ -356,7 +372,7 @@ class ProductDesk {
 					() => this.send(dialog, method, { ...values, replace: 1 }));
 			}
 			dialog.hide();
-			frappe.show_alert({ message: r.result === "confirmed" ? __("Same HSN, confirmed") : __("Saved"), indicator: "green" });
+			frappe.show_alert({ message: r.result === "confirmed" ? __("HSN confirmed") : r.result === "set" ? __("HSN set on {0} products", [r.items]) : __("Saved"), indicator: "green" });
 			this.load();
 		});
 	}

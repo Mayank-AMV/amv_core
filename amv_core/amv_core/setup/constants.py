@@ -27,7 +27,7 @@ NEVER_TYPES = {
 	"User", "Role", "Role Profile", "DocType", "Custom DocPerm", "DocPerm", "Module Def", "Custom Field",
 	"Property Setter", "Server Script", "Client Script", "System Settings", "AI Access Settings", "AI Access Rule",
 	"AI Request", "AI Role Grant", "AI Access Log", "Has Role", "User Permission",
-	"AMV Product Log", "PIM Feed Run",  # 0.6.0: written by the app only
+	"AMV Product", "AMV Product Log", "PIM Feed Run",  # 0.6.0: written by the app only
 }
 
 # 0.3.1: an area role also READS every list its entry types point to (Supplier, Item, Warehouse ...), else a draft cannot even be
