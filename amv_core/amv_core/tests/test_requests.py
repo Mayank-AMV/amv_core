@@ -157,7 +157,7 @@ class TestApprovalsMenu(UnitTestCase):
 
 	def test_menu_order_and_rows(self):
 		order, seen = self._menu()
-		self.assertEqual(order[:2], ["Access requests", "Drafts for approval"])
+		self.assertEqual(order[:3], ["Access requests", "Products", "Drafts for approval"])  # 0.6.0: + Products
 		self.assertEqual(order[-1], "Settings")
 		self.assertEqual(seen.get("Access requests"), [p[0] for p in access_parts()] + [ALL_REQUESTS[0]])
 		self.assertEqual(seen.get("Settings"), [s[0] for s in settings_links()])
