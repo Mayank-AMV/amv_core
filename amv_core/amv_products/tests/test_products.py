@@ -23,6 +23,8 @@ class TestPageParts(UnitTestCase):
 		first = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "parenttype": "Sidebar"}, fields=["link_type", "link_to"],
 		                       order_by="idx", limit_page_length=1)[0]
 		self.assertEqual((first.link_type, first.link_to), ("Page", PRODUCTS_PAGE))
+		labels = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "parenttype": "Sidebar"}, pluck="label", order_by="idx")
+		self.assertEqual(labels, ["Products", "HSN", "Selling prices", "History"])
 		self.assertTrue(frappe.db.exists("Number Card", PRODUCTS_CARD))
 		self.assertIn("Products to approve", frappe.get_all("Sidebar Item", filters={"parent": APPROVALS, "parenttype": "Sidebar"}, pluck="label"))
 
@@ -104,6 +106,21 @@ class TestProducts(UnitTestCase):
 		products.add_price(ITEM, "basic", 110, "2026-12-01", "new list")
 		rates = frappe.get_all("Item Price", filters={"item_code": ITEM, "price_list": "Standard Selling"}, pluck="price_list_rate")
 		self.assertEqual(sorted(rates), [100, 110])
+
+	def test_hsn_view(self):
+		feed.take(line(**READY))
+		view = products.hsn_view("94016100", "Provisional")
+		self.assertIn(ITEM, [r.name for r in view["items"]])
+		code = next(c for c in view["codes"] if c["hsn"] == "94016100")
+		self.assertIn("ZZ AMV test group", code["types"])
+		self.assertEqual(code["items"], code["Estimated"] + code["Provisional"] + code["Confirmed"])
+		self.assertNotIn(ITEM, [r.name for r in products.hsn_view("94016100", "Confirmed")["items"]])
+
+	def test_prices_view(self):
+		feed.take(line(**READY))
+		products.add_price(ITEM, "basic", 110, "2099-01-01", "next list")
+		row = products.prices_view("ZZ AMV test group")["items"][0]
+		self.assertEqual((row.name, row.basic["rate"], row.basic["next"], row.mrp["rate"]), (ITEM, 100, 110, 118))
 
 	def test_correction_is_written_and_closed(self):
 		feed.take(line(**READY))

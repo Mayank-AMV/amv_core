@@ -17,6 +17,7 @@ from amv_core.amv_products.rules import (
 	APPROVAL_OFF,
 	APPROVAL_WAITING,
 	HSN_CONFIRMED,
+	HSN_STATUSES,
 	PRICE_LISTS,
 	FeedError,
 	check_price,
@@ -24,6 +25,7 @@ from amv_core.amv_products.rules import (
 	clean_reason,
 	current_price,
 	plan_price,
+	price_story,
 	reasons_to_look,
 	run_state,
 )
@@ -105,6 +107,51 @@ def overview(item_group=None):
 		"open_total": frappe.db.count(notes.LOG, {"status": "Open"}),
 		"run": _last_run(),
 	}
+
+
+def _from_pim(item_group=None):
+	filters = {"lantav_id": ("is", "set")}
+	if item_group:
+		filters["item_group"] = item_group
+	return frappe.get_all("Item", filters=filters, fields=list(FIELDS), order_by="item_group, item_name", limit_page_length=0)
+
+
+def _types():
+	return sorted({r.item_group for r in _from_pim()})
+
+
+@frappe.whitelist()
+def hsn_view(hsn=None, status=None):
+	"""Every HSN in use with its types and how sure it is; below it the products, of one HSN and / or one status."""
+	_owner_only()
+	items = _from_pim()
+	codes = {}
+	for r in items:
+		c = codes.setdefault(r.gst_hsn_code or "", {"hsn": r.gst_hsn_code or "", "types": set(), "items": 0, **dict.fromkeys(HSN_STATUSES, 0)})
+		c["types"].add(r.item_group)
+		c["items"] += 1
+		if r.lantav_hsn_status in HSN_STATUSES:
+			c[r.lantav_hsn_status] += 1
+	shown = [r for r in items if (not hsn or r.gst_hsn_code == hsn) and (not status or r.lantav_hsn_status == status)]
+	return {"codes": [{**c, "types": sorted(c["types"])} for _hsn, c in sorted(codes.items())], "items": shown[:SHOW], "total": len(shown)}
+
+
+@frappe.whitelist()
+def prices_view(item_group=None):
+	"""Price before GST and MRP of every product: today's with its date, the one before it and the next one coming."""
+	_owner_only()
+	items = _from_pim(item_group)
+	kinds = {price_list: kind for kind, price_list in PRICE_LISTS.items()}
+	rows = {}
+	shown = items[:SHOW]
+	if shown:
+		for r in frappe.get_all("Item Price", filters={"item_code": ("in", [i.name for i in shown]), "price_list": ("in", list(kinds))},
+		                        fields=["item_code", "price_list", "price_list_rate as rate", "valid_from"], limit_page_length=0):
+			rows.setdefault((r.item_code, kinds[r.price_list]), []).append(r)
+	for i in shown:
+		for kind in PRICE_LISTS:
+			i[kind] = price_story(rows.get((i.name, kind), []), today())
+	return {"types": _types(), "items": shown, "total": len(items)}
 
 
 def _last_run():

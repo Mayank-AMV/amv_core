@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_products.rules import FeedError, clean_hsn, clean_reason, current_price, reasons_to_look, run_state
+from amv_core.amv_products.rules import FeedError, clean_hsn, clean_reason, current_price, price_story, reasons_to_look, run_state
 
 GOOD = {"item_code": "MAKER-1", "lantav_id": "ABC-V1", "lantav_supply_status": "Orderable", "lantav_hsn_status": "Provisional",
         "lantav_price_status": "Price list"}
@@ -38,6 +38,12 @@ class TestDeskRules(UnitTestCase):
 		self.assertEqual(current_price(rows, "2027-01-01"), 110)
 		self.assertEqual(current_price(rows[:1], "2026-12-21"), 110)
 		self.assertIsNone(current_price([], "2026-12-21"))
+
+	def test_price_in_time(self):
+		rows = [{"rate": 110, "valid_from": "2027-01-01"}, {"rate": 100, "valid_from": "2026-11-04"}, {"rate": 90, "valid_from": "2026-01-01"}]
+		self.assertEqual(price_story(rows, "2026-12-21"), {"rate": 100, "since": "2026-11-04", "before": 90, "next": 110, "next_from": "2027-01-01"})
+		self.assertEqual(price_story(rows[:1], "2026-12-21")["rate"], None)
+		self.assertEqual(set(price_story([], "2026-12-21").values()), {None})
 
 	def test_hsn_and_reason_typed_by_hand(self):
 		self.assertEqual(clean_hsn(" 9401 61.00 "), "94016100")

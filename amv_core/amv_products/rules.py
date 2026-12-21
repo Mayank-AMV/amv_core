@@ -141,6 +141,15 @@ def current_price(rows, today):
 	return past[-1][1] if past else dated[0][1]
 
 
+def price_story(rows, today):
+	"""One kind of price in time: {rate, since, before, next, next_from}; None where there is nothing. A first price still to come has no rate."""
+	dated = sorted(((str(r.get("valid_from") or ""), round(float(r["rate"]), 2)) for r in rows))
+	past = [r for r in dated if r[0] <= str(today)]
+	coming = [r for r in dated if r[0] > str(today)]
+	return {"rate": past[-1][1] if past else None, "since": past[-1][0] or None if past else None, "before": past[-2][1] if len(past) > 1 else None,
+	        "next": coming[0][1] if coming else None, "next_from": coming[0][0] if coming else None}
+
+
 def reasons_to_look(item, basic, mrp):
 	"""Why a waiting product must be looked at singly; an empty list = clean, may be approved with its whole type."""
 	reasons = []
