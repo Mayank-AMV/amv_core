@@ -14,8 +14,10 @@ from frappe.utils import cint, flt, now_datetime, strip_html, today
 from amv_core.amv_core.setup.ai_requests import ai_user
 from amv_core.amv_products import notes, store
 from amv_core.amv_products.rules import (
+	APPROVAL_APPROVED,
 	APPROVAL_OFF,
 	APPROVAL_WAITING,
+	COMBINATION,
 	HSN_BY_HAND,
 	HSN_CONFIRMED,
 	HSN_MISSING,
@@ -41,6 +43,7 @@ from amv_core.amv_products.store import PRODUCT
 FIELDS = ("name", "item", "item_code", "item_name", "item_group", "brand", "lantav_id", "gst_hsn_code", "lantav_hsn_status",
           "lantav_supply_status", "lantav_price_status", "lantav_source_note", "lantav_approval", "change_waiting",
           "basic_rate", "basic_from", "mrp_rate", "mrp_from", "image", *PLACE)
+PIECE = "AMV Product Piece"
 SHOW = 200  # rows per table on the page
 AT_ONCE = 50  # products per approve call; the page sends more in several calls
 
@@ -67,7 +70,27 @@ def _rows(filters=None):
 	for r in rows:
 		if r.item in items:
 			r.update({k: items[r.item][k] for k in ("disabled", "gst_hsn_code", "lantav_hsn_status")})
+	_add_pieces(rows)
 	return rows
+
+
+def _add_pieces(rows):
+	"""A combination (owner 22 Dec 2026 "Build combinations"): its pieces in order, and those not yet approved as items."""
+	combos = [r for r in rows if r.lantav_kind == COMBINATION]
+	if not combos:
+		return
+	pieces = frappe.get_all(PIECE, filters={"parenttype": PRODUCT, "parent": ("in", [r.name for r in combos])},
+	                        fields=["parent", "piece_id", "item_code", "qty"], order_by="parent, idx", limit_page_length=0)
+	ids = sorted({p.piece_id for p in pieces})
+	# Rule Book 15.6 C8 (a): under the combination ALL its codes, each with its own price and HSN (as they count now, like any row)
+	state = {s.name: s for s in _add_prices(_rows({"name": ("in", ids), "lantav_kind": ("!=", COMBINATION)}))} if ids else {}
+	for r in combos:
+		r.pieces = [p for p in pieces if p.parent == r.name]
+		for p in r.pieces:
+			s = state.get(p.piece_id)
+			p.update({"basic": s.basic, "gst_hsn_code": s.gst_hsn_code} if s else {})
+		r.pieces_waiting = [p.piece_id for p in r.pieces if not ((s := state.get(p.piece_id)) and s.item and not s.disabled
+		                                                         and s.lantav_approval == APPROVAL_APPROVED)]
 
 
 def _add_prices(rows):

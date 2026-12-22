@@ -22,7 +22,9 @@ HSN_FROM_FEED = (HSN_ESTIMATED, HSN_PROVISIONAL)
 HSN_KEPT = (HSN_CONFIRMED, HSN_BY_HAND)  # decided by the brand's bill or by the owner: the feed leaves it alone
 SUPPLY_STATUSES = ("Orderable", "Ask Interio", "Doubt")
 PRICE_STATUSES = ("Price list", "Provisional", "On request")
-KINDS = ("Fixed", "With parts", "Modular")
+COMBINATION = "Combination"  # owner 22 Dec 2026 "Build combinations" (Rule Book 15.6 C8 a): a line + an optional accessory, sold as one
+KINDS = ("Fixed", "With parts", "Modular", COMBINATION)
+PIECES_MAX = 10
 PRICE_LISTS = {"basic": "Standard Selling", "mrp": "MRP"}  # basic = before GST; mrp = with GST, for reading
 PRICE_NAMES = {"basic": "Price", "mrp": "MRP"}
 
@@ -86,10 +88,48 @@ def check_price(row):
 
 def clean_product(payload):
 	"""The half from the PIM. Anything unknown is refused - so an HSN, a price or an approval can never slip in here.
-	The picture ("image") is the one extra: clean_picture reads it."""
-	fields = _fields(payload, FROM_PIM, ("image",))
+	The picture ("image") and a combination's pieces ("pieces") are the extras: clean_picture and clean_pieces read them."""
+	fields = _fields(payload, FROM_PIM, ("image", "pieces"))
 	_one_of(fields, "lantav_kind", KINDS)
 	return fields
+
+
+def clean_pieces(payload, kind):
+	"""A combination's pieces in their order: [{piece_id, item_code, qty}]; [] for any other kind. Each piece is a product of its own
+	(our own ID + its code), with a whole amount; a combination is never a piece of itself and has at least two pieces."""
+	pieces = payload.get("pieces") if isinstance(payload, dict) else None
+	if kind != COMBINATION:
+		if pieces not in (None, []):
+			raise FeedError("pieces: only a combination has pieces")
+		return []
+	if not isinstance(pieces, list) or not 2 <= len(pieces) <= PIECES_MAX:
+		raise FeedError(f"pieces: a combination needs 2 to {PIECES_MAX} pieces")
+	out = []
+	for p in pieces:
+		if not isinstance(p, dict) or set(p) != {"lantav_id", "item_code", "qty"}:
+			raise FeedError("pieces: each piece needs exactly lantav_id, item_code and qty")
+		ids = {k: _text(p, k) for k in ("lantav_id", "item_code")}
+		qty = p["qty"]
+		if isinstance(qty, bool) or not isinstance(qty, int) or not 1 <= qty <= 99:
+			raise FeedError(f"pieces: {ids['lantav_id']} needs a whole amount from 1 to 99")
+		out.append({"piece_id": ids["lantav_id"], "item_code": ids["item_code"], "qty": qty})
+	ids = [p["piece_id"] for p in out]
+	if len(set(ids)) != len(ids):
+		raise FeedError("pieces: the same piece twice")
+	if payload.get("lantav_id") in ids:
+		raise FeedError("pieces: a combination cannot be a piece of itself")
+	return out
+
+
+def plan_pieces(current, new):
+	"""(new pieces or None, flags). `current` = the pieces that stand, in order. Once the combination is in ERPNext they are kept."""
+	key = lambda rows: [(r["piece_id"], r["item_code"], int(r["qty"])) for r in rows]
+	if key(current["pieces"]) == key(new):
+		return None, []
+	if current.get("item"):
+		words = " + ".join(f"{p['qty']} x {p['item_code']}" for p in new)
+		return None, [f"pieces: the combination is in ERPNext - kept; the feed says {words}"]
+	return new, []
 
 
 # the line's main picture (owner 22 Dec 2026 "Add pictures first"; Rule Book 15.6 C3): sent as text (base64) with the line
@@ -219,6 +259,7 @@ def plan_price(rows, new):
 APPROVAL_WAITING, APPROVAL_APPROVED, APPROVAL_OFF = "Waiting", "Approved", "Switched off"
 APPROVAL_STATUSES = (APPROVAL_WAITING, APPROVAL_APPROVED, APPROVAL_OFF)
 HSN_MISSING = "HSN missing"  # the one reason that cannot be waved through
+PIECES_WAITING = "Approve its pieces first"  # a combination: every piece must be an ERPNext item before it (cannot be waved through)
 RUN_SILENT_MINUTES = 15  # a run without a new line for this long, and never finished, has stopped
 
 
@@ -251,7 +292,10 @@ def reasons_to_look(item, basic, mrp):
 		reasons.append("No supply status")
 	elif item.get("lantav_supply_status") != "Orderable":
 		reasons.append("Ask Interio")
-	if not item.get("item_code") or item.get("item_code") == item.get("lantav_id"):
+	if item.get("lantav_kind") == COMBINATION:  # its code is our own ID by rule; its pieces carry the brand's codes
+		if item.get("pieces_waiting"):
+			reasons.append(PIECES_WAITING + ": " + ", ".join(item["pieces_waiting"]))
+	elif not item.get("item_code") or item.get("item_code") == item.get("lantav_id"):
 		reasons.append("No brand code")
 	if item.get("gst_hsn_code") and item.get("lantav_hsn_status") not in (HSN_PROVISIONAL, *HSN_KEPT):
 		reasons.append("HSN estimated")
@@ -344,7 +388,9 @@ def browse(items, path):
 		entry = {"name": name, "lines": len(rows), "on": states.count("On"), "waiting": states.count("Waiting"),
 		         "products": len({(r.get("item_group"), r.get("lantav_product")) for r in rows})}
 		if len(path) == len(LEVELS):
-			entry["kind"] = rows[0].get("lantav_kind") or ""
-			entry["rows"] = sorted(rows, key=lambda r: (r.get("lantav_variant") or "", r.get("lantav_colour") or "", r.get("item_code") or ""))
+			# the product's own kind; its combinations stand after its lines (owner 22 Dec 2026 "Build combinations")
+			entry["kind"] = next((r.get("lantav_kind") for r in rows if r.get("lantav_kind") != COMBINATION), rows[0].get("lantav_kind")) or ""
+			entry["rows"] = sorted(rows, key=lambda r: (r.get("lantav_kind") == COMBINATION, r.get("lantav_variant") or "",
+			                                            r.get("lantav_colour") or "", r.get("item_code") or ""))
 		out.append(entry)
 	return out

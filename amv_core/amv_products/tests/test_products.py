@@ -90,6 +90,32 @@ class TestProducts(ProductTest):
 		self.assertEqual(self.kinds(), ["Approved"])
 		self.assertEqual(products.approve([ID])["approved"], [])
 
+	def test_combination_waits_for_its_pieces_then_becomes_a_bundle(self):
+		"""owner 22 Dec 2026 "Build combinations" (Rule Book 15.6 C8 a): a line + an optional accessory, sold as one"""
+		acc, combo = "ZZ-AMVTEST-V2", "ZZ-AMVTEST-V1-PX1"
+		self.ready()
+		feed.take(line(lantav_id=acc, item_code=CODE + "-2", item_name="ZZ AMV test cushion", lantav_variant="part: cushion"))
+		feed.take_facts(facts(lantav_id=acc))
+		pieces = [{"lantav_id": ID, "item_code": CODE, "qty": 1}, {"lantav_id": acc, "item_code": CODE + "-2", "qty": 1}]
+		feed.take(line(lantav_id=combo, item_code=combo, item_name="ZZ AMV bench Small bench (Red) with cushion", lantav_kind="Combination",
+		               lantav_variant="small bench with cushion", pieces=pieces))
+		feed.take_facts(facts(lantav_id=combo, prices=[{"kind": "basic", "rate": 200, "valid_from": "2026-11-04"},
+		                                               {"kind": "mrp", "rate": 236, "valid_from": "2026-11-04"}]))
+		self.assertEqual([(p.piece_id, p.item_code, p.qty) for p in frappe.get_doc(PRODUCT, combo).pieces], [(ID, CODE, 1), (acc, CODE + "-2", 1)])
+		row = next(r for r in products.overview("ZZ AMV test group")["look"] if r.name == combo)
+		self.assertEqual(row.reasons, [f"Approve its pieces first: {ID}, {acc}"])  # its own ID as code is no reason
+		self.assertEqual([p.item_code for p in row.pieces], [CODE, CODE + "-2"])
+		self.assertEqual(products.approve([combo], looked=1)["approved"], [])
+		self.assertEqual(products.approve([ID, acc])["approved"], [ID, acc])
+		self.assertEqual(products.approve([combo]), {"approved": [combo], "refused": []})
+		self.assertEqual(self.value("is_stock_item", combo), 0)  # kept in stock as its pieces
+		bundle = frappe.get_doc("Product Bundle", {"new_item_code": combo})
+		self.assertEqual([(i.item_code, i.qty) for i in bundle.items], [(CODE, 1), (CODE + "-2", 1)])
+		self.assertEqual(self.rates(combo), [200])
+		again = line(lantav_id=combo, item_code=combo, item_name="ZZ AMV bench Small bench (Red) with cushion", lantav_kind="Combination",
+		             lantav_variant="small bench with cushion", pieces=[pieces[0], {**pieces[1], "qty": 2}])
+		self.assertEqual(len(feed.take(again)["flags"]), 1)  # in ERPNext now: the pieces are kept, the change is only flagged
+
 	def test_gst_column(self):
 		self.ready()
 		row = products.overview("ZZ AMV test group")["clean"][0]

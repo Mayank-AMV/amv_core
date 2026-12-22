@@ -2,7 +2,7 @@
  "actions": [],
  "autoname": "field:lantav_id",
  "creation": "2026-12-21 23:00:00.000000",
- "modified": "2026-12-22 15:30:00.000000",
+ "modified": "2026-12-22 22:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "description": "One sellable line from the PIM. It waits here, also without HSN or price; the ERPNext item is made when the owner approves.",
@@ -29,6 +29,8 @@
   "lantav_variant",
   "lantav_colour",
   "lantav_kind",
+  "pieces_section",
+  "pieces",
   "hsn_section",
   "gst_hsn_code",
   "lantav_hsn_status",
@@ -180,7 +182,21 @@
    "fieldtype": "Select",
    "label": "Kind",
    "read_only": 1,
-   "options": "\nFixed\nWith parts\nModular"
+   "options": "\nFixed\nWith parts\nModular\nCombination"
+  },
+  {
+   "fieldname": "pieces_section",
+   "fieldtype": "Section Break",
+   "label": "Pieces of the combination",
+   "depends_on": "eval:doc.lantav_kind=='Combination'"
+  },
+  {
+   "fieldname": "pieces",
+   "fieldtype": "Table",
+   "label": "Pieces",
+   "options": "AMV Product Piece",
+   "read_only": 1,
+   "description": "Owner 22 Dec 2026 (Rule Book 15.6 C8): a line + an optional accessory, sold as one. On approval ERPNext gets the combination as a Product Bundle of these items; every piece is approved first."
   },
   {
    "fieldname": "hsn_section",
