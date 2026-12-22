@@ -1,8 +1,21 @@
 """AMV Products - the feed rules, without a database."""
 
+import base64
+import hashlib
+
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_products.rules import FeedError, clean_facts, clean_product, plan_facts, plan_price, plan_product, waiting_change
+from amv_core.amv_products.rules import (
+	PICTURE_MAX,
+	FeedError,
+	clean_facts,
+	clean_picture,
+	clean_product,
+	plan_facts,
+	plan_price,
+	plan_product,
+	waiting_change,
+)
 
 PIM = {
 	"lantav_id": "ABC-bn-V1-RED", "item_code": "MAKER-CODE-1", "item_name": "Bench - Test - small bench - Red",
@@ -19,6 +32,34 @@ FACTS = {
 def known(**changes):
 	"""A product as it stands in AMV Products."""
 	return {**clean_product(PIM), **clean_facts(FACTS)[0], "basic_rate": 100, "basic_from": "2026-11-04", **changes}
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"test picture"
+
+
+def picture(name="ABC-bn-cp-x-RED-01.png", content=PNG):
+	return {"name": name, "data": base64.b64encode(content).decode()}
+
+
+class TestPicture(UnitTestCase):
+	"""owner 22 Dec 2026 "Add pictures first": the line's main picture comes with it, as text"""
+
+	def test_a_line_without_a_picture(self):
+		self.assertIsNone(clean_picture(PIM))
+		self.assertEqual(clean_product(PIM), PIM)
+
+	def test_a_good_picture(self):
+		got = clean_picture({**PIM, "image": picture()})
+		self.assertEqual((got["name"], got["content"]), ("ABC-bn-cp-x-RED-01.png", PNG))
+		self.assertEqual(got["check"], hashlib.md5(PNG).hexdigest())
+		self.assertEqual(clean_product({**PIM, "image": picture()}), PIM)  # the picture never stands among the fields
+
+	def test_wrong_pictures_are_refused(self):
+		for bad in ("x", {"name": "a.png"}, {"name": "a.png", "data": "not base 64 !"}, picture(name="a.exe"),
+		            picture(name="../a.png"), picture(content=b"GIF89a not a png"), picture(name="a.jpg"),
+		            picture(content=b""), {**picture(), "more": 1}):
+			self.assertRaises(FeedError, clean_picture, {**PIM, "image": bad})
+		self.assertRaises(FeedError, clean_picture, {**PIM, "image": picture(content=PNG + b"x" * PICTURE_MAX)})
 
 
 class TestClean(UnitTestCase):

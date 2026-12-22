@@ -40,7 +40,7 @@ from amv_core.amv_products.store import PRODUCT
 
 FIELDS = ("name", "item", "item_code", "item_name", "item_group", "brand", "lantav_id", "gst_hsn_code", "lantav_hsn_status",
           "lantav_supply_status", "lantav_price_status", "lantav_source_note", "lantav_approval", "change_waiting",
-          "basic_rate", "basic_from", "mrp_rate", "mrp_from", *PLACE)
+          "basic_rate", "basic_from", "mrp_rate", "mrp_from", "image", *PLACE)
 SHOW = 200  # rows per table on the page
 AT_ONCE = 50  # products per approve call; the page sends more in several calls
 

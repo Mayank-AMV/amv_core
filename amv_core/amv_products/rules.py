@@ -10,6 +10,9 @@ Owner's rules (Lantav 15.6 Integrations Rule Book C3 + its Integration Procedure
 - a new price is a new dated row; an old row is never changed.
 """
 
+import base64
+import binascii
+import hashlib
 import re
 from datetime import date
 
@@ -82,10 +85,38 @@ def check_price(row):
 
 
 def clean_product(payload):
-	"""The half from the PIM. Anything unknown is refused - so an HSN, a price or an approval can never slip in here."""
-	fields = _fields(payload, FROM_PIM)
+	"""The half from the PIM. Anything unknown is refused - so an HSN, a price or an approval can never slip in here.
+	The picture ("image") is the one extra: clean_picture reads it."""
+	fields = _fields(payload, FROM_PIM, ("image",))
 	_one_of(fields, "lantav_kind", KINDS)
 	return fields
+
+
+# the line's main picture (owner 22 Dec 2026 "Add pictures first"; Rule Book 15.6 C3): sent as text (base64) with the line
+PICTURE_KINDS = {"png": b"\x89PNG\r\n\x1a\n", "jpg": b"\xff\xd8\xff", "jpeg": b"\xff\xd8\xff", "webp": b"RIFF"}
+PICTURE_MAX = 5 * 1024 * 1024
+
+
+def clean_picture(payload):
+	"""None (the line has no picture) or {name, content (bytes), check}. The content must really be the picture its name says."""
+	image = payload.get("image") if isinstance(payload, dict) else None
+	if image is None:
+		return None
+	if not isinstance(image, dict) or set(image) != {"name", "data"}:
+		raise FeedError("image: name and data expected")
+	name = str(image["name"] or "").strip()
+	ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+	if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,139}", name) or ext not in PICTURE_KINDS:
+		raise FeedError(f"image: the name '{name[:60]}' is not a picture name (png, jpg, webp)")
+	try:
+		content = base64.b64decode(str(image["data"]), validate=True)
+	except (ValueError, binascii.Error):
+		raise FeedError("image: the data is not readable") from None
+	if not content or len(content) > PICTURE_MAX:
+		raise FeedError("image: empty or larger than 5 MB")
+	if not content.startswith(PICTURE_KINDS[ext]) or (ext == "webp" and content[8:12] != b"WEBP"):
+		raise FeedError(f"image: {name} is not a {ext} picture")
+	return {"name": name, "content": content, "check": hashlib.md5(content).hexdigest()}
 
 
 def clean_facts(payload):

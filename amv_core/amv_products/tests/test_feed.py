@@ -3,6 +3,8 @@
 The database tests run ONLY on a site marked as sandbox (site setting lantav_site_kind); elsewhere they are skipped.
 """
 
+import base64
+import os
 from unittest.mock import patch
 
 import frappe
@@ -144,6 +146,44 @@ class TestFromThePim(ProductTest):
 		take(line(item_name="ZZ AMV other name"))
 		take_facts(facts(gst_hsn_code="94017100"))
 		self.assertEqual((self.value("disabled"), self.product("lantav_approval")), (1, "Switched off"))
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"ZZ AMV test picture "
+
+
+def picture(n):
+	return {"name": f"ZZ-AMVTEST-pic-{n}.png", "data": base64.b64encode(PNG + str(n).encode()).decode()}
+
+
+class TestPicture(ProductTest):
+	"""owner 22 Dec 2026 "Add pictures first": the line's main picture from the PIM"""
+
+	def picture_url(self):
+		url = self.product("image")
+		if url:  # the picture file is on disk, which the rollback does not undo: it goes when the test ends
+			self.addCleanup(lambda: os.path.exists(path := frappe.get_site_path("public", url.lstrip("/"))) and os.remove(path))
+		return url
+
+	def test_kept_shown_and_given_to_the_item(self):
+		r = take(line(image=picture(1)))
+		first = self.picture_url()
+		self.assertEqual(r["result"], "made")
+		self.assertTrue(first and first.startswith("/files/"), first)
+		self.assertEqual(take(line(image=picture(1)))["result"], "unchanged")  # the same picture again: nothing
+		self.assertEqual(take(line())["result"], "unchanged")  # a line sent without a picture keeps the one it has
+		take_facts(facts())
+		self.assertEqual(products.approve([ID]), {"approved": [ID], "refused": []})
+		self.assertEqual(self.value("image"), first)  # the item got the picture on approval
+		r = take(line(image=picture(2)))
+		second = self.picture_url()
+		self.assertEqual((r["result"], r["changes"]), ("changed", ["image"]))
+		self.assertNotEqual(second, first)
+		self.assertEqual(self.value("image"), second)  # an item that exists follows the PIM's picture
+		self.assertTrue(frappe.db.exists("File", {"file_url": first}))  # the older picture's file stays
+
+	def test_a_wrong_picture_refuses_the_line(self):
+		self.assertRaises(FeedError, take, line(image={"name": "ZZ.png", "data": base64.b64encode(b"GIF89a").decode()}))
+		self.assertFalse(frappe.db.exists(PRODUCT, ID))
 
 
 class TestHsnAndPrices(ProductTest):

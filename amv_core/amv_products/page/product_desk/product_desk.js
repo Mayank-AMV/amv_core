@@ -45,6 +45,8 @@ class ProductDesk {
 			.product-desk thead th { border-top: 0; }
 			.product-desk .pd-num { text-align: right; white-space: nowrap; }
 			.product-desk .pd-sub { color: var(--text-muted); font-size: 12px; display: block; }
+			.product-desk .pd-pic { width: 56px; height: 56px; object-fit: contain; float: left; margin: 0 10px 0 0; border-radius: 4px; background: var(--subtle-fg); }
+			.product-desk .pd-nopic { display: inline-block; width: 56px; height: 56px; float: left; margin: 0 10px 0 0; border-radius: 4px; border: 1px dashed var(--border-color); color: var(--text-muted); font-size: 10px; line-height: 56px; text-align: center; }
 		</style>`).appendTo(this.$body);
 		this.$content = $("<div></div>").appendTo(this.$body);
 		this.bind();
@@ -101,8 +103,14 @@ class ProductDesk {
 
 	name_cell(row) {
 		const code = row.item_code === row.lantav_id ? __("No brand code") : row.item_code;
-		return `<a href="${this.link(row)}">${this.esc(row.item_name)}</a>
+		return `${this.picture(row)}<a href="${this.link(row)}">${this.esc(row.item_name)}</a>
 			<span class="pd-sub">${this.esc(code)}</span>`;
+	}
+
+	// owner 22 Dec 2026 "Add pictures first": the line's main picture from the PIM, small, beside the product
+	picture(row) {
+		return row.image ? `<img class="pd-pic" src="${this.esc(row.image)}" alt="" loading="lazy">`
+			: `<span class="pd-nopic">${__("no picture")}</span>`;
 	}
 
 	hsn_cell(row) {
@@ -169,7 +177,7 @@ class ProductDesk {
 		return head + entries.map((e) => `<div class="pd-part"><div class="pd-head"><h4>${this.esc(e.name) || __("Not named")}</h4>
 			<span class="text-muted">${this.esc(e.kind)}</span></div>${this.table([{ label: __("Variant") }, { label: __("Colour") }, { label: __("Code") },
 				{ label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") }, { label: __("Status") }],
-			e.rows.map((r) => `<tr><td>${this.esc(r.lantav_variant)}</td><td>${this.esc(r.lantav_colour)}</td>
+			e.rows.map((r) => `<tr><td>${this.picture(r)}${this.esc(r.lantav_variant)}</td><td>${this.esc(r.lantav_colour)}</td>
 				<td><a href="${this.link(r)}">${this.esc(r.item_code)}</a>
 				${r.item_code === r.lantav_id ? `<span class="pd-sub">${__("our own ID, no brand code yet")}</span>` : ""}</td>
 				<td class="pd-num">${this.money(r.basic)}</td><td class="pd-num">${r.mrp ? this.money(r.mrp) : "-"}</td><td>${this.hsn_cell(r)}</td>

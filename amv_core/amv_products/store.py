@@ -63,10 +63,22 @@ def settle(doc):
 
 
 def _labels(doc):
-	labels = {k: doc.get(k) for k in (*LABELS, *PLACE, "lantav_source_note", "lantav_approval")}
+	labels = {k: doc.get(k) for k in (*LABELS, *PLACE, "lantav_source_note", "lantav_approval", "image")}
 	if doc.gst_hsn_code == frappe.db.get_value("Item", doc.item, "gst_hsn_code"):
 		labels["lantav_hsn_status"] = doc.lantav_hsn_status
 	return labels
+
+
+def set_picture(doc, picture):
+	"""The line's main picture from the PIM (owner 22 Dec 2026 "Add pictures first"): kept as a public file of the product;
+	the same picture again changes nothing (False). An older picture's file stays. The item, once it exists, follows (settle)."""
+	if not picture or doc.get("lantav_picture_hash") == picture["check"]:
+		return False
+	f = frappe.get_doc({"doctype": "File", "file_name": picture["name"], "content": picture["content"], "is_private": 0,
+	                    "attached_to_doctype": PRODUCT, "attached_to_name": doc.name, "attached_to_field": "image"})
+	f.insert(ignore_permissions=True)
+	doc.image, doc.lantav_picture_hash = f.file_url, picture["check"]
+	return True
 
 
 def change_item(name, values):
@@ -110,7 +122,7 @@ def put_into_erpnext(doc):
 		if frappe.db.exists("Item", doc.item_code):
 			raise FeedError(f"item {doc.item_code} exists already in ERPNext - look at it by hand")
 		ensure_lists(doc)
-		item = frappe.get_doc({"doctype": "Item", "is_stock_item": 1, "lantav_id": doc.lantav_id, "stock_uom": doc.stock_uom,
+		item = frappe.get_doc({"doctype": "Item", "is_stock_item": 1, "lantav_id": doc.lantav_id, "stock_uom": doc.stock_uom, "image": doc.image,
 		                       **{k: doc.get(k) for k in (*IDENTITY, *LABELS, *PLACE, "lantav_source_note")}, **values})
 		doc.item = item.insert(ignore_permissions=True).name
 	prices = price_rows([doc.item])

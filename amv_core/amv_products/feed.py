@@ -24,6 +24,7 @@ from amv_core.amv_products.rules import (
 	IDENTITY,
 	FeedError,
 	clean_facts,
+	clean_picture,
 	clean_product,
 	plan_facts,
 	plan_price,
@@ -134,15 +135,20 @@ def _result(doc, result, changes=(), flags=()):
 def take(payload):
 	"""One line from the PIM into AMV Products."""
 	fields = clean_product(payload)
+	picture = clean_picture(payload)  # owner 22 Dec 2026 "Add pictures first": the line's main picture, or None
 	if frappe.db.get_value("Item Group", fields["item_group"], "is_group"):
 		raise FeedError(f"item group {fields['item_group']} holds other groups, not items")
 	if not frappe.db.exists(PRODUCT, fields["lantav_id"]):
 		_code_is_free(fields["item_code"], fields["lantav_id"])
 		doc = frappe.get_doc({"doctype": PRODUCT, **fields, "lantav_approval": APPROVAL_WAITING, "to_decide": 1})
-		return _result(doc.insert(ignore_permissions=True), "made")
+		doc.insert(ignore_permissions=True)
+		if store.set_picture(doc, picture):
+			doc.save(ignore_permissions=True)
+		return _result(doc, "made")
 	doc = store.get(fields["lantav_id"])
 	changes, flags = plan_product(doc, fields, lambda: bool(doc.item) and is_used(doc.item))
-	if not changes:
+	new_picture = bool(picture) and doc.get("lantav_picture_hash") != picture["check"]
+	if not changes and not new_picture:
 		return _result(doc, "unchanged", flags=flags)
 	if "item_code" in changes:
 		_code_is_free(changes["item_code"], doc.name, doc.item)
@@ -150,6 +156,8 @@ def take(payload):
 		_correct_item(doc.item, changes)
 		doc.reload()  # a rename also changed the link on the product
 	doc.update(changes)
+	if new_picture and store.set_picture(doc, picture):
+		changes["image"] = doc.image
 	store.settle(doc)
 	return _result(doc, "changed", changes, flags)
 

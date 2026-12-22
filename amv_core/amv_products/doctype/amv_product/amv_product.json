@@ -2,7 +2,7 @@
  "actions": [],
  "autoname": "field:lantav_id",
  "creation": "2026-12-21 23:00:00.000000",
- "modified": "2026-12-21 23:00:00.000000",
+ "modified": "2026-12-22 15:30:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "description": "One sellable line from the PIM. It waits here, also without HSN or price; the ERPNext item is made when the owner approves.",
@@ -13,6 +13,8 @@
   "item_name",
   "item_code",
   "item",
+  "image",
+  "lantav_picture_hash",
   "column_break_main",
   "lantav_approval",
   "to_decide",
@@ -74,6 +76,21 @@
    "options": "Item",
    "search_index": 1,
    "description": "Made when the owner approves."
+  },
+  {
+   "fieldname": "image",
+   "fieldtype": "Attach Image",
+   "label": "Picture",
+   "read_only": 1,
+   "description": "The main picture of the line, from the PIM (the PIM keeps every picture). The item gets it on approval."
+  },
+  {
+   "fieldname": "lantav_picture_hash",
+   "fieldtype": "Data",
+   "label": "Picture check",
+   "read_only": 1,
+   "hidden": 1,
+   "description": "A code of the picture's content: the same picture sent again changes nothing."
   },
   {
    "fieldname": "column_break_main",
@@ -240,6 +257,7 @@
    "read_only": 1
   }
  ],
+ "image_field": "image",
  "in_create": 1,
  "links": [],
  "module": "AMV Products",
