@@ -101,16 +101,21 @@ class ProductDesk {
 		return row.item ? `/desk/item/${encodeURIComponent(row.item)}` : `/desk/amv-product/${encodeURIComponent(row.name)}`;
 	}
 
+	// owner 22 Dec 2026: one row per code - the product's picture, then "Ingrid V2 Small bench (Light Brown)", the code under it,
+	// and price, MRP, HSN, GST and the approval on the same row. Rows come sorted by product, so a product's codes stand together.
 	name_cell(row) {
-		const code = row.item_code === row.lantav_id ? __("No brand code") : row.item_code;
-		return `${this.picture(row)}<a href="${this.link(row)}">${this.esc(row.item_name)}</a>
-			<span class="pd-sub">${this.esc(code)}</span>`;
+		const code = row.item_code === row.lantav_id ? __("no brand code yet") : row.item_code;
+		// the variant's own name says its type (book 6, owner 22 Dec 2026: "6 seater dining table"), so the page adds nothing
+		const variant = row.lantav_accessory ? "" : (row.lantav_variant || "");
+		const what = [variant, row.lantav_part].filter(Boolean).join(" ");
+		const name = `${row.lantav_product || ""} ${what ? what[0].toUpperCase() + what.slice(1) : ""}`.trim();
+		const title = !row.lantav_product ? row.item_name : row.lantav_colour ? `${name} (${row.lantav_colour})` : name;
+		return `${this.picture(row.image)}<a href="${this.link(row)}">${this.esc(title)}</a><span class="pd-sub">${this.esc(code)}</span>`;
 	}
 
-	// owner 22 Dec 2026 "Add pictures first": the line's main picture from the PIM, small, beside the product
-	picture(row) {
-		return row.image ? `<img class="pd-pic" src="${this.esc(row.image)}" alt="" loading="lazy">`
-			: `<span class="pd-nopic">${__("no picture")}</span>`;
+	// owner 22 Dec 2026 "only product get pictures": the product's picture from the PIM, on the product's row only
+	picture(src) {
+		return src ? `<img class="pd-pic" src="${this.esc(src)}" alt="" loading="lazy">` : `<span class="pd-nopic">${__("no picture")}</span>`;
 	}
 
 	hsn_cell(row) {
@@ -177,7 +182,7 @@ class ProductDesk {
 		return head + entries.map((e) => `<div class="pd-part"><div class="pd-head"><h4>${this.esc(e.name) || __("Not named")}</h4>
 			<span class="text-muted">${this.esc(e.kind)}</span></div>${this.table([{ label: __("Variant") }, { label: __("Colour") }, { label: __("Code") },
 				{ label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") }, { label: __("Status") }],
-			e.rows.map((r) => `<tr><td>${this.picture(r)}${this.esc(r.lantav_variant)}</td><td>${this.esc(r.lantav_colour)}</td>
+			e.rows.map((r) => `<tr><td>${this.picture(r.image)}${this.esc(r.lantav_variant)}</td><td>${this.esc(r.lantav_colour)}</td>
 				<td><a href="${this.link(r)}">${this.esc(r.item_code)}</a>
 				${r.item_code === r.lantav_id ? `<span class="pd-sub">${__("our own ID, no brand code yet")}</span>` : ""}</td>
 				<td class="pd-num">${this.money(r.basic)}</td><td class="pd-num">${r.mrp ? this.money(r.mrp) : "-"}</td><td>${this.hsn_cell(r)}</td>

@@ -57,7 +57,8 @@ def _refuse(error):
 
 def _rows(filters=None):
 	"""Products as they count now: once an item exists its HSN and switch are read from ERPNext, not from the last proposal."""
-	rows = frappe.get_all(PRODUCT, filters=filters or {}, fields=list(FIELDS), order_by="item_group, item_name", limit_page_length=0)
+	rows = frappe.get_all(PRODUCT, filters=filters or {}, fields=list(FIELDS),
+	                     order_by="item_group, lantav_product, lantav_variant, lantav_colour, item_name", limit_page_length=0)  # a product's lines together
 	names = [r.item for r in rows if r.item]
 	items = {}
 	if names:
