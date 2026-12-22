@@ -101,7 +101,7 @@ class ProductDesk {
 		return row.item ? `/desk/item/${encodeURIComponent(row.item)}` : `/desk/amv-product/${encodeURIComponent(row.name)}`;
 	}
 
-	// owner 22 Dec 2026: one row per code - the product's picture, then "Ingrid V2 Small bench (Light Brown)", the code under it,
+	// owner 22 Dec 2026: one row per code - the product's picture, then "<product> <variant> (<colour>)", e.g. "Alpha Small bench (Light Brown)", the code under it,
 	// and price, MRP, HSN, GST and the approval on the same row. Rows come sorted by product, so a product's codes stand together.
 	name_cell(row) {
 		const code = row.item_code === row.lantav_id ? __("no brand code yet") : row.item_code;
