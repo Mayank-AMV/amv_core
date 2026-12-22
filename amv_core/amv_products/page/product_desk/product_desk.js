@@ -110,6 +110,17 @@ class ProductDesk {
 		return `${this.esc(row.gst_hsn_code)}<span class="pd-sub">${this.esc(row.lantav_hsn_status)}</span>`;
 	}
 
+	// the HSN's GST rate in ERPNext, and whether price before GST + that GST gives the MRP
+	gst_cell(row) {
+		const g = row.gst;
+		if (!g) return "-";
+		const held = g.implied === null || g.implied === undefined ? "" : __("MRP = price + {0} %", [this.esc(g.implied)]);
+		if (!g.rate) return `<span class="indicator-pill orange no-indicator-dot">${__("No rate on the HSN")}</span><span class="pd-sub">${held}</span>`;
+		const sub = g.fits === true ? `<span class="pd-sub text-success">${__("MRP fits")}</span>`
+			: g.fits === false ? `<span class="pd-sub text-danger">${held}</span>` : `<span class="pd-sub">${held}</span>`;
+		return `${this.esc(g.rate)}${sub}`;
+	}
+
 	more(shown, total) {
 		return total > shown ? `<p class="text-muted">${__("The first {0} of {1} are shown.", [shown, total])}</p>` : "";
 	}
@@ -215,11 +226,11 @@ class ProductDesk {
 			.concat(d.groups.map((g) => `<option value="${this.esc(g.item_group)}" ${g.item_group === this.group ? "selected" : ""}>
 				${this.esc(g.item_group)} (${g.clean} ${__("clean")}, ${g.look} ${__("to look at")})</option>`)).join("");
 		const heads = [{ html: `<input type="checkbox" class="pd-all" checked aria-label="${__("Tick all")}">` }, { label: __("Product") },
-			{ label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") }];
+			{ label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") }, { label: __("GST") }];
 		const rows = d.clean.map((r) => `<tr>
 			<td><input type="checkbox" class="pd-tick" checked data-item="${this.esc(r.name)}" aria-label="${this.esc(r.item_name)}"></td>
 			<td>${this.name_cell(r)}</td><td class="pd-num">${this.money(r.basic)}</td><td class="pd-num">${this.money(r.mrp)}</td>
-			<td>${this.hsn_cell(r)}</td></tr>`);
+			<td>${this.hsn_cell(r)}</td><td>${this.gst_cell(r)}</td></tr>`);
 		return `<div class="pd-part"><div class="pd-head"><h4>${__("Clean")}</h4><div class="pd-tools">
 			<select class="form-control input-sm pd-group" style="width:auto" aria-label="${__("Type")}">${options}</select>
 			${this.group && rows.length ? `<button class="btn btn-primary btn-sm pd-approve">${__("Approve ticked")}</button>` : ""}</div></div>
@@ -230,14 +241,14 @@ class ProductDesk {
 	draw_look() {
 		const d = this.data;
 		const rows = d.look.map((r) => `<tr><td>${this.name_cell(r)}</td><td class="pd-num">${this.money(r.basic)}</td>
-			<td class="pd-num">${r.mrp ? this.money(r.mrp) : "-"}</td><td>${this.hsn_cell(r)}</td>
+			<td class="pd-num">${r.mrp ? this.money(r.mrp) : "-"}</td><td>${this.hsn_cell(r)}</td><td>${this.gst_cell(r)}</td>
 			<td>${r.reasons.map((x) => `<span class="indicator-pill orange no-indicator-dot">${this.esc(x)}</span>`).join(" ")}
 			<span class="pd-sub">${this.esc(r.lantav_source_note)}</span></td>
 			<td class="pd-num">${r.gst_hsn_code ? `<button class="btn btn-default btn-xs pd-one" data-item="${this.esc(r.name)}">${__("Approve")}</button>`
 				: this.button("sethsn", __("Set HSN"), r.name)}</td></tr>`);
 		return `<div class="pd-part"><div class="pd-head"><h4>${__("Need a look")}</h4></div>${rows.length
 			? this.table([{ label: __("Product") }, { label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") },
-				{ label: __("Why") }, { label: "" }], rows) + this.more(rows.length, d.look_total)
+				{ label: __("GST") }, { label: __("Why") }, { label: "" }], rows) + this.more(rows.length, d.look_total)
 			: `<p class="text-muted">${__("Nothing to look at.")}</p>`}</div>`;
 	}
 

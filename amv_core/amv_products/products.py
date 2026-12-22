@@ -28,9 +28,11 @@ from amv_core.amv_products.rules import (
 	clean_hsn,
 	clean_reason,
 	current_price,
+	gst_check,
 	line_state,
 	plan_price,
 	price_story,
+	rates_today,
 	reasons_to_look,
 	run_state,
 )
@@ -76,14 +78,47 @@ def _add_prices(rows):
 	return rows
 
 
+def _template_rates(templates):
+	"""{Item Tax Template: GST %}. India Compliance keeps the rate on the template; without it, the biggest line (IGST = the whole rate)."""
+	if not templates:
+		return {}
+	if frappe.get_meta("Item Tax Template").has_field("gst_rate"):
+		return {t.name: flt(t.gst_rate) for t in frappe.get_all("Item Tax Template", filters={"name": ("in", list(templates))},
+		                                                         fields=["name", "gst_rate"], limit_page_length=0)}
+	rates = {}
+	for t in frappe.get_all("Item Tax Template Detail", filters={"parent": ("in", list(templates))}, fields=["parent", "tax_rate"],
+	                        limit_page_length=0):
+		rates[t.parent] = max(rates.get(t.parent, 0), flt(t.tax_rate))
+	return rates
+
+
+def _gst_rates(codes):
+	"""{HSN: [GST % today]} from the tax rules on ERPNext's HSN records; [] = the HSN has none."""
+	codes = sorted({c for c in codes if c})
+	if not codes:
+		return {}
+	rules = frappe.get_all("Item Tax", filters={"parenttype": "GST HSN Code", "parent": ("in", codes)},
+	                       fields=["parent", "item_tax_template", "valid_from"], limit_page_length=0)
+	rate_of = _template_rates({r.item_tax_template for r in rules if r.item_tax_template})
+	found = {c: [] for c in codes}
+	for r in rules:
+		if r.item_tax_template in rate_of:
+			found[r.parent].append({"rate": rate_of[r.item_tax_template], "valid_from": r.valid_from})
+	return {c: rates_today(rows, today()) for c, rows in found.items()}
+
+
 def _waiting(names=None):
-	"""Everything the owner has to decide, each with today's prices and the reasons to look at it."""
+	"""Everything the owner has to decide, each with today's prices, its GST and the reasons to look at it."""
 	filters = {"to_decide": 1}
 	if names is not None:
 		filters["name"] = ("in", names)
 	rows = _add_prices(_rows(filters))
+	rates = _gst_rates([r.gst_hsn_code for r in rows])
 	for r in rows:
+		r.gst = gst_check(rates.get(r.gst_hsn_code) or [], r.basic, r.mrp) if r.gst_hsn_code else None
 		r.reasons = reasons_to_look(r, r.basic, r.mrp) if r.lantav_approval == APPROVAL_WAITING else []
+		if r.lantav_approval == APPROVAL_WAITING and r.gst and r.gst["reason"]:
+			r.reasons.append(r.gst["reason"])
 		if r.change_waiting:
 			r.reasons.append(r.change_waiting)
 	return rows

@@ -44,6 +44,30 @@ class TestPageParts(UnitTestCase):
 				self.assertFalse(p.write or p.create or p.delete, f"{doctype}: {p.role}")
 
 
+class TestGstRates(UnitTestCase):
+	"""The GST column reads the tax rules on ERPNext's own HSN records."""
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def test_rate_from_the_hsn_record(self):
+		if frappe.conf.get(SITE_KIND_KEY) != "sandbox":
+			self.skipTest("only on the sandbox")
+		if not frappe.get_meta("Item Tax Template").has_field("gst_rate"):
+			self.skipTest("no India Compliance rates on this site")
+		template = frappe.get_all("Item Tax Template", filters={"gst_rate": 18, "disabled": 0}, pluck="name", limit=1)
+		hsn = frappe.get_all("GST HSN Code", pluck="name", limit=1)
+		if not template or not hsn:
+			self.skipTest("no 18 % template or no HSN record")
+		doc = frappe.get_doc("GST HSN Code", hsn[0])
+		doc.set("taxes", [{"item_tax_template": template[0]}])
+		doc.save(ignore_permissions=True)
+		self.assertEqual(products._gst_rates([hsn[0], ""]), {hsn[0]: [18.0]})
+		doc.set("taxes", [])
+		doc.save(ignore_permissions=True)
+		self.assertEqual(products._gst_rates([hsn[0]]), {hsn[0]: []})
+
+
 class TestProducts(ProductTest):
 	def ready(self, **changes):
 		feed.take(line())
@@ -65,6 +89,19 @@ class TestProducts(ProductTest):
 		self.assertEqual(self.product("item", "lantav_approval", "to_decide"), (CODE, "Approved", 0))
 		self.assertEqual(self.kinds(), ["Approved"])
 		self.assertEqual(products.approve([ID])["approved"], [])
+
+	def test_gst_column(self):
+		self.ready()
+		row = products.overview("ZZ AMV test group")["clean"][0]
+		self.assertEqual((row.gst["rate"], row.gst["implied"], row.gst["fits"]), ("18 %", 18.0, True))
+		with patch.object(products, "_gst_rates", lambda codes: {c: [] for c in codes}):
+			self.assertEqual(products.overview("ZZ AMV test group")["look"][0].reasons, ["No GST rate on the HSN"])
+			self.assertEqual(products.approve([ID])["refused"], [{"item": ID, "why": "No GST rate on the HSN"}])
+			self.assertEqual(products.approve([ID], looked=1)["approved"], [ID])
+
+	def test_mrp_that_does_not_fit_the_gst(self):
+		self.ready(prices=[{"kind": "basic", "rate": 100, "valid_from": "2026-11-04"}, {"kind": "mrp", "rate": 112, "valid_from": "2026-11-04"}])
+		self.assertEqual(products.approve([ID])["refused"], [{"item": ID, "why": "MRP does not fit GST 18 %"}])
 
 	def test_without_hsn_never(self):
 		feed.take(line())

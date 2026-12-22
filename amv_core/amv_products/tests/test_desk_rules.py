@@ -4,7 +4,20 @@ from datetime import datetime, timedelta
 
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_products.rules import FeedError, browse, clean_hsn, clean_reason, current_price, line_state, price_story, reasons_to_look, run_state
+from amv_core.amv_products.rules import (
+	GST_NO_RATE,
+	FeedError,
+	browse,
+	clean_hsn,
+	clean_reason,
+	current_price,
+	gst_check,
+	line_state,
+	price_story,
+	rates_today,
+	reasons_to_look,
+	run_state,
+)
 
 GOOD = {"gst_hsn_code": "94016100", "item_code": "MAKER-1", "lantav_id": "ABC-V1", "lantav_supply_status": "Orderable", "lantav_hsn_status": "Provisional",
         "lantav_price_status": "Price list"}
@@ -47,6 +60,28 @@ class TestDeskRules(UnitTestCase):
 		self.assertEqual(price_story(rows, "2026-12-21"), {"rate": 100, "since": "2026-11-04", "before": 90, "next": 110, "next_from": "2027-01-01"})
 		self.assertEqual(price_story(rows[:1], "2026-12-21")["rate"], None)
 		self.assertEqual(set(price_story([], "2026-12-21").values()), {None})
+
+	def test_gst_rate_of_today(self):
+		rows = [{"rate": 12, "valid_from": "2017-07-01"}, {"rate": 18, "valid_from": "2025-09-22"}, {"rate": 40, "valid_from": "2027-04-01"}]
+		self.assertEqual(rates_today(rows, "2026-12-22"), [18.0])
+		self.assertEqual(rates_today(rows, "2020-01-01"), [12.0])
+		self.assertEqual(rates_today([{"rate": 18, "valid_from": None}], "2026-12-22"), [18.0])
+		self.assertEqual(rates_today([{"rate": 12, "valid_from": None}, {"rate": 5, "valid_from": None}], "2026-12-22"), [5.0, 12.0])
+		self.assertEqual(rates_today([], "2026-12-22"), [])
+		self.assertEqual(rates_today(rows[2:], "2026-12-22"), [])
+
+	def test_gst_against_price_and_mrp(self):
+		# 10,000 + 18 % = 11,800
+		self.assertEqual(gst_check([18.0], 10000, 11800), {"rate": "18 %", "implied": 18.0, "fits": True, "reason": ""})
+		self.assertTrue(gst_check([18.0], 2000, 2360.9)["fits"])  # within a rupee: the price list rounds
+		self.assertFalse(gst_check([18.0], 2000, 2365)["fits"])
+		wrong = gst_check([12.0], 10000, 11800)
+		self.assertEqual((wrong["fits"], wrong["reason"]), (False, "MRP does not fit GST 12 %"))
+		self.assertTrue(gst_check([5.0, 18.0], 100, 118)["fits"])
+		self.assertEqual(gst_check([5.0, 12.0], 100, 118)["rate"], "5 / 12 %")
+		self.assertEqual(gst_check([], 100, 118), {"rate": "", "implied": 18.0, "fits": None, "reason": GST_NO_RATE})
+		self.assertEqual(gst_check([18.0], None, None), {"rate": "18 %", "implied": None, "fits": None, "reason": ""})
+		self.assertEqual(gst_check([18.0], 100, 99)["reason"], "")  # "MRP lower than price" says it already
 
 	def test_hsn_and_reason_typed_by_hand(self):
 		self.assertEqual(clean_hsn(" 9401 61.00 "), "94016100")

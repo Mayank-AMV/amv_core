@@ -236,6 +236,33 @@ def reasons_to_look(item, basic, mrp):
 	return reasons
 
 
+GST_NO_RATE = "No GST rate on the HSN"  # the HSN has no tax rule in ERPNext: an invoice would add no GST
+
+
+def rates_today(rows, today):
+	"""The GST rates (in %) an HSN carries today. rows = its tax rules: [{rate, valid_from}]; the newest date on or before today
+	counts; several rates on that date (rules by price range) are all given, smallest first. [] = no rule."""
+	past = [(str(r.get("valid_from") or ""), float(r["rate"])) for r in rows if r.get("rate") is not None and str(r.get("valid_from") or "") <= str(today)]
+	if not past:
+		return []
+	newest = max(d for d, _rate in past)
+	return sorted({rate for d, rate in past if d == newest})
+
+
+def gst_check(rates, basic, mrp):
+	"""GST of a product: does price before GST + the HSN's GST give its MRP? -> {rate, implied, fits, reason}.
+	rate = the HSN's rate in words ('18 %'); implied = the % that MRP holds over the price; fits = True / False / None (nothing to
+	compare); reason = '' or why the owner should look. Within a rupee (or 0.1 %) counts as fitting: the price list rounds."""
+	implied = round((mrp / basic - 1) * 100, 2) if basic and mrp else None
+	if not rates:
+		return {"rate": "", "implied": implied, "fits": None, "reason": GST_NO_RATE}
+	words = " / ".join(f"{r:g}" for r in rates) + " %"
+	if implied is None or mrp < basic:  # no price, or the MRP is wrong anyway (its own reason)
+		return {"rate": words, "implied": implied, "fits": None, "reason": ""}
+	fits = any(abs(mrp - basic * (1 + r / 100)) <= max(1.0, mrp * 0.001) for r in rates)
+	return {"rate": words, "implied": implied, "fits": fits, "reason": "" if fits else f"MRP does not fit GST {words}"}
+
+
 def clean_hsn(value):
 	value = re.sub(r"[\s.]", "", str(value or ""))
 	if not re.fullmatch(r"\d{6}|\d{8}", value):

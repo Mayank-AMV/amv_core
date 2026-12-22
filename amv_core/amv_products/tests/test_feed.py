@@ -3,6 +3,8 @@
 The database tests run ONLY on a site marked as sandbox (site setting lantav_site_kind); elsewhere they are skipped.
 """
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import UnitTestCase
 
@@ -47,6 +49,10 @@ class ProductTest(UnitTestCase):
 		if frappe.conf.get(SITE_KIND_KEY) != "sandbox":
 			self.skipTest("only on the sandbox")
 		self.assertFalse(frappe.db.exists(PRODUCT, ID) or frappe.db.exists("Item", {"lantav_id": ID}), "a test product was left behind")
+		# the test HSN carries 18 % here, whatever tax rules the site's HSN records have (TestGstRates reads the real ones)
+		gst = patch.object(products, "_gst_rates", lambda codes: {c: [18.0] for c in codes if c})
+		gst.start()
+		self.addCleanup(gst.stop)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
