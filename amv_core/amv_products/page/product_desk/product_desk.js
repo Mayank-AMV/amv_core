@@ -104,9 +104,6 @@ class ProductDesk {
 	// owner 22 Dec 2026: one row per code - the product's picture, then "<product> <variant> (<colour>)", e.g. "Alpha Small bench (Light Brown)", the code under it,
 	// and price, MRP, HSN, GST and the approval on the same row. Rows come sorted by product, so a product's codes stand together.
 	name_cell(row) {
-		// owner 22 Dec 2026 ("adding with abc mirror ... and then under it all codes?"): a combination shows its own name,
-		// e.g. "Alpha Wardrobe (Grey) with mirror", and under it the codes of its pieces
-		if (row.pieces) return `${this.picture(row.image)}<a href="${this.link(row)}">${this.esc(row.item_name)}</a>${this.piece_codes(row)}`;
 		const code = row.item_code === row.lantav_id ? __("no brand code yet") : row.item_code;
 		// the variant's own name says its type (book 6, owner 22 Dec 2026: "6 seater dining table"), so the page adds nothing
 		const variant = row.lantav_accessory ? "" : (row.lantav_variant || "");
@@ -114,15 +111,6 @@ class ProductDesk {
 		const name = `${row.lantav_product || ""} ${what ? what[0].toUpperCase() + what.slice(1) : ""}`.trim();
 		const title = !row.lantav_product ? row.item_name : row.lantav_colour ? `${name} (${row.lantav_colour})` : name;
 		return `${this.picture(row.image)}<a href="${this.link(row)}">${this.esc(title)}</a><span class="pd-sub">${this.esc(code)}</span>`;
-	}
-
-	// a combination's pieces (Rule Book 15.6 C8 a): each code on its own line with its own price and HSN - an amount above 1 stands
-	// before the code; the row's own price is the combination's total. Its own code is our ID.
-	piece_codes(row) {
-		const one = (p) => `${p.qty > 1 ? `${p.qty} x ` : ""}${this.esc(p.item_code)} · ${p.basic ? this.money(p.basic) : __("no price")}`
-			+ ` · ${p.gst_hsn_code ? __("HSN {0}", [this.esc(p.gst_hsn_code)]) : __("HSN missing")}`;
-		return row.pieces.map((p) => `<span class="pd-sub">${one(p)}</span>`).join("")
-			+ `<span class="pd-sub">${__("combination, our own ID {0}", [this.esc(row.item_code)])}</span>`;
 	}
 
 	// owner 22 Dec 2026 "only product get pictures": the product's picture from the PIM, on the product's row only
@@ -195,8 +183,8 @@ class ProductDesk {
 			<span class="text-muted">${this.esc(e.kind)}</span></div>${this.table([{ label: __("Variant") }, { label: __("Colour") }, { label: __("Code") },
 				{ label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") }, { label: __("Status") }],
 			e.rows.map((r) => `<tr><td>${this.picture(r.image)}${this.esc(r.lantav_variant)}</td><td>${this.esc(r.lantav_colour)}</td>
-				<td>${r.pieces ? `<a href="${this.link(r)}">${this.esc(r.item_name)}</a>${this.piece_codes(r)}` : `<a href="${this.link(r)}">${this.esc(r.item_code)}</a>
-				${r.item_code === r.lantav_id ? `<span class="pd-sub">${__("our own ID, no brand code yet")}</span>` : ""}`}</td>
+				<td><a href="${this.link(r)}">${this.esc(r.item_code)}</a>
+				${r.item_code === r.lantav_id ? `<span class="pd-sub">${__("our own ID, no brand code yet")}</span>` : ""}</td>
 				<td class="pd-num">${this.money(r.basic)}</td><td class="pd-num">${r.mrp ? this.money(r.mrp) : "-"}</td><td>${this.hsn_cell(r)}</td>
 				<td><span class="indicator-pill ${colour[r.state]} no-indicator-dot">${__(r.state)}</span></td></tr>`))}</div>`).join("");
 	}

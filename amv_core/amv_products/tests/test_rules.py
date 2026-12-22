@@ -10,13 +10,10 @@ from amv_core.amv_products.rules import (
 	FeedError,
 	clean_facts,
 	clean_picture,
-	clean_pieces,
 	clean_product,
 	plan_facts,
-	plan_pieces,
 	plan_price,
 	plan_product,
-	reasons_to_look,
 	waiting_change,
 )
 
@@ -102,47 +99,6 @@ class TestClean(UnitTestCase):
 	def test_no_hsn_and_no_price(self):
 		fields, prices = clean_facts({**FACTS, "gst_hsn_code": "", "lantav_hsn_status": "", "prices": [], "lantav_price_status": "On request"})
 		self.assertEqual((fields["gst_hsn_code"], prices), ("", []))
-
-
-COMBO = {**PIM, "lantav_id": "ABC-bn-V1-RED-PX1", "item_code": "ABC-bn-V1-RED-PX1", "item_name": "Test Small bench (Red) with cushion",
-         "lantav_kind": "Combination", "lantav_variant": "small bench with cushion",
-         "pieces": [{"lantav_id": "ABC-bn-V1-RED", "item_code": "MAKER-CODE-1", "qty": 1},
-                    {"lantav_id": "ABC-bn-V2-FNC", "item_code": "MAKER-CODE-2", "qty": 2}]}
-
-
-class TestCombination(UnitTestCase):
-	"""owner 22 Dec 2026 "Build combinations" (Rule Book 15.6 C8 a): a line + an optional accessory, sold as one"""
-
-	def test_a_good_combination(self):
-		fields = clean_product(COMBO)
-		self.assertNotIn("pieces", fields)  # the pieces never stand among the fields
-		self.assertEqual(clean_pieces(COMBO, fields["lantav_kind"]),
-		                 [{"piece_id": "ABC-bn-V1-RED", "item_code": "MAKER-CODE-1", "qty": 1},
-		                  {"piece_id": "ABC-bn-V2-FNC", "item_code": "MAKER-CODE-2", "qty": 2}])
-		self.assertEqual(clean_pieces(PIM, "Fixed"), [])
-
-	def test_wrong_pieces_are_refused(self):
-		one, two = COMBO["pieces"]
-		for bad in (None, [], [one], "x", [one, one], [one, {**two, "qty": 0}], [one, {**two, "qty": 1.5}], [one, {**two, "qty": True}],
-		            [one, {**two, "lantav_id": COMBO["lantav_id"]}], [one, {**two, "more": 1}], [one, {"lantav_id": "X", "qty": 1}],
-		            [one, {**two, "item_code": ""}], [one] * 11):
-			with self.subTest(bad=bad):
-				self.assertRaises(FeedError, clean_pieces, {**COMBO, "pieces": bad}, "Combination")
-		self.assertRaises(FeedError, clean_pieces, {**PIM, "pieces": COMBO["pieces"]}, "Fixed")  # only a combination has pieces
-
-	def test_pieces_change_only_before_erpnext(self):
-		now = clean_pieces(COMBO, "Combination")
-		self.assertEqual(plan_pieces({"pieces": now}, now), (None, []))
-		new = [now[0], {**now[1], "qty": 1}]
-		self.assertEqual(plan_pieces({"pieces": now}, new), (new, []))
-		kept, flags = plan_pieces({"pieces": now, "item": "ABC-bn-V1-RED-PX1"}, new)
-		self.assertEqual((kept, len(flags)), (None, 1))
-
-	def test_reasons(self):
-		row = {**clean_product(COMBO), "lantav_supply_status": "Orderable", "gst_hsn_code": "94016100", "lantav_hsn_status": "Provisional",
-		       "lantav_price_status": "Price list"}
-		self.assertEqual(reasons_to_look(row, 100, 118), [])  # its own ID as its code is no reason: the pieces carry the brand's codes
-		self.assertEqual(reasons_to_look({**row, "pieces_waiting": ["ABC-bn-V2-FNC"]}, 100, 118), ["Approve its pieces first: ABC-bn-V2-FNC"])
 
 
 class TestPlanProduct(UnitTestCase):

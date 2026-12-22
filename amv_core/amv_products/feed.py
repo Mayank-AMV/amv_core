@@ -25,10 +25,8 @@ from amv_core.amv_products.rules import (
 	FeedError,
 	clean_facts,
 	clean_picture,
-	clean_pieces,
 	clean_product,
 	plan_facts,
-	plan_pieces,
 	plan_price,
 	plan_product,
 )
@@ -138,32 +136,26 @@ def take(payload):
 	"""One line from the PIM into AMV Products."""
 	fields = clean_product(payload)
 	picture = clean_picture(payload)  # owner 22 Dec 2026 "Add pictures first": the line's main picture, or None
-	pieces = clean_pieces(payload, fields["lantav_kind"])  # owner 22 Dec 2026 "Build combinations": a combination's pieces, else []
 	if frappe.db.get_value("Item Group", fields["item_group"], "is_group"):
 		raise FeedError(f"item group {fields['item_group']} holds other groups, not items")
 	if not frappe.db.exists(PRODUCT, fields["lantav_id"]):
 		_code_is_free(fields["item_code"], fields["lantav_id"])
-		doc = frappe.get_doc({"doctype": PRODUCT, **fields, "pieces": pieces, "lantav_approval": APPROVAL_WAITING, "to_decide": 1})
+		doc = frappe.get_doc({"doctype": PRODUCT, **fields, "lantav_approval": APPROVAL_WAITING, "to_decide": 1})
 		doc.insert(ignore_permissions=True)
 		if store.set_picture(doc, picture):
 			doc.save(ignore_permissions=True)
 		return _result(doc, "made")
 	doc = store.get(fields["lantav_id"])
 	changes, flags = plan_product(doc, fields, lambda: bool(doc.item) and is_used(doc.item))
-	new_pieces, piece_flags = plan_pieces({"pieces": [p.as_dict() for p in doc.pieces], "item": doc.item}, pieces)
-	flags += piece_flags
 	new_picture = bool(picture) and doc.get("lantav_picture_hash") != picture["check"]
-	if not changes and not new_picture and new_pieces is None:
+	if not changes and not new_picture:
 		return _result(doc, "unchanged", flags=flags)
-	if new_pieces is not None:
-		doc.set("pieces", new_pieces)
-		changes["pieces"] = " + ".join(f"{p['qty']} x {p['item_code']}" for p in new_pieces)
 	if "item_code" in changes:
 		_code_is_free(changes["item_code"], doc.name, doc.item)
 	if doc.item and set(changes) & set(IDENTITY):
 		_correct_item(doc.item, changes)
 		doc.reload()  # a rename also changed the link on the product
-	doc.update({k: v for k, v in changes.items() if k != "pieces"})  # the pieces were set above; "pieces" here only says how
+	doc.update(changes)
 	if new_picture and store.set_picture(doc, picture):
 		changes["image"] = doc.image
 	store.settle(doc)

@@ -10,9 +10,7 @@ from frappe.utils.nestedset import get_root_of
 from amv_core.amv_products.rules import (
 	APPROVAL_APPROVED,
 	APPROVAL_WAITING,
-	COMBINATION,
 	IDENTITY,
-	PIECES_WAITING,
 	LABELS,
 	PLACE,
 	PRICE_LISTS,
@@ -109,30 +107,12 @@ def add_item_price(item, price):
 	                "price_list_rate": price["rate"], "valid_from": price["valid_from"]}).insert(ignore_permissions=True)
 
 
-def piece_items(doc):
-	"""A combination's pieces in ERPNext: {items: [{item, qty}], waiting: [pieces not yet an approved, switched-on item]}."""
-	items, waiting = [], []
-	for p in doc.get("pieces") or []:
-		row = frappe.db.get_value(PRODUCT, p.piece_id, ["item", "lantav_approval"], as_dict=True)
-		on = row and row.item and row.lantav_approval == APPROVAL_APPROVED and not frappe.db.get_value("Item", row.item, "disabled")
-		if on:
-			items.append({"item": row.item, "qty": p.qty})
-		else:
-			waiting.append(p.piece_id)
-	return {"items": items, "waiting": waiting}
-
-
 def put_into_erpnext(doc):
 	"""The owner approved: make the item (or bring the waiting HSN and prices to it) and switch it on."""
 	if not doc.gst_hsn_code:
 		raise FeedError("HSN missing")
 	if (frappe.db.get_single_value("Stock Settings", "item_naming_by") or "Item Code") != "Item Code":
 		raise FeedError("Stock Settings: items must be named by Item Code")
-	combination = doc.lantav_kind == COMBINATION
-	if combination:
-		pieces = piece_items(doc)
-		if pieces["waiting"]:
-			raise FeedError(f"{PIECES_WAITING}: " + ", ".join(pieces["waiting"]))
 	doc.lantav_approval = APPROVAL_APPROVED
 	values = {"gst_hsn_code": doc.gst_hsn_code, "lantav_hsn_status": doc.lantav_hsn_status, "disabled": 0,
 	          "lantav_approval": APPROVAL_APPROVED}
@@ -142,14 +122,9 @@ def put_into_erpnext(doc):
 		if frappe.db.exists("Item", doc.item_code):
 			raise FeedError(f"item {doc.item_code} exists already in ERPNext - look at it by hand")
 		ensure_lists(doc)
-		# a combination is sold as one but kept in stock as its pieces: its item holds no stock (ERPNext's Product Bundle rule)
-		item = frappe.get_doc({"doctype": "Item", "is_stock_item": 0 if combination else 1, "lantav_id": doc.lantav_id,
-		                       "stock_uom": doc.stock_uom, "image": doc.image,
+		item = frappe.get_doc({"doctype": "Item", "is_stock_item": 1, "lantav_id": doc.lantav_id, "stock_uom": doc.stock_uom, "image": doc.image,
 		                       **{k: doc.get(k) for k in (*IDENTITY, *LABELS, *PLACE, "lantav_source_note")}, **values})
 		doc.item = item.insert(ignore_permissions=True).name
-	if combination and not frappe.db.exists("Product Bundle", {"new_item_code": doc.item}):
-		frappe.get_doc({"doctype": "Product Bundle", "new_item_code": doc.item, "description": doc.item_name,
-		                "items": [{"item_code": p["item"], "qty": p["qty"]} for p in pieces["items"]]}).insert(ignore_permissions=True)
 	prices = price_rows([doc.item])
 	for kind in PRICE_LISTS:
 		price = proposed_price(doc, kind)
