@@ -162,6 +162,15 @@ def set_info(rows, recs):
 	return [x for x in (*lines, (main.get("words") or {}).get("note")) if x]
 
 
+def set_picture(rows, recs):
+	"""The one picture that shows the product WITH its only accessory (the feed's words say so: "shows_all"), else "" - then the
+	pictures of the product and its accessories stand side by side."""
+	extras = [recs[i] for i, role in rows if role == ACCESSORY]
+	if len(extras) == 1 and (extras[0].get("words") or {}).get("shows_all"):
+		return extras[0].get("image") or ""
+	return ""
+
+
 def section_name(rows, recs):
 	"""(name of a section with its size, sure)."""
 	main = recs[rows[0][0]]

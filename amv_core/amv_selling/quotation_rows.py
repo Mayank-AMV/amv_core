@@ -40,7 +40,7 @@ def arrange_rows(rows, info):
 	products = []
 	for no, group in enumerate(_groups(rows, "lantav_set"), 1):
 		first = group[0]
-		pictures = [r.get("image") for r in group if r is first or r.get("lantav_role") == ACCESSORY]
+		pictures = [first.get("lantav_set_picture")] if first.get("lantav_set_picture") else [r.get("image") for r in group if r is first or r.get("lantav_role") == ACCESSORY]
 		product = {"no": no, "pictures": [p for p in pictures if p], "brand": first.get("brand"),
 		           "division": info.get(first.get("item_code"), {}).get("lantav_division") or ""}
 		if not first.get("lantav_set") or len(group) == 1:

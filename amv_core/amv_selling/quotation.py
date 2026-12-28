@@ -24,6 +24,7 @@ def set_fields():
 		("lantav_role", "This row is", "Select", {"options": "\n".join(["", rules.MAIN, rules.CHOSEN, rules.ACCESSORY])}),
 		("lantav_set_qty", "Quantity of the full product", "Float", {}),
 		("lantav_section_qty", "Quantity of the section", "Float", {}),
+		("lantav_set_picture", "Picture of the full product", "Small Text", {"hidden": 1}),
 		("lantav_set", "Product mark", "Data", {"hidden": 1}),
 		("lantav_section", "Section mark", "Data", {"hidden": 1}),
 	]

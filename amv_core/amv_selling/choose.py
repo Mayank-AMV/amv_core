@@ -144,9 +144,12 @@ def _build(sections, qty, modular, own_name):
 	placed = [(rules.arrange(ids, recs, extras, alone=bool(modular)), q) for ids, q in sections]
 	if modular:
 		full, info, sure = rules.configuration(recs[placed[0][0][0][0]]["product"], placed, recs)
+		if recs[placed[0][0][0][0]]["image"]:  # one photo stands for the whole range
+			info.append("picture shows the range, colours and sections as listed")
 	else:
 		full, sure = rules.set_name(placed[0][0], recs)
 		info = rules.set_info(placed[0][0], recs)
+	picture = "" if modular else rules.set_picture(placed[0][0], recs)
 	key, rows = frappe.generate_hash(length=8), []
 	single = not modular and len(placed[0][0]) == 1
 	for n, (section, section_qty) in enumerate(placed, 1):
@@ -156,6 +159,7 @@ def _build(sections, qty, modular, own_name):
 			row = {"item_code": recs[i]["item"], "qty": qty * (section_qty if modular else 1)}
 			if not single:
 				row.update({"lantav_set": key, "lantav_set_name": own_name or full, "lantav_set_info": "\n".join(info), "lantav_set_qty": qty,
+				            "lantav_set_picture": picture,
 				            "lantav_role": role, "lantav_part_name": recs[i]["words"].get("part") or "", "lantav_section": f"{key}-{n}" if modular else "", "lantav_section_name": title,
 				            "lantav_section_qty": section_qty if modular else 0})
 			rows.append(row)

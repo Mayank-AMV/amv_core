@@ -2,7 +2,7 @@
     A product by itself is one row. One put together with "Choose product" (amv_selling/quotation_rows.py) has one number and its full
     name, its parts small and grey under it - a modular one its sections, each with its parts - and a Product total. Rate = one piece before GST, Price = rate x qty, Amount = price + GST. Plain tables, so every PDF maker
     draws it alike. The brand's logo is the picture on the Brand record; without one its name is printed.
-    Top: logo, phone, email, and WhatsApp and Instagram to scan, all from the Company record; the firm's name and address stand
+    Top: logo, phone, email, and WhatsApp and Instagram to scan, all from the Company record; the firm's name, GSTIN and address stand
     small at the end. Without a logo: the site's letterhead. HSN is not printed (owner, 28 Dec 2026); it is on the invoice. -#}
 {%- macro money(v) -%}{{ frappe.utils.fmt_money(v or 0, precision=2, format="#,##,###.##") }}{%- endmacro -%}
 {%- macro plain(v) -%}{{ "%g" | format(v or 0) }}{%- endmacro -%}
@@ -63,7 +63,8 @@
 	.lq .terms { margin-top: 26px; }
 </style>
 <div class="lq">
-	{%- set firm = frappe.db.get_value("Company", doc.company, ["company_logo", "phone_no", "email", "lantav_whatsapp", "lantav_instagram"], as_dict=True) or {} %}
+	{%- set firm = frappe.db.get_value("Company", doc.company, ["company_logo", "phone_no", "email", "lantav_whatsapp", "lantav_instagram", "gstin"], as_dict=True) or {} %}
+	{%- set gstin = doc.company_gstin or firm.gstin %}
 	{%- set place = frappe.db.get_value("Address", doc.company_address, ["address_line1", "address_line2", "city", "state", "pincode"], as_dict=True) if doc.company_address else None %}
 	{%- set whatsapp = (firm.lantav_whatsapp or "") | select("in", "0123456789") | join %}
 	{%- set instagram = (firm.lantav_instagram or "") | replace("@", "") | trim %}
@@ -125,6 +126,6 @@
 		</tbody>
 	</table>
 	{% if doc.terms %}<div class="terms grey">{{ doc.terms }}</div>{% endif %}
-	{% if firm.company_logo and not no_letterhead %}<div class="firm-line">{{ doc.company }}{% if place %} · {{ [place.address_line1, place.address_line2, place.city, (place.state or "") ~ " " ~ (place.pincode or "")] | select | join(", ") }}{% endif %}</div>
+	{% if firm.company_logo and not no_letterhead %}<div class="firm-line">{{ doc.company }}{% if gstin %} · GSTIN {{ gstin }}{% endif %}{% if place %} · {{ [place.address_line1, place.address_line2, place.city, (place.state or "") ~ " " ~ (place.pincode or "")] | select | join(", ") }}{% endif %}</div>
 	{% elif footer and not no_letterhead %}<div class="letter-head-footer">{{ footer }}</div>{% endif %}
 </div>

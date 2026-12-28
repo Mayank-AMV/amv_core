@@ -85,6 +85,16 @@ class TestNames(unittest.TestCase):
 		self.assertEqual(rules.set_info(rules.arrange(["BED", "L1"], RECS), RECS), ["200W x 150D, 90H", "tables sold separately"])
 		self.assertEqual(rules.size_words("W 25 x D 85"), "W 25 x D 85")
 
+	def test_one_picture_with_the_accessory(self):
+		bed, drawer = {"id": "BED", "image": "1.png"}, {"id": "DRAWER", "image": "2.png", "words": {"shows_all": True}}
+		recs, rows = {"BED": bed, "DRAWER": drawer}, [("BED", "Main"), ("DRAWER", "Accessory")]
+		self.assertEqual(rules.set_picture(rows, recs), "2.png")
+		self.assertEqual(rules.set_picture(rows[:1], recs), "")
+		self.assertEqual(rules.set_picture([*rows, ("DRAWER", "Accessory")], recs), "")  # more accessories than it shows
+		marks = {"lantav_set": "a", "lantav_set_picture": "2.png"}
+		printed = arrange_rows([row("BED", 1, image="1.png", **marks), row("BOX", 1, image="2.png", lantav_role="Accessory", **marks)], {})
+		self.assertEqual(printed[0]["pictures"], ["2.png"])
+
 	def test_configuration(self):
 		one, grey, top = (rules.arrange(n, RECS, alone=True) for n in (["B2", "D2"], ["B2", "D2G"], ["TOP"]))
 		self.assertEqual(rules.configuration("Sample wardrobe", [(one, 2)], RECS), ("Sample wardrobe, 2 x 2-door (White doors, Oak body)", ["180W x 60D, 200H"], True))
