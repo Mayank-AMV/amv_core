@@ -10,7 +10,7 @@ CONTACTS = [
 	{"fieldname": "lantav_whatsapp", "label": "WhatsApp number", "fieldtype": "Data", "insert_after": "phone_no",
 	 "module": "AMV Core", "description": "Printed as a code to scan. Leave empty until the number is on WhatsApp."},
 	{"fieldname": "lantav_instagram", "label": "Instagram name", "fieldtype": "Data", "insert_after": "lantav_whatsapp",
-	 "module": "AMV Core", "description": "Printed as a code to scan."},
+	 "module": "AMV Core", "description": "Printed as a code to scan. Leave empty until the page is open."},
 ]
 
 
