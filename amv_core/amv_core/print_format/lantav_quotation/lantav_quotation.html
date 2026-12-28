@@ -1,9 +1,12 @@
 {#- The printed quotation, layout approved by the owner 22 and 24 Dec 2026 (Lantav 15.6 Integrations Rule Book C8 b).
     One row per product; Rate = one piece before GST, Price = rate x qty, Amount = price + GST. Plain tables, so every PDF maker
     draws it alike. The brand's logo is the picture on the Brand record; without one its name is printed.
-    Top: the logo on the Company record with the firm's address; without a logo the site's letterhead. -#}
+    Top: logo, phone, email, and WhatsApp and Instagram to scan, all from the Company record; the firm's name and address stand
+    small at the end. Without a logo: the site's letterhead. HSN is not printed (owner, 28 Dec 2026); it is on the invoice. -#}
 {%- macro money(v) -%}{{ frappe.utils.fmt_money(v or 0, precision=2, format="#,##,###.##") }}{%- endmacro -%}
 {%- macro plain(v) -%}{{ "%g" | format(v or 0) }}{%- endmacro -%}
+{#- a code to scan, drawn by India Compliance's own function; without it the words alone -#}
+{%- macro scan(link, words) -%}<td class="scan">{% if get_qr_code is defined %}<img src="data:image/png;base64,{{ get_qr_code(link, scale=8) }}" alt="">{% endif %}<div class="grey">{{ words }}</div></td>{%- endmacro -%}
 {%- set divisions = {"home furniture": "Home Furniture", "home storage": "Home Storage", "mattress and accessories": "Mattress & Accessories"} -%}
 {%- set sum = namespace(gst=0, unpriced=0) -%}
 <style>
@@ -27,20 +30,26 @@
 	.lq .top td, .lq .who td { padding: 0; vertical-align: top; }
 	.lq .top td { vertical-align: middle; }
 	.lq .top td img.firm { width: 210px !important; max-width: 210px; display: block; }
+	.lq .top .phone { font-size: 14px; font-weight: 600; }
+	.lq .top td.scan { width: 78px; padding-left: 14px; text-align: center; font-size: 8px; }
+	.lq .top td.scan img { width: 60px !important; max-width: 60px; }
+	.lq .firm-line { margin-top: 30px; font-size: 8.5px; color: #8a8a8a; text-align: center; }
 	.lq .who { margin: 26px 0 22px; }
 	.lq .right { text-align: right; }
 	.lq .grey { color: #8a8a8a; }
 	.lq .terms { margin-top: 26px; }
 </style>
 <div class="lq">
-	{%- set firm = frappe.db.get_value("Company", doc.company, ["company_logo", "phone_no", "email"], as_dict=True) or {} %}
+	{%- set firm = frappe.db.get_value("Company", doc.company, ["company_logo", "phone_no", "email", "lantav_whatsapp", "lantav_instagram"], as_dict=True) or {} %}
 	{%- set place = frappe.db.get_value("Address", doc.company_address, ["address_line1", "address_line2", "city", "state", "pincode"], as_dict=True) if doc.company_address else None %}
+	{%- set whatsapp = (firm.lantav_whatsapp or "") | select("in", "0123456789") | join %}
+	{%- set instagram = (firm.lantav_instagram or "") | replace("@", "") | trim %}
 	{% if no_letterhead %}
 	{% elif firm.company_logo %}<table class="top"><tr>
 		<td><img class="firm" src="{{ firm.company_logo }}" alt="{{ doc.company }}"></td>
-		<td class="right"><div>{{ doc.company }}</div>
-			{%- if place %}<div class="grey">{{ place.address_line1 or "" }}{% if place.address_line2 %}<br>{{ place.address_line2 }}{% endif %}<br>{{ place.city or "" }}, {{ place.state or "" }} {{ place.pincode or "" }}</div>{% endif %}
-			{%- if firm.phone_no or firm.email %}<div class="grey">{{ [firm.phone_no, firm.email] | select | join(" · ") }}</div>{% endif %}</td>
+		<td class="right">{% if firm.phone_no %}<div class="phone">{{ firm.phone_no }}</div>{% endif %}{% if firm.email %}<div>{{ firm.email }}</div>{% endif %}</td>
+		{%- if whatsapp %}{{ scan("https://wa.me/" ~ ("91" if whatsapp | length == 10 else "") ~ whatsapp, "WhatsApp") }}{% endif %}
+		{%- if instagram %}{{ scan("https://instagram.com/" ~ instagram, "@" ~ instagram) }}{% endif %}
 	</tr></table>
 	{% elif letter_head %}<div class="letter-head">{{ letter_head }}</div>{% endif %}
 	<table class="who"><tr>
@@ -53,8 +62,8 @@
 			{%- if doc.valid_till %}<div><span class="grey">Valid till</span> {{ frappe.utils.formatdate(doc.valid_till, "d MMM yyyy") }}</div>{% endif %}</td>
 	</tr></table>
 	<table class="goods">
-		<colgroup><col style="width:3%"><col style="width:26%"><col style="width:12.5%"><col style="width:8.5%"><col style="width:10%"><col style="width:4%"><col style="width:10.5%"><col style="width:4.5%"><col style="width:9%"><col style="width:12%"></colgroup>
-		<thead><tr><th class="l">#</th><th class="l">Product</th><th class="l br">Brand</th><th class="l">HSN</th><th>Rate</th><th>Qty</th><th>Price</th><th>GST</th><th>GST amt</th><th>Amount</th></tr></thead>
+		<colgroup><col style="width:3%"><col style="width:31%"><col style="width:13%"><col style="width:10.5%"><col style="width:4.5%"><col style="width:11%"><col style="width:4.5%"><col style="width:10%"><col style="width:12.5%"></colgroup>
+		<thead><tr><th class="l">#</th><th class="l">Product</th><th class="l br">Brand</th><th>Rate</th><th>Qty</th><th>Price</th><th>GST</th><th>GST amt</th><th>Amount</th></tr></thead>
 		<tbody>
 		{%- for row in doc.items %}
 			{%- set item = frappe.db.get_value("Item", row.item_code, ["lantav_id", "lantav_division", "lantav_price_status"], as_dict=True) or {} %}
@@ -73,7 +82,6 @@
 				</tr></table></td>
 				<td class="l br">{% if logo %}<img class="logo" src="{{ logo }}" alt="{{ row.brand }}">{% else %}{{ row.brand or "" }}{% endif %}
 					{%- if division %}<span class="small">{{ divisions.get(division | lower, division) }}</span>{% endif %}</td>
-				<td class="l m">{{ row.gst_hsn_code or "" }}</td>
 				{%- if row.rate or row.is_free_item %}
 				<td>{{ money(row.rate) }}</td><td>{{ plain(row.qty) }}</td><td>{{ money(row.amount) }}</td>
 				<td class="m">{{ plain(rate) }}%</td><td class="m">{{ money(gst) }}</td><td class="a">{{ money(row.amount + gst) }}</td>
@@ -86,15 +94,16 @@
 		{%- set other = (doc.total_taxes_and_charges or 0) - sum.gst %}
 		{%- if other | abs < 0.5 %}{% set sum.gst = doc.total_taxes_and_charges or 0 %}{% endif %}
 		{%- if discount > 0.005 %}
-			<tr><td></td><td class="l">Discount</td><td></td><td></td><td></td><td></td><td>-{{ money(discount) }}</td><td></td><td></td><td class="a">-{{ money(discount) }}</td></tr>
+			<tr><td></td><td class="l">Discount</td><td></td><td></td><td></td><td>-{{ money(discount) }}</td><td></td><td></td><td class="a">-{{ money(discount) }}</td></tr>
 		{%- endif %}
 		{%- if other | abs >= 0.5 %}
-			<tr><td></td><td class="l">Other charges</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="a">{{ money(other) }}</td></tr>
+			<tr><td></td><td class="l">Other charges</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="a">{{ money(other) }}</td></tr>
 		{%- endif %}
-			<tr class="t"><td></td><td class="l">Total</td><td></td><td></td><td></td><td></td><td>{{ money(doc.net_total) }}</td><td></td><td class="m">{{ money(sum.gst) }}</td>
+			<tr class="t"><td></td><td class="l">Total</td><td></td><td></td><td></td><td>{{ money(doc.net_total) }}</td><td></td><td class="m">{{ money(sum.gst) }}</td>
 				<td class="a">{{ money(doc.grand_total) }}{% if sum.unpriced %}<span class="small">+ {{ sum.unpriced }} price to be confirmed</span>{% endif %}</td></tr>
 		</tbody>
 	</table>
 	{% if doc.terms %}<div class="terms grey">{{ doc.terms }}</div>{% endif %}
-	{% if footer and not no_letterhead %}<div class="letter-head-footer">{{ footer }}</div>{% endif %}
+	{% if firm.company_logo and not no_letterhead %}<div class="firm-line">{{ doc.company }}{% if place %} · {{ [place.address_line1, place.address_line2, place.city, (place.state or "") ~ " " ~ (place.pincode or "")] | select | join(", ") }}{% endif %}</div>
+	{% elif footer and not no_letterhead %}<div class="letter-head-footer">{{ footer }}</div>{% endif %}
 </div>

@@ -6,10 +6,11 @@ modules use live in the shared module "AMV Core". One version number for the who
 ## 0.6.0 - Products come in from the PIM (December 2026)
 
 ### Printed quotation
-- Print format **Lantav Quotation** (print, PDF, email): one row per product with its picture, the brand's logo and division, HSN, rate,
+- Print format **Lantav Quotation** (print, PDF, email): one row per product with its picture, the brand's logo and division, rate,
   quantity, price, GST and amount. It is offered first on Quotation, unless the site already chose another. The logo is the picture on
-  the Brand record. The top shows the logo on the Company record with the firm's address, or the site's letterhead when there is no
-  logo. An item without a price says so and is counted under the total.
+  the Brand record. The top shows logo, phone and email from the Company record, or the site's letterhead when there is no
+  logo; the firm's name and address stand small at the end. An item without a price says so and is counted under the total.
+- Company has two new fields, WhatsApp number and Instagram name: each is printed as a code to scan when it is filled.
 - A list opened from an approvals page no longer leaves its filter on the plain list.
 
 ### Approvals (own folder `approvals`; was spread over the set-up files)

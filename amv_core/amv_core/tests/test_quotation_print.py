@@ -6,7 +6,7 @@ import frappe
 from frappe.desk.form.meta import get_meta as form_meta
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_core.setup.quotation_print import CHOICE, FORMAT, QUOTATION
+from amv_core.amv_core.setup.quotation_print import CHOICE, CONTACTS, FORMAT, QUOTATION
 from amv_core.approvals.areas import AREAS
 
 SCRIPT = "public/js/approval_list.js"
@@ -19,6 +19,16 @@ class TestQuotationLayout(UnitTestCase):
 		self.assertTrue(chosen)  # ours, or the one this site chose before
 		self.assertEqual(frappe.get_meta(QUOTATION).default_print_format, chosen)
 
+	def test_contacts_on_the_company_record(self):
+		for f in CONTACTS:
+			self.assertTrue(frappe.get_meta("Company").has_field(f["fieldname"]), f["fieldname"])
+
+	def test_codes_to_scan_can_be_drawn(self):
+		from frappe.utils.jinja import get_jenv
+
+		self.assertIn("get_qr_code", get_jenv().globals)
+		self.assertTrue(frappe.render_template("{{ get_qr_code('https://example.com', scale=2) }}", {}).startswith("iVBOR"))
+
 	def test_a_real_quotation_prints_in_it(self):
 		name = frappe.db.get_value(QUOTATION, {"docstatus": ["<", 2]}, "name", order_by="creation desc")
 		if not name:
@@ -26,7 +36,7 @@ class TestQuotationLayout(UnitTestCase):
 		doc = frappe.get_doc(QUOTATION, name)
 		html = frappe.get_print(QUOTATION, name, print_format=FORMAT)
 		text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
-		self.assertIn("# Product Brand HSN Rate Qty Price GST GST amt Amount", text)
+		self.assertIn("# Product Brand Rate Qty Price GST GST amt Amount", text)
 		for row in doc.items:
 			self.assertIn(frappe.utils.escape_html(row.item_name), html)
 		self.assertIn(frappe.utils.fmt_money(doc.grand_total, precision=2, format="#,##,###.##"), text)
