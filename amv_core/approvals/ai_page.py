@@ -15,6 +15,7 @@ from base64 import b64encode
 from urllib.parse import quote
 
 import frappe
+from frappe.model.rename_doc import rename_doc  # frappe.rename_doc is the web version: it refuses ignore_permissions
 from frappe.utils import strip_html
 
 from amv_core.amv_core.setup.constants import (
@@ -209,8 +210,8 @@ def take_over_old_name():
 	try:
 		for doctype in ("Workspace", "Sidebar"):
 			if frappe.db.exists(doctype, OLD_NAME) and not frappe.db.exists(doctype, AI_APPROVALS):
-				frappe.rename_doc(doctype, OLD_NAME, AI_APPROVALS, force=True, ignore_permissions=True, show_alert=False,
-				                  rebuild_search=False)
+				rename_doc(doctype, OLD_NAME, AI_APPROVALS, force=True, ignore_permissions=True, show_alert=False,
+				           rebuild_search=False)
 	finally:
 		frappe.flags.in_patch = before
 	if frappe.db.exists("Desktop Icon", OLD_NAME) and not frappe.db.exists("Desktop Icon", AI_APPROVALS):
