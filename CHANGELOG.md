@@ -5,6 +5,18 @@ modules use live in the shared module "AMV Core". One version number for the who
 
 ## 0.6.0 - Products come in from the PIM (December 2026)
 
+### Module AMV Core - approvals in Selling
+- ERPNext's own **Selling** menu gets a group **Approvals** above Customer: Customers, Quotations, Sales Orders and Sales Invoices
+  to approve - filtered views of the normal records, no new page, icon or module. It is kept as the site's layer over the standard
+  menu (Frappe's Custom Sidebar) and made again by every migrate; ERPNext's menu itself and a site's own changes stay untouched.
+  Approving is ERPNext's normal Submit. On the Approvals page these types keep only To cancel and All entries.
+- **Customer approval**: new field Approval on Customer. A customer made by the AI is Waiting for approval and switched off until the
+  owner presses Approve (on the customer, or for ticked ones in the list); Reject keeps it off. A customer made by anyone else is
+  approved at once, as are all present ones. A waiting customer cannot be quoted (ERPNext itself refuses it on orders and invoices).
+  The AI can never change a decided customer, nor delete, rename or join one.
+- Customer may be put on the AI Access page: the AI role then gets read and make-new only. No right is given by this release itself:
+  the owner still adds each type (or approves the AI's request) on each site.
+
 ### Module AMV Products (new)
 - New fields on **Item**, block "From the PIM": **Our own ID** (unique, links the item to the PIM), **Supply status** (Orderable,
   Ask Interio, Doubt), **HSN status** (Estimated, Provisional, Confirmed), **Price status** (Price list, Provisional, On request) and

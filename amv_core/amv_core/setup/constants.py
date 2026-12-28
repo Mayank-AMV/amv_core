@@ -11,6 +11,8 @@ OLD_DRAFTER_ROLE = "AI Drafter"  # the single role of 2-3 Dec 2026 (sandbox); it
 
 AI_DRAFTER_RIGHTS = ("read", "write", "create", "report", "print", "amend")
 AI_DRAFTER_NEVER = ("submit", "cancel", "delete")
+AI_NEW_ONLY_RIGHTS = ("read", "create", "report", "print")  # 0.6.0: a type with its own lock - new ones only, no change afterwards
+OWN_LOCK_TYPES = {"Customer"}  # no Submit step; an AI-made one is switched off until the owner approves it (selling.py)
 REVOKE_ON_REMOVE = ("write", "create", "amend")  # a removed row: the role keeps reading, drafting stops
 
 DEFAULT_AI_USER = "ai-assistant@lantav.in"

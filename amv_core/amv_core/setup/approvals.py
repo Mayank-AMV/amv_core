@@ -13,6 +13,9 @@ Sidebar" is an archive that nothing reads and that refuses every save outside a 
 - 0.4.1 still wrote it, so saving the AI Access page failed and the menu could not change. Now: the old record is never touched; the
 menu is written to Sidebar "Approvals" as a system step (the web form allows that record only in developer mode); the page always
 sits in module "Approvals" (a NEW page on live once opened inside the AMV Core menu). Each part reports clearly if it fails.
+
+0.6.0: Quotation, Sales Order and Sales Invoice are approved in ERPNext's Selling menu (selling.py) - here they keep only To cancel
+and All entries.
 """
 
 import json
@@ -31,6 +34,7 @@ from amv_core.amv_core.setup.constants import (
 	ROLE_KINDS,
 	TYPE_KINDS,
 )
+from amv_core.amv_core.setup.selling_rules import SELLING_TYPES
 
 ICONS = {  # nicer icons for the common types; any other type uses its own DocType icon or a plain file icon
 	"Capital Contribution": "arrow-down-from-line",
@@ -76,8 +80,15 @@ def sections(ai_user):
 	)
 
 
-def card_names(doctypes):
-	return [f"{short} - {dt}" for _l, short, *_ in sections("x") for dt in doctypes]
+def types_in(section, doctypes, in_selling):
+	"""The entry types a section shows: selling types wait for approval in the Selling menu, not here."""
+	if in_selling and section != "To cancel":
+		return [dt for dt in doctypes if dt not in SELLING_TYPES]
+	return list(doctypes)
+
+
+def card_names(doctypes, in_selling=False):
+	return [f"{short} - {dt}" for label, short, *_ in sections("x") for dt in types_in(label, doctypes, in_selling)]
 
 
 def access_parts():
@@ -198,7 +209,7 @@ def icon_values():
 	        "icon": "inbox", "standard": 0, "hidden": 0, "bg_color": "blue"}
 
 
-def ensure_approvals(doctypes, ai_user):
+def ensure_approvals(doctypes, ai_user, in_selling=False):
 	doctypes = [dt for dt in doctypes if frappe.db.exists("DocType", dt)]
 	made, updated = [], 0
 	cards, content = [], [{"id": "apphead0", "type": "header", "data": {"text": "<b>Pending approvals</b>", "col": 12}}]
@@ -244,7 +255,7 @@ def ensure_approvals(doctypes, ai_user):
 		items.append({"type": "Section Break", "child": 0, "collapsible": 1, "label": label, "icon": icon})
 		n += 1
 		content.append({"id": f"apph{n}", "type": "header", "data": {"text": f"<b>{label}</b>", "col": 12}})
-		for dt in doctypes:
+		for dt in types_in(label, doctypes, in_selling):
 			items.append({"type": "Link", "child": 1, "link_type": "URL", "label": dt, "icon": icon_of(dt),
 			              "url": f"/desk/{route_of(dt)}?{list_query}"})
 			card = f"{short} - {dt}"

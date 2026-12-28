@@ -4,7 +4,8 @@ Rights are set with ERPNext's own permission functions (as the Role Permissions 
 doctype's standard rows into custom rows, so nobody loses access. Rules that never change, whatever the table says:
 - an AI role never gets submit, cancel or delete (forced off on every AI role row on every apply);
 - a removed row switches write / create / amend off for that role (it keeps reading) - no rights row is ever deleted;
-- only entry types with a Submit step, and never rights / users / settings / code types;
+- only entry types with a Submit step, and never rights / users / settings / code types; 0.6.0: also types with a lock of their own
+  (Customer: the AI may only make new ones, which wait switched off until the owner approves - selling.py);
 - 0.3.1: each area role also READS the lists its entry types point to (Supplier, Item, Warehouse ...) - read only, never rights,
   settings or personal / HR data; a read row someone widens loses write / create / amend again at the next apply.
 """
@@ -19,10 +20,12 @@ from amv_core.amv_core.setup.approvals import ensure_approvals
 from amv_core.amv_core.setup.constants import (
 	AI_DRAFTER_NEVER,
 	AI_DRAFTER_RIGHTS,
+	AI_NEW_ONLY_RIGHTS,
 	DEFAULT_AI_USER,
 	DRAFTER_PREFIX,
 	NEVER_TYPES,
 	OLD_DRAFTER_ROLE,
+	OWN_LOCK_TYPES,
 	PRIVATE_MODULES,
 	PRIVATE_TYPES,
 	REVOKE_ON_REMOVE,
@@ -30,6 +33,7 @@ from amv_core.amv_core.setup.constants import (
 	ROLE_AI_REQUESTER,
 	SEED_RULES,
 )
+from amv_core.amv_core.setup.selling import ensure_selling
 
 SETTINGS = "AI Access Settings"
 
@@ -50,6 +54,11 @@ def is_ai_drafter_role(role):
 	return role == OLD_DRAFTER_ROLE or (role or "").startswith(DRAFTER_PREFIX)
 
 
+def rights_of(doctype):
+	"""What an AI role gets on an entry type of the table."""
+	return AI_NEW_ONLY_RIGHTS if doctype in OWN_LOCK_TYPES else AI_DRAFTER_RIGHTS
+
+
 def refusal_reason(doctype):
 	"""Why an entry type may not be given to the AI, or None if it may."""
 	if not doctype or not frappe.db.exists("DocType", doctype):
@@ -59,7 +68,7 @@ def refusal_reason(doctype):
 	meta = frappe.get_meta(doctype)
 	if meta.istable or meta.issingle:
 		return "it is a table inside another entry or a single settings page."
-	if not meta.is_submittable:
+	if not meta.is_submittable and doctype not in OWN_LOCK_TYPES:
 		return "it has no Submit step, so an AI change would be live at once (such types need their own lock - a later release)."
 	return None
 
@@ -151,7 +160,7 @@ def _grant(doctype, role):
 	if not _ai_row(doctype, role):
 		add_permission(doctype=doctype, role=role, permlevel=0)
 	row = _ai_row(doctype, role) or {}
-	for right in AI_DRAFTER_RIGHTS:
+	for right in rights_of(doctype):
 		if not row.get(right):
 			_set(doctype, role, right, 1)
 			changed.append(f"{doctype}: {role} may {right}")
@@ -170,11 +179,12 @@ def _enforce_lock_and_revoke(allowed_pairs):
 			if r.get(right):
 				_set(r.parent, r.role, right, 0)
 				changed.append(f"{r.parent}: {r.role} - {right} switched OFF (never allowed)")
-		if (r.parent, r.role) not in allowed_pairs:
+		listed = (r.parent, r.role) in allowed_pairs
+		if not listed or r.parent in OWN_LOCK_TYPES:
 			for right in REVOKE_ON_REMOVE:
-				if r.get(right):
+				if r.get(right) and not (listed and right in rights_of(r.parent)):
 					_set(r.parent, r.role, right, 0)
-					changed.append(f"{r.parent}: {r.role} - {right} switched off (not in the table)")
+					changed.append(f"{r.parent}: {r.role} - {right} switched off ({'only new ones' if listed else 'not in the table'})")
 	return changed
 
 
@@ -213,9 +223,12 @@ def apply_settings(settings):
 	approval_types = [
 		row.entry_type
 		for row in settings.rules
-		if row.show_on_approvals and (row.entry_type, drafter_role(row.area)) in allowed
+		if row.show_on_approvals and (row.entry_type, drafter_role(row.area)) in allowed and row.entry_type not in OWN_LOCK_TYPES
 	]
-	report += ensure_approvals(approval_types, settings.ai_user or DEFAULT_AI_USER)
+	user = settings.ai_user or DEFAULT_AI_USER
+	in_selling, line = ensure_selling(user)  # 0.6.0: selling types are approved in the Selling menu
+	report.append(line)
+	report += ensure_approvals(approval_types, user, in_selling)
 	frappe.db.set_single_value(
 		SETTINGS, {"last_applied": now_datetime(), "apply_report": "\n".join(report)[:5000]}, update_modified=False
 	)

@@ -43,6 +43,8 @@ app_license = "mit"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
+doctype_js = {"Customer": "public/js/customer.js"}  # 0.6.0: Approve / Reject
+doctype_list_js = {"Customer": "public/js/customer_list.js"}
 # doctype_js = {"doctype" : "public/js/doctype.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
@@ -137,6 +139,16 @@ app_license = "mit"
 # Document Events
 # ---------------
 # Hook on document methods and events
+
+# 0.6.0: a customer made by the AI waits, switched off, until the owner approves it; a waiting customer cannot be quoted
+doc_events = {
+	"Customer": {
+		"validate": "amv_core.amv_core.setup.selling.check_customer",
+		"on_trash": "amv_core.amv_core.setup.selling.keep_from_ai",
+		"before_rename": "amv_core.amv_core.setup.selling.keep_from_ai",
+	},
+	"Quotation": {"validate": "amv_core.amv_core.setup.selling.check_quotation"},
+}
 
 # doc_events = {
 # 	"*": {

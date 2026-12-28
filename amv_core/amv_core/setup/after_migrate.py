@@ -7,9 +7,18 @@ A failure here is printed and written to the Error Log but does NOT stop the mig
 import frappe
 
 from amv_core.amv_core.setup.ai_access import seed_and_apply
+from amv_core.amv_core.setup.selling import ensure_customer_field
 
 
 def run():
+	try:  # 0.6.0: first - the menu's list "Customers to approve" filters by this field
+		ensure_customer_field()
+		frappe.db.commit()
+		print("amv_core after_migrate - Customer approval: OK")
+	except Exception:
+		frappe.db.rollback()
+		frappe.log_error(title="amv_core after_migrate: Customer approval failed")
+		print("amv_core after_migrate - Customer approval: FAILED (see Error Log)")
 	try:
 		report = seed_and_apply()
 		frappe.db.commit()

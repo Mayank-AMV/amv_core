@@ -13,6 +13,7 @@ from amv_core.amv_core.setup.ai_access import (
 	linked_types,
 	read_refusal,
 	refusal_reason,
+	rights_of,
 )
 from amv_core.amv_core.setup.approvals import (
 	APPROVALS_MODULE,
@@ -21,9 +22,11 @@ from amv_core.amv_core.setup.approvals import (
 	module_values,
 	route_of,
 	sidebar_values,
+	types_in,
 	workspace_values,
 )
-from amv_core.amv_core.setup.constants import AI_DRAFTER_NEVER, AI_DRAFTER_RIGHTS, APPROVALS, ROLE_AI_READER
+from amv_core.amv_core.setup.constants import AI_DRAFTER_NEVER, APPROVALS, OWN_LOCK_TYPES, ROLE_AI_READER
+from amv_core.amv_core.setup.selling import site_layer
 
 APP_DOCTYPES = (
 	"Partner",
@@ -49,6 +52,12 @@ def _rules():
 	return frappe.get_single(SETTINGS).rules
 
 
+def _shown():
+	"""The entry types on the Approvals page: ticked in the table, with a Submit step (Customer is approved in Selling)."""
+	return [row.entry_type for row in _rules() if row.show_on_approvals and row.entry_type not in OWN_LOCK_TYPES
+	        and refusal_reason(row.entry_type) is None]
+
+
 class TestHelpers(UnitTestCase):
 	def test_area_names(self):
 		self.assertEqual(clean_area("  sales  "), "Sales")
@@ -67,6 +76,8 @@ class TestHelpers(UnitTestCase):
 	def test_routes_and_cards(self):
 		self.assertEqual(route_of("Capital Contribution"), "capital-contribution")
 		self.assertEqual(len(card_names(["A", "B"])), 6)
+		# 0.6.0: a selling type keeps only its To cancel card here
+		self.assertEqual(card_names(["Quotation"], in_selling=True), ["To cancel - Quotation"])
 
 
 class TestSettingsPage(UnitTestCase):
@@ -87,7 +98,7 @@ class TestAIDrafterLock(UnitTestCase):
 		for row in _rules():
 			r = _rights(row.entry_type, drafter_role(row.area))
 			self.assertTrue(r, f"{row.entry_type}: {drafter_role(row.area)} has no rights row")
-			for right in AI_DRAFTER_RIGHTS:
+			for right in rights_of(row.entry_type):
 				self.assertEqual(r[right], 1, f"{row.entry_type}: {right} missing")
 
 	def test_no_ai_drafter_row_anywhere_can_submit_cancel_delete(self):
@@ -189,7 +200,7 @@ class TestApprovalsPage(UnitTestCase):
 
 	def test_menu_follows_the_table(self):
 		# issue 289: the menu was frozen (written to the archive). Every shown entry type is in all four sections of the LIVE menu.
-		shown = [row.entry_type for row in _rules() if row.show_on_approvals and refusal_reason(row.entry_type) is None]
+		shown = _shown()
 		items = frappe.get_all("Sidebar Item", filters={"parent": APPROVALS, "parenttype": "Sidebar"},
 		                       fields=["type", "label", "link_type", "link_to", "url"], order_by="idx")
 		section, seen = None, {}
@@ -199,15 +210,15 @@ class TestApprovalsPage(UnitTestCase):
 				continue
 			seen.setdefault(section, set()).add(i.label)
 		for sec in ("Drafts for approval", "To cancel", "Amendments for approval", "All entries"):
-			for dt in shown:
+			for dt in (shown if sec == "All entries" else types_in(sec, shown, bool(site_layer()))):
 				self.assertIn(dt, seen.get(sec, set()), f"menu '{sec}' lacks {dt}")
 		self.assertIn("AI Access", seen.get("Settings", set()))
 		self.assertFalse(frappe.flags.in_patch, "the system-step mark must never stay on after the menu is saved")
 
 	def test_cards_follow_the_table(self):
-		shown = [row.entry_type for row in _rules() if row.show_on_approvals]
+		shown = _shown()
 		linked = set(frappe.get_all("Workspace Number Card", filters={"parent": APPROVALS}, pluck="number_card_name"))
-		for name in card_names(shown):
+		for name in card_names(shown, bool(site_layer())):
 			self.assertIn(name, linked, f"{name} missing on the Approvals dashboard")
 			f = frappe.parse_json(frappe.db.get_value("Number Card", name, "filters_json"))
 			docstatus = [x[3] for x in f if x[1] == "docstatus"][0]
