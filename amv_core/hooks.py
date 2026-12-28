@@ -44,7 +44,12 @@ app_license = "mit"
 
 # include js in doctype views
 doctype_js = {"Customer": "public/js/customer.js"}  # 0.6.0: Approve / Reject
-doctype_list_js = {"Customer": "public/js/customer_list.js"}
+doctype_list_js = {
+	"Customer": ["public/js/customer_list.js", "public/js/approval_list.js"],
+	"Quotation": "public/js/approval_list.js",
+	"Sales Order": "public/js/approval_list.js",
+	"Sales Invoice": "public/js/approval_list.js",
+}
 # doctype_js = {"doctype" : "public/js/doctype.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}

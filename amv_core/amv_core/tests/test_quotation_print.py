@@ -1,0 +1,41 @@
+"""The quotation layout and the lists behind the approvals pages, on this site (only read)."""
+
+import re
+
+import frappe
+from frappe.desk.form.meta import get_meta as form_meta
+from frappe.tests import UnitTestCase
+
+from amv_core.amv_core.setup.quotation_print import CHOICE, FORMAT, QUOTATION
+from amv_core.approvals.areas import AREAS
+
+SCRIPT = "public/js/approval_list.js"
+
+
+class TestQuotationLayout(UnitTestCase):
+	def test_offered_first(self):
+		self.assertEqual(frappe.db.get_value("Print Format", FORMAT, ["doc_type", "standard", "disabled"]), (QUOTATION, "Yes", 0))
+		chosen = frappe.db.get_value("Property Setter", CHOICE, "value")
+		self.assertTrue(chosen)  # ours, or the one this site chose before
+		self.assertEqual(frappe.get_meta(QUOTATION).default_print_format, chosen)
+
+	def test_a_real_quotation_prints_in_it(self):
+		name = frappe.db.get_value(QUOTATION, {"docstatus": ["<", 2]}, "name", order_by="creation desc")
+		if not name:
+			self.skipTest("no quotation on this site yet")
+		doc = frappe.get_doc(QUOTATION, name)
+		html = frappe.get_print(QUOTATION, name, print_format=FORMAT)
+		text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+		self.assertIn("# Product Brand HSN Rate Qty Price GST GST amt Amount", text)
+		for row in doc.items:
+			self.assertIn(frappe.utils.escape_html(row.item_name), html)
+		self.assertIn(frappe.utils.fmt_money(doc.grand_total, precision=2, format="#,##,###.##"), text)
+
+
+class TestApprovalLists(UnitTestCase):
+	def test_every_list_on_an_area_page_has_the_script(self):
+		scripts = frappe.get_hooks("doctype_list_js")
+		for area in AREAS:
+			for w in area.waiting:
+				self.assertIn(SCRIPT, scripts.get(w.doctype, []), w.doctype)
+				self.assertIn("amv_keep_plain", frappe.get_meta(w.doctype, cached=False).as_dict() and frappe.desk.form.meta.get_meta(w.doctype, cached=False).get("__list_js") or "", w.doctype)

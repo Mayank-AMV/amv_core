@@ -1,0 +1,90 @@
+{#- The printed quotation, layout approved by the owner 22 and 24 Dec 2026 (Lantav 15.6 Integrations Rule Book C8 b).
+    One row per product; Rate = one piece before GST, Price = rate x qty, Amount = price + GST. Plain tables, so every PDF maker
+    draws it alike. The brand's logo is the picture on the Brand record; without one its name is printed. -#}
+{%- macro money(v) -%}{{ frappe.utils.fmt_money(v or 0, precision=2, format="#,##,###.##") }}{%- endmacro -%}
+{%- macro plain(v) -%}{{ "%g" | format(v or 0) }}{%- endmacro -%}
+{%- set divisions = {"home furniture": "Home Furniture", "home storage": "Home Storage", "mattress and accessories": "Mattress & Accessories"} -%}
+{%- set sum = namespace(gst=0, unpriced=0) -%}
+<style>
+	.lq { color: #262626; font-size: 10px; line-height: 1.35; }
+	.lq table { width: 100%; border-collapse: collapse; margin: 0; }
+	.lq .goods { table-layout: fixed; }
+	.lq .goods th { font-weight: 400; font-size: 9px; color: #8a8a8a; text-align: right; padding: 0 4px 7px; border: 0; border-bottom: 1px solid #e6e6e6; vertical-align: bottom; }
+	.lq .goods td { text-align: right; padding: 9px 4px; vertical-align: middle; border: 0; }
+	.lq .goods tr { page-break-inside: avoid; }
+	.lq .goods .l { text-align: left; }
+	.lq .goods .m { color: #8a8a8a; }
+	.lq .goods .a { font-weight: 600; }
+	.lq .goods .br { padding-left: 10px; }
+	.lq .small { display: block; font-size: 8.5px; color: #8a8a8a; margin-top: 2px; font-weight: 400; }
+	.lq .goods .inner td { padding: 0; text-align: left; }
+	.lq .goods .inner td.pic { width: 46px; text-align: right; }
+	.lq .goods .inner td.pic img { width: auto !important; max-width: 40px; max-height: 40px; }
+	.lq .goods td img.logo { width: auto !important; max-width: 46px; max-height: 24px; display: block; }
+	.lq .goods .t td { border-top: 1px solid #e6e6e6; padding-top: 12px; }
+	.lq .goods .t .a { font-size: 11px; }
+	.lq .who { margin: 18px 0 22px; }
+	.lq .who td { padding: 0; vertical-align: top; }
+	.lq .who .right { text-align: right; }
+	.lq .grey { color: #8a8a8a; }
+	.lq .title { font-size: 18px; font-weight: 300; }
+	.lq .terms { margin-top: 26px; }
+</style>
+<div class="lq">
+	{% if letter_head and not no_letterhead %}<div class="letter-head">{{ letter_head }}</div>
+	{% else %}<div class="title">Quotation <span class="grey">{{ doc.name }}</span></div>{% endif %}
+	<table class="who"><tr>
+		<td>{{ doc.customer_name or doc.party_name }}
+			{%- if doc.address_display %}<div class="grey">{{ doc.address_display }}</div>{% endif %}
+			{%- if doc.contact_mobile %}<div class="grey">{{ doc.contact_mobile }}</div>{% endif %}</td>
+		<td class="right">
+			{%- if doc.docstatus == 0 %}<div>Draft</div>{% elif doc.docstatus == 2 %}<div>Cancelled</div>{% endif %}
+			<div><span class="grey">Date</span> {{ frappe.utils.formatdate(doc.transaction_date, "d MMM yyyy") }}</div>
+			{%- if doc.valid_till %}<div><span class="grey">Valid till</span> {{ frappe.utils.formatdate(doc.valid_till, "d MMM yyyy") }}</div>{% endif %}</td>
+	</tr></table>
+	<table class="goods">
+		<colgroup><col style="width:3%"><col style="width:26%"><col style="width:12.5%"><col style="width:8.5%"><col style="width:10%"><col style="width:4%"><col style="width:10.5%"><col style="width:4.5%"><col style="width:9%"><col style="width:12%"></colgroup>
+		<thead><tr><th class="l">#</th><th class="l">Product</th><th class="l br">Brand</th><th class="l">HSN</th><th>Rate</th><th>Qty</th><th>Price</th><th>GST</th><th>GST amt</th><th>Amount</th></tr></thead>
+		<tbody>
+		{%- for row in doc.items %}
+			{%- set item = frappe.db.get_value("Item", row.item_code, ["lantav_id", "lantav_division", "lantav_price_status"], as_dict=True) or {} %}
+			{%- set logo = frappe.db.get_value("Brand", row.brand, "image") if row.brand else None %}
+			{%- set rate = (row.get("cgst_rate") or 0) + (row.get("sgst_rate") or 0) + (row.get("igst_rate") or 0) %}
+			{%- set gst = (row.get("cgst_amount") or 0) + (row.get("sgst_amount") or 0) + (row.get("igst_amount") or 0) %}
+			{%- set sum.gst = sum.gst + gst %}
+			{%- set division = item.lantav_division or "" %}
+			<tr>
+				<td class="l m">{{ loop.index }}</td>
+				<td class="l"><table class="inner"><tr>
+					<td>{{ row.item_name }}
+						<span class="small">{% if item.lantav_id and item.lantav_id == row.item_code %}code to be confirmed{% else %}{{ row.item_code }}{% endif %}</span>
+						{%- if row.rate and item.lantav_price_status == "Provisional" %}<span class="small">price and availability to be confirmed</span>{% endif %}</td>
+					{%- if row.image %}<td class="pic"><img src="{{ row.image }}" alt=""></td>{% endif %}
+				</tr></table></td>
+				<td class="l br">{% if logo %}<img class="logo" src="{{ logo }}" alt="{{ row.brand }}">{% else %}{{ row.brand or "" }}{% endif %}
+					{%- if division %}<span class="small">{{ divisions.get(division | lower, division) }}</span>{% endif %}</td>
+				<td class="l m">{{ row.gst_hsn_code or "" }}</td>
+				{%- if row.rate or row.is_free_item %}
+				<td>{{ money(row.rate) }}</td><td>{{ plain(row.qty) }}</td><td>{{ money(row.amount) }}</td>
+				<td class="m">{{ plain(rate) }}%</td><td class="m">{{ money(gst) }}</td><td class="a">{{ money(row.amount + gst) }}</td>
+				{%- else %}{% set sum.unpriced = sum.unpriced + 1 %}
+				<td></td><td>{{ plain(row.qty) }}</td><td colspan="4" class="m">Price and availability to be confirmed</td>
+				{%- endif %}
+			</tr>
+		{%- endfor %}
+		{%- set discount = (doc.total or 0) - (doc.net_total or 0) %}
+		{%- set other = (doc.total_taxes_and_charges or 0) - sum.gst %}
+		{%- if other | abs < 0.5 %}{% set sum.gst = doc.total_taxes_and_charges or 0 %}{% endif %}
+		{%- if discount > 0.005 %}
+			<tr><td></td><td class="l">Discount</td><td></td><td></td><td></td><td></td><td>-{{ money(discount) }}</td><td></td><td></td><td class="a">-{{ money(discount) }}</td></tr>
+		{%- endif %}
+		{%- if other | abs >= 0.5 %}
+			<tr><td></td><td class="l">Other charges</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="a">{{ money(other) }}</td></tr>
+		{%- endif %}
+			<tr class="t"><td></td><td class="l">Total</td><td></td><td></td><td></td><td></td><td>{{ money(doc.net_total) }}</td><td></td><td class="m">{{ money(sum.gst) }}</td>
+				<td class="a">{{ money(doc.grand_total) }}{% if sum.unpriced %}<span class="small">+ {{ sum.unpriced }} price to be confirmed</span>{% endif %}</td></tr>
+		</tbody>
+	</table>
+	{% if doc.terms %}<div class="terms grey">{{ doc.terms }}</div>{% endif %}
+	{% if footer and not no_letterhead %}<div class="letter-head-footer">{{ footer }}</div>{% endif %}
+</div>

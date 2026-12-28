@@ -5,6 +5,12 @@ modules use live in the shared module "AMV Core". One version number for the who
 
 ## 0.6.0 - Products come in from the PIM (December 2026)
 
+### Printed quotation
+- Print format **Lantav Quotation** (print, PDF, email): one row per product with its picture, the brand's logo and division, HSN, rate,
+  quantity, price, GST and amount. It is offered first on Quotation, unless the site already chose another. The logo is the picture on
+  the Brand record. An item without a price says so and is counted under the total.
+- A list opened from an approvals page no longer leaves its filter on the plain list.
+
 ### Approvals (own folder `approvals`; was spread over the set-up files)
 - ERPNext's own **Selling** menu gets one line **Approvals** above Customer. It opens the page **Selling Approvals**: how many customers,
   quotations, sales orders and sales invoices wait, and the newest of each; a click on a number opens the full list. Approving is
