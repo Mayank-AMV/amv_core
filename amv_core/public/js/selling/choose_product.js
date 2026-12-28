@@ -1,5 +1,6 @@
 // 0.6.0: "Choose product" on ERPNext's own Quotation. Shows only what fits (amv_selling/choose.py); the server checks every choice again.
-(() => {
+// the first ; is needed: Frappe joins the scripts of all apps, and the one before may end without it
+;(() => {
 	const API = "amv_core.amv_selling.choose.";
 	const esc = (v) => frappe.utils.escape_html(String(v ?? ""));
 	const money = (v) => (v ? Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : __("price to be confirmed"));

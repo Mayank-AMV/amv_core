@@ -1,5 +1,5 @@
 // 0.6.0: approve several ticked customers at once (Actions > Approve). Added to ERPNext's own list settings, which stay as they are.
-(() => {
+;(() => {
 	const settings = (frappe.listview_settings["Customer"] = frappe.listview_settings["Customer"] || {});
 	const onload = settings.onload;
 	settings.onload = function (listview) {

@@ -71,6 +71,16 @@ class TestStructure(unittest.TestCase):
 		for path in flat([h["doctype_js"], h["doctype_list_js"]]):
 			self.assertTrue((APP / path).exists(), path)
 
+	def test_form_scripts_stand_on_their_own(self):
+		"""Frappe joins the scripts of all apps into one. If the one before ends without ";" and ours starts with a bracket, the browser reads
+		both as one command and the whole form stays empty (sandbox, 28 Dec 2026)."""
+		h = hooks()
+		for path in flat([h["doctype_js"], h["doctype_list_js"]]):
+			lines = (APP / path).read_text(encoding="utf-8").split("\n")
+			first = next(x.strip() for x in lines if x.strip() and not x.strip().startswith("//"))
+			self.assertNotIn(first[0], "([`+-/*", path)
+			self.assertTrue(lines and "\n".join(lines).rstrip().endswith(";"), path)
+
 	def test_areas_do_not_share_names(self):
 		areas = [getattr(importlib.import_module(m), n) for m, n in (p.rsplit(".", 1) for p in hooks()["amv_approval_areas"])]
 		waiting = [w for a in areas for w in a.waiting]
