@@ -10,10 +10,10 @@ from frappe.utils import add_to_date, get_datetime
 
 from amv_core.amv_core.setup.ai_access import refusal_reason
 from amv_core.amv_core.setup.ai_requests import NOT_LISTED, ai_user, approve, reject, remove_now, role_refusal, site_kind, user_roles
-from amv_core.amv_core.setup.approvals import ALL_REQUESTS, access_parts, settings_links
+from amv_core.approvals.ai_page import ALL_REQUESTS, access_parts, settings_links
 from amv_core.amv_core.setup.constants import (
 	ACCESS_LOG,
-	APPROVALS,
+	AI_APPROVALS,
 	MAX_TEST_HOURS,
 	REQUEST,
 	ROLE_AI_READER,
@@ -144,7 +144,7 @@ class TestAIRolesNow(UnitTestCase):
 
 class TestApprovalsMenu(UnitTestCase):
 	def _menu(self):
-		items = frappe.get_all("Sidebar Item", filters={"parent": APPROVALS, "parenttype": "Sidebar"},
+		items = frappe.get_all("Sidebar Item", filters={"parent": AI_APPROVALS, "parenttype": "Sidebar"},
 		                       fields=["type", "label"], order_by="idx")
 		order, seen, section = [], {}, None
 		for i in items:
@@ -164,13 +164,13 @@ class TestApprovalsMenu(UnitTestCase):
 
 	def test_every_new_record_type_has_a_doctype_row(self):
 		# 0.5.0 run 1 (owner): a request opened inside the AMV Core menu - Frappe keeps Approvals open only for types it links to
-		linked = set(frappe.get_all("Sidebar Item", filters={"parent": APPROVALS, "parenttype": "Sidebar", "link_type": "DocType"},
+		linked = set(frappe.get_all("Sidebar Item", filters={"parent": AI_APPROVALS, "parenttype": "Sidebar", "link_type": "DocType"},
 		                            pluck="link_to"))
 		for dt in (REQUEST, ROLE_GRANT, ACCESS_LOG):
 			self.assertIn(dt, linked, f"Approvals menu has no DocType row for {dt}")
 
 	def test_access_cards_on_the_dashboard(self):
-		linked = set(frappe.get_all("Workspace Number Card", filters={"parent": APPROVALS}, pluck="number_card_name"))
+		linked = set(frappe.get_all("Workspace Number Card", filters={"parent": AI_APPROVALS}, pluck="number_card_name"))
 		for _label, _icon, card, _f, _url in access_parts():
 			self.assertIn(card, linked)
 			self.assertEqual(frappe.db.get_value("Number Card", card, "document_type"), REQUEST)

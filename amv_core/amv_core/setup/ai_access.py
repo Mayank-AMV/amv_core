@@ -1,11 +1,11 @@
-"""Applies the "AI Access" settings page: area roles, their draft rights, and the Approvals page - all from ONE table.
+"""Applies the "AI Access" settings page: area roles, their draft rights, and the approvals pages - all from ONE table.
 
 Rights are set with ERPNext's own permission functions (as the Role Permissions Manager does). add_permission() first copies the
 doctype's standard rows into custom rows, so nobody loses access. Rules that never change, whatever the table says:
 - an AI role never gets submit, cancel or delete (forced off on every AI role row on every apply);
 - a removed row switches write / create / amend off for that role (it keeps reading) - no rights row is ever deleted;
 - only entry types with a Submit step, and never rights / users / settings / code types; 0.6.0: also types with a lock of their own
-  (Customer: the AI may only make new ones, which wait switched off until the owner approves - selling.py);
+  (Customer: the AI may only make new ones, which wait switched off until the owner approves - approvals/customer.py);
 - 0.3.1: each area role also READS the lists its entry types point to (Supplier, Item, Warehouse ...) - read only, never rights,
   settings or personal / HR data; a read row someone widens loses write / create / amend again at the next apply.
 """
@@ -16,7 +16,6 @@ import frappe
 from frappe.permissions import add_permission, update_permission_property
 from frappe.utils import now_datetime
 
-from amv_core.amv_core.setup.approvals import ensure_approvals
 from amv_core.amv_core.setup.constants import (
 	AI_DRAFTER_NEVER,
 	AI_DRAFTER_RIGHTS,
@@ -33,7 +32,8 @@ from amv_core.amv_core.setup.constants import (
 	ROLE_AI_REQUESTER,
 	SEED_RULES,
 )
-from amv_core.amv_core.setup.selling import ensure_selling
+from amv_core.approvals.ai_page import ensure_ai_page
+from amv_core.approvals.area_page import ensure_areas, types_on_area_pages
 
 SETTINGS = "AI Access Settings"
 
@@ -226,9 +226,8 @@ def apply_settings(settings):
 		if row.show_on_approvals and (row.entry_type, drafter_role(row.area)) in allowed and row.entry_type not in OWN_LOCK_TYPES
 	]
 	user = settings.ai_user or DEFAULT_AI_USER
-	in_selling, line = ensure_selling(user)  # 0.6.0: selling types are approved in the Selling menu
-	report.append(line)
-	report += ensure_approvals(approval_types, user, in_selling)
+	report += ensure_areas(user)  # 0.6.0: each area's own page first; what is approved there is not on AI Approvals
+	report += ensure_ai_page(approval_types, user, types_on_area_pages())
 	frappe.db.set_single_value(
 		SETTINGS, {"last_applied": now_datetime(), "apply_report": "\n".join(report)[:5000]}, update_modified=False
 	)

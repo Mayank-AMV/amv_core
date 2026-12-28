@@ -6,8 +6,8 @@ import frappe
 from frappe.tests import UnitTestCase
 
 from amv_core.amv_core.setup.ai_requests import ai_user
-from amv_core.amv_core.setup.approvals import PRODUCTS_CARD, PRODUCTS_PAGE
-from amv_core.amv_core.setup.constants import APPROVALS, NEVER_TYPES, SITE_KIND_KEY
+from amv_core.approvals.ai_page import PRODUCTS_CARD, PRODUCTS_PAGE
+from amv_core.amv_core.setup.constants import AI_APPROVALS, NEVER_TYPES, SITE_KIND_KEY
 from amv_core.amv_products import feed, notes, products
 from amv_core.amv_products.store import PRODUCT
 from amv_core.amv_products.tests.test_feed import CODE, ID, ProductTest, facts, line
@@ -28,7 +28,7 @@ class TestPageParts(UnitTestCase):
 		routes = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "link_to": PRODUCTS_PAGE}, pluck="route", order_by="idx")
 		self.assertEqual([r or "" for r in routes], ["", "products", "hsn", "prices"])
 		self.assertTrue(frappe.db.exists("Number Card", PRODUCTS_CARD))
-		self.assertIn("Products to approve", frappe.get_all("Sidebar Item", filters={"parent": APPROVALS, "parenttype": "Sidebar"}, pluck="label"))
+		self.assertIn("Products to approve", frappe.get_all("Sidebar Item", filters={"parent": AI_APPROVALS, "parenttype": "Sidebar"}, pluck="label"))
 
 	def test_icon_if_the_site_shows_icons(self):
 		from frappe.desk.doctype.desktop_settings.desktop_settings import is_desktop_icons_page

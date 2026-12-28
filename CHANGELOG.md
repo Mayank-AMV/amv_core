@@ -5,11 +5,14 @@ modules use live in the shared module "AMV Core". One version number for the who
 
 ## 0.6.0 - Products come in from the PIM (December 2026)
 
-### Module AMV Core - approvals in Selling
-- ERPNext's own **Selling** menu gets a group **Approvals** above Customer: Customers, Quotations, Sales Orders and Sales Invoices
-  to approve - filtered views of the normal records, no new page, icon or module. It is kept as the site's layer over the standard
-  menu (Frappe's Custom Sidebar) and made again by every migrate; ERPNext's menu itself and a site's own changes stay untouched.
-  Approving is ERPNext's normal Submit. On the Approvals page these types keep only To cancel and All entries.
+### Approvals (own folder `approvals`; was spread over the set-up files)
+- ERPNext's own **Selling** menu gets one line **Approvals** above Customer. It opens the page **Selling Approvals**: how many customers,
+  quotations, sales orders and sales invoices wait, and the newest of each; a click on a number opens the full list. Approving is
+  ERPNext's normal Submit. Standard Frappe parts only (Workspace, Number Card, Quick List); the menu line is the site's layer over
+  the standard menu (Custom Sidebar), so ERPNext's menu itself and a site's own changes stay untouched.
+- A further area (Buying, Accounts ...) is one entry in `approvals/areas.py`; its page and menu line are made from it.
+- The icon, page and left menu **Approvals** are now called **AI Approvals** (address /desk/ai-approvals) and the icon has a picture of its
+  own: the same records, taken over once per site. Types approved on an area's page keep only To cancel and All entries there.
 - **Customer approval**: new field Approval on Customer. A customer made by the AI is Waiting for approval and switched off until the
   owner presses Approve (on the customer, or for ticked ones in the list); Reject keeps it off. A customer made by anyone else is
   approved at once, as are all present ones. A waiting customer cannot be quoted (ERPNext itself refuses it on orders and invoices).

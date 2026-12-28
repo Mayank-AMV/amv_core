@@ -143,11 +143,11 @@ doctype_list_js = {"Customer": "public/js/customer_list.js"}
 # 0.6.0: a customer made by the AI waits, switched off, until the owner approves it; a waiting customer cannot be quoted
 doc_events = {
 	"Customer": {
-		"validate": "amv_core.amv_core.setup.selling.check_customer",
-		"on_trash": "amv_core.amv_core.setup.selling.keep_from_ai",
-		"before_rename": "amv_core.amv_core.setup.selling.keep_from_ai",
+		"validate": "amv_core.approvals.customer.check_customer",
+		"on_trash": "amv_core.approvals.customer.keep_from_ai",
+		"before_rename": "amv_core.approvals.customer.keep_from_ai",
 	},
-	"Quotation": {"validate": "amv_core.amv_core.setup.selling.check_quotation"},
+	"Quotation": {"validate": "amv_core.approvals.customer.check_quotation"},
 }
 
 # doc_events = {

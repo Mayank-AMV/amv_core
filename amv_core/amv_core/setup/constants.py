@@ -12,7 +12,7 @@ OLD_DRAFTER_ROLE = "AI Drafter"  # the single role of 2-3 Dec 2026 (sandbox); it
 AI_DRAFTER_RIGHTS = ("read", "write", "create", "report", "print", "amend")
 AI_DRAFTER_NEVER = ("submit", "cancel", "delete")
 AI_NEW_ONLY_RIGHTS = ("read", "create", "report", "print")  # 0.6.0: a type with its own lock - new ones only, no change afterwards
-OWN_LOCK_TYPES = {"Customer"}  # no Submit step; an AI-made one is switched off until the owner approves it (selling.py)
+OWN_LOCK_TYPES = {"Customer"}  # no Submit step; an AI-made one is switched off until the owner approves it (approvals/customer.py)
 REVOKE_ON_REMOVE = ("write", "create", "amend")  # a removed row: the role keeps reading, drafting stops
 
 DEFAULT_AI_USER = "ai-assistant@lantav.in"
@@ -60,6 +60,6 @@ MAX_TEST_HOURS = 24
 ADMIN_ROLES = {"Administrator", "System Manager", "Workspace Manager", "Accounts Manager", "Stock Manager", "Sales Manager",
                "Purchase Manager", "HR Manager", "Website Manager", "Report Manager", "Script Manager"}
 
-APPROVALS = "Approvals"
+AI_APPROVALS = "AI Approvals"  # the icon, page and left menu; "Approvals" until 0.6.0 (owner 28 Dec 2026)
 OLD_TEST_ICON = "Drafts for approval"  # the 2 Dec 2026 test icon; hidden, never removed
 DEFAULT_ICON = "file-text"

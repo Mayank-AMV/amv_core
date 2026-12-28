@@ -1,38 +1,72 @@
-"""AMV Core - approvals in Selling on this site's real ERPNext. The menu tests only read; the customer tests run on the sandbox only
-and every record they make is rolled back."""
+"""Approvals on this site's real ERPNext: the pages and menus (only read) and customers (sandbox only, every record rolled back)."""
 
 import frappe
 from frappe.tests import UnitTestCase
 
 from amv_core.amv_core.setup.ai_access import refusal_reason, rights_of
 from amv_core.amv_core.setup.ai_requests import ai_user
-from amv_core.amv_core.setup.constants import SITE_KIND_KEY
-from amv_core.amv_core.setup.selling import FIELD, check_quotation, decide_customers, site_layer
-from amv_core.amv_core.setup.selling_rules import APPROVED, CUSTOMER, GROUP, LISTS, REJECTED, SELLING, WAITING
+from amv_core.amv_core.setup.constants import AI_APPROVALS, SITE_KIND_KEY
+from amv_core.approvals.ai_page import OLD_NAME, PICTURE
+from amv_core.approvals.area_page import LAYER, site_layer, types_on_area_pages
+from amv_core.approvals.areas import AREAS
+from amv_core.approvals.customer import CUSTOMER, FIELD, check_quotation, decide_customers
+from amv_core.approvals.customer_rules import APPROVED, REJECTED, WAITING
+from amv_core.approvals.page_rules import LINE
 
 NAME = "ZZ AMV Test Customer"
 
 
-class TestSellingMenu(UnitTestCase):
-	def test_group_stands_right_above_customer(self):
+class TestAreaPages(UnitTestCase):
+	def test_one_line_right_above_its_place(self):
 		from frappe.desk.doctype.sidebar.sidebar import resolve_sidebar
 
-		self.assertTrue(site_layer(), "the Selling menu has no layer of this site")
-		items = resolve_sidebar(SELLING, "Administrator").items
-		labels = [i.get("label") for i in items]
-		at = labels.index(GROUP)
-		self.assertEqual(labels[at + 1:at + 5], [label for label, _dt, _icon in LISTS])
-		self.assertEqual([frappe.utils.cint(i.get("child")) for i in items[at:at + 5]], [0, 1, 1, 1, 1])
-		self.assertEqual((labels[at + 5], frappe.utils.cint(items[at + 5].get("child"))), (CUSTOMER, 0))
+		for area in AREAS:
+			items = resolve_sidebar(area.menu, "Administrator").items
+			labels = [i.get("label") for i in items]
+			self.assertEqual(labels.count(LINE), 1)
+			at = labels.index(LINE)
+			self.assertEqual((items[at].get("link_to"), items[at + 1].get("link_to")), (area.page, area.above))
+			for w in area.waiting:  # the first version's rows are gone
+				self.assertNotIn(w.label, labels)
 
-	def test_the_standard_menu_is_untouched(self):
-		labels = frappe.get_all("Sidebar Item", filters={"parent": SELLING, "parenttype": "Sidebar"}, pluck="label")
-		self.assertIn(CUSTOMER, labels)
-		self.assertNotIn(GROUP, labels)
+	def test_page(self):
+		for area in AREAS:
+			page = frappe.get_doc("Workspace", area.page)
+			labels = [w.label for w in area.waiting]
+			self.assertEqual((page.module, page.public, page.standard), (area.module, 1, 0))
+			self.assertEqual([r.label for r in page.quick_lists], labels)
+			self.assertEqual([r.number_card_name for r in page.number_cards], labels)
+			for w in area.waiting:
+				self.assertEqual(frappe.db.get_value("Number Card", w.label, "document_type"), w.doctype)
 
-	def test_only_one_layer(self):
-		self.assertEqual(frappe.db.count("Custom Sidebar", {"sidebar": SELLING, "user": ["in", ["", None]]}), 1)
+	def test_every_list_can_be_read(self):
+		for area in AREAS:
+			for row in frappe.get_doc("Workspace", area.page).quick_lists:
+				filters = [f[:4] for f in frappe.parse_json(row.quick_list_filter)]
+				frappe.get_list(row.document_type, filters=filters, limit_page_length=4)  # an unknown field would stop it
 
+	def test_the_standard_menu_is_untouched_and_one_layer(self):
+		for area in AREAS:
+			labels = frappe.get_all("Sidebar Item", filters={"parent": area.menu, "parenttype": "Sidebar"}, pluck="label")
+			self.assertNotIn(LINE, labels)
+			self.assertTrue(site_layer(area))
+			self.assertEqual(frappe.db.count(LAYER, {"sidebar": area.menu, "user": ["in", ["", None]]}), 1)
+
+	def test_types_are_approved_in_one_place(self):
+		self.assertEqual(types_on_area_pages(), {w.doctype for area in AREAS for w in area.waiting})
+
+
+class TestAIApprovals(UnitTestCase):
+	def test_the_old_name_is_gone(self):
+		for doctype in ("Workspace", "Sidebar", "Desktop Icon"):
+			self.assertTrue(frappe.db.exists(doctype, AI_APPROVALS), doctype)
+			self.assertFalse(frappe.db.exists(doctype, OLD_NAME), doctype)
+
+	def test_icon_opens_the_page_and_has_its_picture(self):
+		icon = frappe.db.get_value("Desktop Icon", AI_APPROVALS, ["label", "link_to", "icon_image"], as_dict=True)
+		self.assertEqual((icon.label, icon.link_to, icon.icon_image), (AI_APPROVALS, AI_APPROVALS, PICTURE))
+		title = frappe.db.get_value("Sidebar", AI_APPROVALS, "title")
+		self.assertEqual(title, AI_APPROVALS)
 
 class TestCustomerRights(UnitTestCase):
 	def test_customer_may_be_asked_for_but_only_to_make_new_ones(self):
@@ -129,7 +163,7 @@ class TestCustomerApproval(UnitTestCase):
 
 	def test_the_rules_are_switched_on(self):
 		events = frappe.get_hooks("doc_events")
-		self.assertIn("amv_core.amv_core.setup.selling.check_customer", events[CUSTOMER]["validate"])
-		self.assertIn("amv_core.amv_core.setup.selling.keep_from_ai", events[CUSTOMER]["on_trash"])
-		self.assertIn("amv_core.amv_core.setup.selling.keep_from_ai", events[CUSTOMER]["before_rename"])
-		self.assertIn("amv_core.amv_core.setup.selling.check_quotation", events["Quotation"]["validate"])
+		self.assertIn("amv_core.approvals.customer.check_customer", events[CUSTOMER]["validate"])
+		self.assertIn("amv_core.approvals.customer.keep_from_ai", events[CUSTOMER]["on_trash"])
+		self.assertIn("amv_core.approvals.customer.keep_from_ai", events[CUSTOMER]["before_rename"])
+		self.assertIn("amv_core.approvals.customer.check_quotation", events["Quotation"]["validate"])

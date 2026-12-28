@@ -8,7 +8,7 @@
 		listview.page.add_action_item(__("Approve"), () => {
 			frappe
 				.call({
-					method: "amv_core.amv_core.setup.selling.decide_customers",
+					method: "amv_core.approvals.customer.decide_customers",
 					args: { names: listview.get_checked_items(true), approve: 1 },
 					freeze: true,
 				})

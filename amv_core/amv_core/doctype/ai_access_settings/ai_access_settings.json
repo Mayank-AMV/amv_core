@@ -1,7 +1,7 @@
 {
  "actions": [],
  "creation": "2026-12-03 18:00:00.000000",
- "description": "What the AI may draft, by area. Saving applies it: the AI roles get draft rights and the Approvals page is rebuilt. The AI can never submit, cancel or delete (fixed in the app).",
+ "description": "What the AI may draft, by area. Saving applies it: the AI roles get draft rights and the approvals pages are rebuilt. The AI can never submit, cancel or delete (fixed in the app).",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -22,7 +22,7 @@
   },
   {
    "default": "ai-assistant@lantav.in",
-   "description": "The Approvals page lists drafts made by this user",
+   "description": "The approvals pages list drafts made by this user",
    "fieldname": "ai_user",
    "fieldtype": "Link",
    "label": "AI User",

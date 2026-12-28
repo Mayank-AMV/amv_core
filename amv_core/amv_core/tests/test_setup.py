@@ -15,7 +15,7 @@ from amv_core.amv_core.setup.ai_access import (
 	refusal_reason,
 	rights_of,
 )
-from amv_core.amv_core.setup.approvals import (
+from amv_core.approvals.ai_page import (
 	APPROVALS_MODULE,
 	card_names,
 	icon_values,
@@ -25,8 +25,8 @@ from amv_core.amv_core.setup.approvals import (
 	types_in,
 	workspace_values,
 )
-from amv_core.amv_core.setup.constants import AI_DRAFTER_NEVER, APPROVALS, OWN_LOCK_TYPES, ROLE_AI_READER
-from amv_core.amv_core.setup.selling import site_layer
+from amv_core.amv_core.setup.constants import AI_APPROVALS, AI_DRAFTER_NEVER, OWN_LOCK_TYPES, ROLE_AI_READER
+from amv_core.approvals.area_page import types_on_area_pages
 
 APP_DOCTYPES = (
 	"Partner",
@@ -53,7 +53,7 @@ def _rules():
 
 
 def _shown():
-	"""The entry types on the Approvals page: ticked in the table, with a Submit step (Customer is approved in Selling)."""
+	"""The entry types on the Approvals page: ticked in the table, with a Submit step (Customer is on Selling Approvals)."""
 	return [row.entry_type for row in _rules() if row.show_on_approvals and row.entry_type not in OWN_LOCK_TYPES
 	        and refusal_reason(row.entry_type) is None]
 
@@ -76,8 +76,8 @@ class TestHelpers(UnitTestCase):
 	def test_routes_and_cards(self):
 		self.assertEqual(route_of("Capital Contribution"), "capital-contribution")
 		self.assertEqual(len(card_names(["A", "B"])), 6)
-		# 0.6.0: a selling type keeps only its To cancel card here
-		self.assertEqual(card_names(["Quotation"], in_selling=True), ["To cancel - Quotation"])
+		# 0.6.0: a type approved on its area's own page keeps only its To cancel card here
+		self.assertEqual(card_names(["Quotation"], {"Quotation"}), ["To cancel - Quotation"])
 
 
 class TestSettingsPage(UnitTestCase):
@@ -189,19 +189,19 @@ class TestApprovalsPage(UnitTestCase):
 	def test_parts_exist(self):
 		# 0.4.2: the menu is the NEW record type "Sidebar" (Frappe 16.62); "Workspace Sidebar" is an archive nobody reads
 		self.assertTrue(frappe.db.exists("Module Def", APPROVALS_MODULE))
-		self.assertTrue(frappe.db.exists("Workspace", APPROVALS))
-		self.assertTrue(frappe.db.exists("Sidebar", APPROVALS))
-		self.assertTrue(frappe.db.exists("Desktop Icon", APPROVALS))
+		self.assertTrue(frappe.db.exists("Workspace", AI_APPROVALS))
+		self.assertTrue(frappe.db.exists("Sidebar", AI_APPROVALS))
+		self.assertTrue(frappe.db.exists("Desktop Icon", AI_APPROVALS))
 
 	def test_page_and_menu_in_the_approvals_module(self):
 		# issue 157: a page in another module opens inside that module's menu (live opened Approvals in the AMV Core menu)
-		self.assertEqual(frappe.db.get_value("Workspace", APPROVALS, "module"), APPROVALS_MODULE)
-		self.assertEqual(frappe.db.get_value("Sidebar", APPROVALS, "module"), APPROVALS_MODULE)
+		self.assertEqual(frappe.db.get_value("Workspace", AI_APPROVALS, "module"), APPROVALS_MODULE)
+		self.assertEqual(frappe.db.get_value("Sidebar", AI_APPROVALS, "module"), APPROVALS_MODULE)
 
 	def test_menu_follows_the_table(self):
 		# issue 289: the menu was frozen (written to the archive). Every shown entry type is in all four sections of the LIVE menu.
 		shown = _shown()
-		items = frappe.get_all("Sidebar Item", filters={"parent": APPROVALS, "parenttype": "Sidebar"},
+		items = frappe.get_all("Sidebar Item", filters={"parent": AI_APPROVALS, "parenttype": "Sidebar"},
 		                       fields=["type", "label", "link_type", "link_to", "url"], order_by="idx")
 		section, seen = None, {}
 		for i in items:
@@ -210,15 +210,15 @@ class TestApprovalsPage(UnitTestCase):
 				continue
 			seen.setdefault(section, set()).add(i.label)
 		for sec in ("Drafts for approval", "To cancel", "Amendments for approval", "All entries"):
-			for dt in (shown if sec == "All entries" else types_in(sec, shown, bool(site_layer()))):
+			for dt in (shown if sec == "All entries" else types_in(sec, shown, types_on_area_pages())):
 				self.assertIn(dt, seen.get(sec, set()), f"menu '{sec}' lacks {dt}")
 		self.assertIn("AI Access", seen.get("Settings", set()))
 		self.assertFalse(frappe.flags.in_patch, "the system-step mark must never stay on after the menu is saved")
 
 	def test_cards_follow_the_table(self):
 		shown = _shown()
-		linked = set(frappe.get_all("Workspace Number Card", filters={"parent": APPROVALS}, pluck="number_card_name"))
-		for name in card_names(shown, bool(site_layer())):
+		linked = set(frappe.get_all("Workspace Number Card", filters={"parent": AI_APPROVALS}, pluck="number_card_name"))
+		for name in card_names(shown, types_on_area_pages()):
 			self.assertIn(name, linked, f"{name} missing on the Approvals dashboard")
 			f = frappe.parse_json(frappe.db.get_value("Number Card", name, "filters_json"))
 			docstatus = [x[3] for x in f if x[1] == "docstatus"][0]

@@ -13,7 +13,7 @@ frappe.ui.form.on("Customer", {
 		const decide = (approve) =>
 			frappe
 				.call({
-					method: "amv_core.amv_core.setup.selling.decide_customers",
+					method: "amv_core.approvals.customer.decide_customers",
 					args: { names: [frm.doc.name], approve },
 					freeze: true,
 				})
