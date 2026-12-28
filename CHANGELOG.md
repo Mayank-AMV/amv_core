@@ -8,7 +8,7 @@ modules use live in the shared module "AMV Core". One version number for the who
 ### Printed quotation
 - Print format **Lantav Quotation** (print, PDF, email): one row per product with its picture, the brand's logo and division, rate,
   quantity, price, GST and amount. It is offered first on Quotation, unless the site already chose another. The logo is the picture on
-  the Brand record. The top shows logo, phone and email from the Company record, or the site's letterhead when there is no
+  the Brand record. The top shows logo, phone and email (with small icons) from the Company record, or the site's letterhead when there is no
   logo; the firm's name and address stand small at the end. An item without a price says so and is counted under the total.
 - Company has two new fields, WhatsApp number and Instagram name: each is printed as a code to scan when it is filled.
 - A list opened from an approvals page no longer leaves its filter on the plain list.

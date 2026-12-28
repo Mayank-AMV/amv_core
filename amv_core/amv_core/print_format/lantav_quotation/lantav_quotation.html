@@ -5,8 +5,16 @@
     small at the end. Without a logo: the site's letterhead. HSN is not printed (owner, 28 Dec 2026); it is on the invoice. -#}
 {%- macro money(v) -%}{{ frappe.utils.fmt_money(v or 0, precision=2, format="#,##,###.##") }}{%- endmacro -%}
 {%- macro plain(v) -%}{{ "%g" | format(v or 0) }}{%- endmacro -%}
+{#- line icons, drawn on a 24 x 24 field: call, email and Instagram from Feather, WhatsApp from Tabler (both MIT) -#}
+{%- set icons = {
+	"call": '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+	"email": '<path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M22 6l-10 7L2 6"/>',
+	"whatsapp": '<path d="M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21"/><path d="M9 10a.5 .5 0 0 0 1 0V9a.5 .5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5 .5 0 0 0 0-1h-1a.5 .5 0 0 0 0 1"/>',
+	"instagram": '<rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/>',
+} -%}
+{%- macro icon(name, size) -%}<svg xmlns="http://www.w3.org/2000/svg" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="#1c1c1c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ icons[name] | safe }}</svg>{%- endmacro -%}
 {#- a code to scan, drawn by India Compliance's own function; without it the words alone -#}
-{%- macro scan(link, words) -%}<td class="scan">{% if get_qr_code is defined %}<img src="data:image/png;base64,{{ get_qr_code(link, scale=8) }}" alt="">{% endif %}<div class="grey">{{ words }}</div></td>{%- endmacro -%}
+{%- macro scan(link, sign, words) -%}<td class="scan">{% if get_qr_code is defined %}<img src="data:image/png;base64,{{ get_qr_code(link, scale=8) }}" alt="">{% endif %}<div>{{ icon(sign, 10) }} {{ words }}</div></td>{%- endmacro -%}
 {%- set divisions = {"home furniture": "Home Furniture", "home storage": "Home Storage", "mattress and accessories": "Mattress & Accessories"} -%}
 {%- set sum = namespace(gst=0, unpriced=0) -%}
 <style>
@@ -31,7 +39,9 @@
 	.lq .top td { vertical-align: middle; }
 	.lq .top td img.firm { width: 210px !important; max-width: 210px; display: block; }
 	.lq .top .phone { font-size: 14px; font-weight: 600; }
-	.lq .top td.scan { width: 78px; padding-left: 14px; text-align: center; font-size: 8px; }
+	.lq .top .email { margin-top: 3px; }
+	.lq .top svg { vertical-align: middle; margin: -2px 3px 0 0; }
+	.lq .top td.scan { width: 78px; padding-left: 14px; text-align: center; font-size: 8px; white-space: nowrap; }
 	.lq .top td.scan img { width: 60px !important; max-width: 60px; }
 	.lq .firm-line { margin-top: 30px; font-size: 8.5px; color: #8a8a8a; text-align: center; }
 	.lq .who { margin: 26px 0 22px; }
@@ -47,9 +57,9 @@
 	{% if no_letterhead %}
 	{% elif firm.company_logo %}<table class="top"><tr>
 		<td><img class="firm" src="{{ firm.company_logo }}" alt="{{ doc.company }}"></td>
-		<td class="right">{% if firm.phone_no %}<div class="phone">{{ firm.phone_no }}</div>{% endif %}{% if firm.email %}<div>{{ firm.email }}</div>{% endif %}</td>
-		{%- if whatsapp %}{{ scan("https://wa.me/" ~ ("91" if whatsapp | length == 10 else "") ~ whatsapp, "WhatsApp") }}{% endif %}
-		{%- if instagram %}{{ scan("https://instagram.com/" ~ instagram, "@" ~ instagram) }}{% endif %}
+		<td class="right">{% if firm.phone_no %}<div class="phone">{{ icon("call", 13) }} {{ firm.phone_no }}</div>{% endif %}{% if firm.email %}<div class="email">{{ icon("email", 11) }} {{ firm.email }}</div>{% endif %}</td>
+		{%- if whatsapp %}{{ scan("https://wa.me/" ~ ("91" if whatsapp | length == 10 else "") ~ whatsapp, "whatsapp", "WhatsApp") }}{% endif %}
+		{%- if instagram %}{{ scan("https://instagram.com/" ~ instagram, "instagram", "@" ~ instagram) }}{% endif %}
 	</tr></table>
 	{% elif letter_head %}<div class="letter-head">{{ letter_head }}</div>{% endif %}
 	<table class="who"><tr>
