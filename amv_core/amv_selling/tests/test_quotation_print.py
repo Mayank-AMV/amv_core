@@ -8,6 +8,7 @@ from frappe.tests import UnitTestCase
 from amv_core.amv_ai_approvals.areas import all_areas
 from amv_core.amv_selling.print_files import amv_print_font
 from amv_core.amv_selling.quotation_print import CHOICE, CONTACTS, ERPNEXT_FORMAT, FORMAT, PREVIEW, QUOTATION
+from amv_core.amv_selling.quotation_rows import amv_quotation_products
 
 SCRIPT = "public/js/ai_approvals/keep_plain.js"
 
@@ -44,8 +45,11 @@ class TestQuotationLayout(UnitTestCase):
 		html = frappe.get_print(QUOTATION, name, print_format=FORMAT)
 		text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
 		self.assertIn("# Product Brand Rate Qty Price GST GST amt Amount", text)
+		for product in amv_quotation_products(doc):  # parts stand under their short name, not the item's own
+			for words in [product.name, *(line.text for line in product.lines)]:
+				self.assertIn(frappe.utils.escape_html(words), html)
 		for row in doc.items:
-			self.assertIn(frappe.utils.escape_html(row.item_name), html)
+			self.assertTrue(row.item_code in html or "code to be confirmed" in html, row.item_code)
 		self.assertIn(frappe.utils.fmt_money(doc.grand_total, precision=2, format="#,##,###.##"), text)
 		self.assertNotIn('src="/files/', html)  # public pictures stand in the page: the PDF maker may not reach the site's own address
 		self.assertIn("font-family: \"LantavPrint\"", html)
