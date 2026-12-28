@@ -11,9 +11,11 @@ from frappe.utils import cint, flt, today
 from amv_core.amv_products.rules import APPROVAL_APPROVED, current_price
 from amv_core.amv_products.store import PRODUCT, price_rows
 from amv_core.amv_selling import parts_rules as rules
+from amv_core.amv_selling.product_lists import narrow
 
 FIELDS = ("name", "item", "item_name", "image", "lantav_product", "lantav_variant", "lantav_colour", "lantav_kind", "lantav_size",
           "lantav_needs", "lantav_goes_with", "lantav_optional", "lantav_accessory_for", "quote_name", "quote_words", "lantav_note")
+PLACE = ("brand", "lantav_division", "lantav_category", "item_group")
 FOUND = 20
 
 
@@ -64,25 +66,73 @@ def _may_quote():
 	frappe.has_permission("Quotation", "create", throw=True)
 
 
+def _startable(filters):
+	"""Approved products that can be started with: whole ones, main parts (a headboard, a body) and modular products as one entry."""
+	filters = [["lantav_approval", "=", APPROVAL_APPROVED], ["item", "is", "set"], *filters]
+	out, modular = [], set()
+	for row in frappe.get_all(PRODUCT, filters=filters, fields=[*FIELDS, *PLACE], order_by="item_name", limit_page_length=0):
+		rec = _rec(row)
+		if rules.is_loose(rec):
+			continue
+		place = {"brand": row.brand or "", "division": row.lantav_division or "", "category": row.lantav_category or "",
+		         "product": row.lantav_product or "", "group": row.item_group or ""}
+		if rec["kind"] == rules.MODULAR and rules.is_part(rec):
+			key = (place["brand"], place["division"], place["category"], place["product"])
+			if key not in modular:
+				modular.add(key)
+				out.insert(0, {**place, "id": rec["product"], "name": rec["product"], "modular": 1, "variant": "", "colour": "", "code": ""})
+		elif not rules.is_blocked(rec):
+			out.append({**place, "id": rec["id"], "name": rec["name"], "modular": 0, "variant": rules.plain_variant(rec), "colour": rec["colour"] or "",
+			            "code": rec["item"]})
+	return out
+
+
+@frappe.whitelist()
+def lists(brand="", division="", category="", product="", last=""):
+	"""The lists of the window for what is chosen so far, and the sizes and colours once the product is known."""
+	_may_quote()
+	rows = _startable([])
+	out = narrow(rows, {"brand": brand, "division": division, "category": category, "product": product}, last)
+	place = {k: out["at"][k] for k in ("brand", "division", "category")}
+	groups = {r["product"]: r["group"] for r in rows if all(r[k] == v for k, v in place.items() if v)}
+	return {**out, "groups": {p: groups.get(p, "") for p in out["lists"]["product"]}}
+
+
 @frappe.whitelist()
 def find(text):
-	"""Products that can be started with: whole ones, main parts (a headboard, a body) and modular products as one entry."""
+	"""Products by name or by code (Godrej's or ours); for a part that is not sold alone, the products it belongs to."""
 	_may_quote()
-	words = str(text or "").split()
+	words = str(text or "").split()[:6]
 	if not words:
 		return []
-	filters = [["lantav_approval", "=", APPROVAL_APPROVED], ["item", "is", "set"], *(["item_name", "like", f"%{w}%"] for w in words[:6])]
-	rows = frappe.get_all(PRODUCT, filters=filters, fields=list(FIELDS), order_by="item_name", limit_page_length=400)
-	out, modular = [], set()
-	for rec in map(_rec, rows):
-		if rec["kind"] == rules.MODULAR and rules.is_part(rec):
-			if not rules.is_loose(rec) and rec["product"] not in modular:
-				modular.add(rec["product"])
-				out.insert(0, {"id": rec["product"], "name": rec["product"], "modular": 1, "image": None})
-		elif not rules.is_loose(rec) and not rules.is_blocked(rec):
-			out.append({"id": rec["id"], "name": rec["name"], "modular": 0, "image": rec["image"]})
-	return out[:FOUND]
+	by_name = [["item_name", "like", f"%{w}%"] for w in words]
+	searches = [by_name]
+	if len(words) == 1 and len(words[0]) >= 5:
+		searches = [[["item", "like", f"%{words[0]}%"]], [["name", "like", f"%{words[0]}%"]], by_name]
+	out = []
+	for search in searches:
+		out = _startable(search)
+		if out:
+			break
+	return (out or next(filter(None, map(_belongs_to, searches)), []))[:FOUND]
 
+
+def _belongs_to(search):
+	"""The products that take one of the found loose parts, each with the name of that part."""
+	filters = [["lantav_approval", "=", APPROVAL_APPROVED], ["item", "is", "set"], *search]
+	parts = [r for r in map(_rec, frappe.get_all(PRODUCT, filters=filters, fields=list(FIELDS), order_by="item_name", limit_page_length=50)) if rules.is_loose(r)]
+	out, seen = [], set()
+	for part in parts[:10]:
+		if part["kind"] == rules.MODULAR:
+			owners = [e for e in _startable([["lantav_product", "=", part["product"]]]) if e["modular"]]
+		else:
+			owners = [e for key in ("lantav_needs", "lantav_goes_with", "lantav_optional") for e in _startable([[key, "like", f"%{part['id']}%"]])
+			          if not e["modular"]]
+		for owner in owners:
+			if owner["id"] not in seen:
+				seen.add(owner["id"])
+				out.append({**owner, "part": part["name"]})
+	return out
 
 @frappe.whitelist()
 def options(name, modular=0):

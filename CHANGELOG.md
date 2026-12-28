@@ -12,6 +12,9 @@ modules use live in a shared module. One version number for the whole app (the G
   logo; the firm's name, GSTIN and address stand small at the end. An item without a price says so and is counted under the total.
 - The page carries its product pictures (small copies) and its font itself, so a PDF is complete also where the server cannot open its own web
   address (a login gate in front of it).
+- The window **Choose product** goes step by step: brand, division, product type, product, size and colour, then its parts, sections and
+  accessories. A name or code typed in the search fills these fields. It stays open for the next product and lists what is already on the
+  quotation, where a product can be removed as a whole.
 - Quotation has a new tab, **Preview**, right after Details: the saved quotation in this layout, made by the same call as ERPNext's print
   page. A submitted quotation opens on it, a draft on Details.
 - Company has two new fields, WhatsApp number and Instagram name: each is printed as a code to scan when it is filled.

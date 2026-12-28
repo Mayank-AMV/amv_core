@@ -86,3 +86,19 @@ class TestApprovalLists(UnitTestCase):
 			for w in area.waiting:
 				self.assertIn(SCRIPT, scripts.get(w.doctype, []), w.doctype)
 				self.assertIn("amv_keep_plain", frappe.get_meta(w.doctype, cached=False).as_dict() and frappe.desk.form.meta.get_meta(w.doctype, cached=False).get("__list_js") or "", w.doctype)
+
+
+class TestChooseProductLists(UnitTestCase):
+	def test_a_product_fills_the_fields_it_belongs_to(self):
+		from amv_core.amv_selling.choose import find, lists
+
+		products = lists()["lists"]["product"]
+		if not products:
+			self.skipTest("no approved product on this site yet")
+		out = lists(product=products[0], last="product")
+		self.assertEqual(out["at"]["product"], products[0])
+		if out["rows"]:
+			row = out["rows"][0]
+			self.assertEqual({k: row[k] for k in out["at"]}, out["at"])
+			if row["code"]:
+				self.assertIn(row["id"], [r["id"] for r in find(row["code"])])
