@@ -1,0 +1,72 @@
+"""The rows of a quotation as they are printed: products put together with "Choose product" stand as one, each with one number.
+
+arrange_rows works without a database; amv_quotation_products (named in hooks.py for print formats) reads what it needs."""
+
+import frappe
+
+ACCESSORY = "Accessory"
+GST = ("cgst", "sgst", "igst")
+
+
+def _line(text, rows, qty, info, level):
+	"""One printed line made of one or more rows of the quotation. qty = how many of the whole."""
+	amount = sum(r.get("amount") or 0 for r in rows)
+	gst = sum((r.get(f"{t}_amount") or 0) for r in rows for t in GST)
+	rates = {sum((r.get(f"{t}_rate") or 0) for t in GST) for r in rows if r.get("rate")}
+	open_ = sum(1 for r in rows if not r.get("rate") and not r.get("is_free_item"))
+	return {
+		"text": text, "level": level, "qty": qty, "rate": amount / qty if qty else 0, "amount": amount, "gst": gst, "total": amount + gst,
+		"percent": rates.pop() if len(rates) == 1 else None, "unpriced": open_, "priced": open_ < len(rows),
+		"code": _code(rows[0], info) if len(rows) == 1 else "",
+		"provisional": len(rows) == 1 and bool(rows[0].get("rate")) and info.get(rows[0].get("item_code"), {}).get("lantav_price_status") == "Provisional",
+	}
+
+
+def _code(row, info):
+	code = row.get("item_code")
+	return "code to be confirmed" if info.get(code, {}).get("lantav_id") == code else code
+
+
+def _groups(rows, key):
+	"""Rows with the same key together, in the order the keys first appear."""
+	out = {}
+	for n, row in enumerate(rows):
+		out.setdefault(row.get(key) or f"-{n}", []).append(row)
+	return list(out.values())
+
+
+def arrange_rows(rows, info):
+	"""info = {item code: {lantav_id, lantav_division, lantav_price_status}} -> the products, each with its lines."""
+	products = []
+	for no, group in enumerate(_groups(rows, "lantav_set"), 1):
+		first = group[0]
+		pictures = [r.get("image") for r in group if r is first or r.get("lantav_role") == ACCESSORY]
+		product = {"no": no, "pictures": [p for p in pictures if p], "brand": first.get("brand"),
+		           "division": info.get(first.get("item_code"), {}).get("lantav_division") or ""}
+		if not first.get("lantav_set") or len(group) == 1:
+			name = first.get("lantav_set_name") if first.get("lantav_set") else first.get("item_name")
+			line = _line(name, group, first.get("qty"), info, "product")
+			products.append({**product, "name": name, "small": [], "single": line, "lines": [], "whole": line})
+			continue
+		lines = []
+		for section in _groups(group, "lantav_section") if first.get("lantav_section") else [group]:
+			head = section[0]
+			if head.get("lantav_section"):
+				qty = (head.get("lantav_set_qty") or 1) * (head.get("lantav_section_qty") or 1)
+				lines.append(_line(head.get("lantav_section_name"), section, qty, info, "section"))
+				if len(section) == 1:
+					continue
+			lines += [_line(r.get("lantav_part_name") or r.get("item_name"), [r], r.get("qty"), info, "code" if head.get("lantav_section") else "part") for r in section]
+		products.append({**product, "name": first.get("lantav_set_name"), "small": (first.get("lantav_set_info") or "").split("\n"), "single": None,
+		                 "lines": lines, "whole": _line("Product total", group, first.get("lantav_set_qty") or 1, info, "whole")})
+	return products
+
+
+def amv_quotation_products(doc):
+	codes = [r.item_code for r in doc.items if r.item_code]
+	found = frappe.get_all("Item", filters={"name": ("in", codes or [""])}, limit_page_length=0,
+	                       fields=["name", "lantav_id", "lantav_division", "lantav_price_status"])
+	products = arrange_rows(doc.items, {i.name: i for i in found})
+	logos = {b: frappe.db.get_value("Brand", b, "image") for b in {p["brand"] for p in products if p["brand"]}}
+	return [frappe._dict({**p, "logo": logos.get(p["brand"]), "lines": [frappe._dict(x) for x in p["lines"]], "whole": frappe._dict(p["whole"]),
+	                      "single": frappe._dict(p["single"]) if p["single"] else None}) for p in products]

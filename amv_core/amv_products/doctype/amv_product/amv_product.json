@@ -2,7 +2,7 @@
  "actions": [],
  "autoname": "field:lantav_id",
  "creation": "2026-12-21 23:00:00.000000",
- "modified": "2026-12-22 15:30:00.000000",
+ "modified": "2026-12-28 17:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "description": "One sellable line from the PIM. It waits here, also without HSN or price; the ERPNext item is made when the owner approves.",
@@ -40,7 +40,17 @@
   "basic_rate",
   "basic_from",
   "mrp_rate",
-  "mrp_from"
+  "mrp_from",
+  "fits_section",
+  "lantav_size",
+  "lantav_needs",
+  "lantav_goes_with",
+  "lantav_optional",
+  "lantav_accessory_for",
+  "column_break_fits",
+  "quote_name",
+  "quote_words",
+  "lantav_note"
  ],
  "fields": [
   {
@@ -254,6 +264,65 @@
    "fieldname": "mrp_from",
    "fieldtype": "Date",
    "label": "MRP valid from",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fits_section",
+   "fieldtype": "Section Break",
+   "label": "Put together on the quotation"
+  },
+  {
+   "fieldname": "lantav_size",
+   "fieldtype": "Data",
+   "label": "Size (cm)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lantav_needs",
+   "fieldtype": "Small Text",
+   "label": "Needs, choose 1",
+   "read_only": 1,
+   "description": "Our own IDs; / between the options of one choice, + before the next choice."
+  },
+  {
+   "fieldname": "lantav_goes_with",
+   "fieldtype": "Small Text",
+   "label": "Goes with, choose 1",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lantav_optional",
+   "fieldtype": "Small Text",
+   "label": "Optional",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lantav_accessory_for",
+   "fieldtype": "Small Text",
+   "label": "Accessory for",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_fits",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "quote_name",
+   "fieldtype": "Small Text",
+   "label": "Name on the quotation",
+   "read_only": 1,
+   "description": "The full name, with places in { } that the chosen parts fill."
+  },
+  {
+   "fieldname": "quote_words",
+   "fieldtype": "Small Text",
+   "label": "Words for the full name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lantav_note",
+   "fieldtype": "Small Text",
+   "label": "Note",
    "read_only": 1
   }
  ],

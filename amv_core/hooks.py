@@ -44,7 +44,10 @@ app_license = "mit"
 
 # include js in doctype views
 # every module's scripts in a folder of its own; js/ai_approvals is shared
-doctype_js = {"Customer": "public/js/selling/customer.js"}  # 0.6.0: Approve / Reject
+doctype_js = {
+	"Customer": "public/js/selling/customer.js",  # 0.6.0: Approve / Reject
+	"Quotation": "public/js/selling/choose_product.js",  # 0.6.0: the button Choose product
+}
 _approval_lists = ["public/js/ai_approvals/keep_plain.js", "public/js/selling/approval_lists.js"]
 doctype_list_js = {
 	"Customer": ["public/js/selling/customer_list.js", *_approval_lists],
@@ -54,6 +57,8 @@ doctype_list_js = {
 }
 
 # Approvals: what waits for the owner stands in each module's own folder; amv_ai_approvals draws it
+jinja = {"methods": ["amv_core.amv_selling.quotation_rows.amv_quotation_products"]}  # for the print layout Lantav Quotation
+
 amv_approval_areas = ["amv_core.amv_selling.approvals.SELLING"]
 amv_approval_blocks = ["amv_core.amv_products.approvals.products_block"]
 # doctype_js = {"doctype" : "public/js/doctype.js"}
@@ -158,7 +163,9 @@ doc_events = {
 		"on_trash": "amv_core.amv_selling.customer.keep_from_ai",
 		"before_rename": "amv_core.amv_selling.customer.keep_from_ai",
 	},
-	"Quotation": {"validate": "amv_core.amv_selling.customer.check_quotation"},
+	"Quotation": {
+		"validate": ["amv_core.amv_selling.customer.check_quotation", "amv_core.amv_selling.quotation.check_products"],
+	},
 }
 
 # doc_events = {

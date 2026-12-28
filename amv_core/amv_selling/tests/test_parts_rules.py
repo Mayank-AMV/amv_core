@@ -1,0 +1,125 @@
+"""Choose product: the rules and the printed rows without a database (they also run on a PC). Made-up products."""
+
+import unittest
+
+from amv_core.amv_selling import parts_rules as rules
+from amv_core.amv_selling.quotation_rows import arrange_rows
+
+NotPossible = rules.NotPossible
+
+
+def rec(id_, name, variant="", **more):
+	return {"id": id_, "name": name, "variant": variant, "colour": "", "kind": "With parts", "product": "Sample", **more}
+
+
+RECS = {r["id"]: r for r in (
+	rec("BED", "Sample bed (Oak)", "bed", needs="L1 / L2", size="200 x 150 x 90", quote_name="Sample bed (Oak) with lift-up storage",
+	    words={"note": "tables sold separately"}),
+	rec("L1", "Gas lift, 100 kg", "part: Gas lift, 100 kg"),
+	rec("L2", "Gas lift, 150 kg", "part: Gas lift, 150 kg"),
+	rec("HEAD", "Sample headboard", "part: headboard", goes_with="BASE / BOX + TAIL", quote_name="Sample {length} bed with {storage}"),
+	rec("BASE", "Lift-up base", "part: base lift-up", needs="L1 / L2", words={"length": "72\"", "storage": "lift-up storage"}),
+	rec("BOX", "Box base", "part: base box", words={"length": "78\"", "storage": "box storage"}),
+	rec("TAIL", "Tailboard", "part: tailboard"),
+	rec("DRAWER", "Under drawer", "part: under drawer", accessory_for="BED", words={"with": "under drawer"}),
+	rec("OLD", "Old table", "table", note="colour to be confirmed; not quoted until the brand confirms"),
+	rec("B2", "2-door body (Oak)", "part: 2-door body", colour="Oak", goes_with="D2 / D2G", optional="TOP",
+	    words={"section": "2-door wardrobe", "short": "2-door", "body": "Oak", "w": 90, "d": 60, "h": 200, "part": "Body (Oak)"}),
+	rec("D2", "2-door doors (White)", "part: 2-door doors", colour="White", words={"doors": "White"}),
+	rec("D2G", "2-door doors (Grey)", "part: 2-door doors", colour="Grey", words={"doors": "Grey"}),
+	rec("TOP", "Top unit (Oak)", "part: top unit", colour="Oak", words={"on_top": True, "w": 90, "d": 60, "h": 60, "short": "top unit"}),
+)}
+
+
+def ids(*names, **more):
+	return [i for i, _role in rules.arrange(list(names), RECS, [RECS["DRAWER"]], **more)]
+
+
+class TestWhatFits(unittest.TestCase):
+	def test_links(self):
+		self.assertEqual(rules.split_links("A / B + C"), [["A", "B"], ["C"]])
+		self.assertEqual(rules.split_links(None), [])
+
+	def test_a_compulsory_part_cannot_be_left_out(self):
+		self.assertEqual(ids("BED", "L2"), ["BED", "L2"])
+		for names in (["BED"], ["HEAD", "BASE", "TAIL"], ["HEAD", "BOX"], ["B2"]):
+			with self.assertRaises(NotPossible):
+				ids(*names)
+
+	def test_a_chosen_part_brings_its_own(self):
+		self.assertEqual(ids("HEAD", "TAIL", "BASE", "L1"), ["HEAD", "BASE", "L1", "TAIL"])
+		self.assertEqual(ids("HEAD", "BOX", "TAIL"), ["HEAD", "BOX", "TAIL"])
+
+	def test_what_does_not_fit_is_refused(self):
+		for names in (["BED", "L1", "L2"], ["BED", "L1", "D2"], ["HEAD", "BOX", "TAIL", "L1"]):
+			with self.assertRaises(NotPossible):
+				ids(*names)
+
+	def test_a_loose_part_is_no_product(self):
+		with self.assertRaises(NotPossible):
+			ids("L1")
+		self.assertEqual(ids("L1", alone=True), ["L1"])  # as a section of a modular product
+		self.assertEqual(ids("DRAWER"), ["DRAWER"])  # an accessory may be sold alone
+
+	def test_an_accessory_stands_last(self):
+		self.assertEqual(rules.arrange(["BED", "DRAWER", "L1"], RECS, [RECS["DRAWER"]]), [("BED", "Main"), ("L1", "Part"), ("DRAWER", "Accessory")])
+
+	def test_a_code_not_confirmed_is_refused(self):
+		with self.assertRaises(NotPossible):
+			ids("OLD")
+
+
+class TestNames(unittest.TestCase):
+	def name(self, *names):
+		return rules.set_name(rules.arrange(list(names), RECS, [RECS["DRAWER"]]), RECS)
+
+	def test_full_name(self):
+		self.assertEqual(self.name("BED", "L1"), ("Sample bed (Oak) with lift-up storage", True))
+		self.assertEqual(self.name("HEAD", "BASE", "L1", "TAIL"), ('Sample 72" bed with lift-up storage', True))
+		self.assertEqual(self.name("BED", "L1", "DRAWER")[0], "Sample bed (Oak) with lift-up storage with under drawer")
+
+	def test_without_words_the_name_asks_for_a_look(self):
+		self.assertEqual(self.name("B2", "D2"), ("2-door body (Oak) + 2-door doors (White)", False))
+
+	def test_small_lines(self):
+		self.assertEqual(rules.set_info(rules.arrange(["BED", "L1"], RECS), RECS), ["200W x 150D, 90H", "tables sold separately"])
+		self.assertEqual(rules.size_words("W 25 x D 85"), "W 25 x D 85")
+
+	def test_configuration(self):
+		one, grey, top = (rules.arrange(n, RECS, alone=True) for n in (["B2", "D2"], ["B2", "D2G"], ["TOP"]))
+		self.assertEqual(rules.configuration("Sample wardrobe", [(one, 2)], RECS), ("Sample wardrobe, 2 x 2-door (White doors, Oak body)", ["180W x 60D, 200H"], True))
+		self.assertEqual(rules.configuration("Sample wardrobe", [(one, 1), (grey, 1)], RECS)[0], "Sample wardrobe, 2-door + 2-door")
+		self.assertEqual(rules.configuration("Sample wardrobe", [(one, 1), (top, 1)], RECS)[1], ["90W x 60D, 260H"])
+		self.assertEqual(rules.section_name(one, RECS), ("2-door wardrobe, 90W x 60D, 200H", True))
+
+	def test_headings(self):
+		self.assertEqual(rules.label([RECS["D2"], RECS["D2G"]]), "2-door doors")
+		self.assertEqual(rules.label([RECS["L1"], RECS["L2"]]), "Gas lift")
+		self.assertEqual(rules.option_text(RECS["D2"], [RECS["D2"], RECS["D2G"]]), "White")
+
+
+def row(code, rate, qty=1, **more):
+	return {"item_code": code, "item_name": code, "rate": rate, "qty": qty, "amount": rate * qty, "cgst_rate": 9, "sgst_rate": 9,
+	        "cgst_amount": rate * qty * 0.09, "sgst_amount": rate * qty * 0.09, **more}
+
+
+class TestPrintedRows(unittest.TestCase):
+	def test_numbers_and_totals(self):
+		bed = {"lantav_set": "a", "lantav_set_name": "Bed with storage", "lantav_set_info": "200W", "lantav_set_qty": 2}
+		wardrobe = {"lantav_set": "b", "lantav_set_name": "Wardrobe", "lantav_set_qty": 1}
+		first = {**wardrobe, "lantav_section": "b-1", "lantav_section_name": "2-door", "lantav_section_qty": 2}
+		rows = [row("SOFA", 100), row("BED", 1000, 2, **bed), row("LIFT", 50, 2, **bed), row("BODY", 500, 2, **first), row("DOORS", 0, 2, **first),
+		        row("SHELF", 10, **{**wardrobe, "lantav_section": "b-2", "lantav_section_name": "Shelf", "lantav_section_qty": 1})]
+		out = arrange_rows(rows, {"SOFA": {"lantav_id": "SOFA"}})
+		self.assertEqual([p["no"] for p in out], [1, 2, 3])
+		self.assertEqual(out[0]["single"]["code"], "code to be confirmed")
+		self.assertEqual((out[1]["whole"]["rate"], out[1]["whole"]["qty"], out[1]["whole"]["amount"]), (1050, 2, 2100))
+		self.assertEqual([x["level"] for x in out[2]["lines"]], ["section", "code", "code", "section"])
+		self.assertEqual((out[2]["lines"][0]["rate"], out[2]["lines"][0]["unpriced"]), (500, 1))
+		self.assertEqual(out[2]["lines"][3]["code"], "SHELF")  # a section of one code carries it itself
+		self.assertAlmostEqual(sum(p["whole"]["total"] for p in out), sum(r["amount"] for r in rows) * 1.18)
+
+	def test_pictures(self):
+		bed = {"lantav_set": "a", "lantav_set_name": "Bed", "lantav_set_qty": 1}
+		rows = [row("BED", 1, image="1.png", **bed), row("LIFT", 1, image="2.png", lantav_role="Part", **bed), row("BOX", 1, image="3.png", lantav_role="Accessory", **bed)]
+		self.assertEqual(arrange_rows(rows, {})[0]["pictures"], ["1.png", "3.png"])

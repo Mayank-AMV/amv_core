@@ -3,7 +3,6 @@
 import re
 
 import frappe
-from frappe.desk.form.meta import get_meta as form_meta
 from frappe.tests import UnitTestCase
 
 from amv_core.amv_ai_approvals.areas import all_areas

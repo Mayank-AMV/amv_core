@@ -13,6 +13,15 @@ modules use live in a shared module. One version number for the whole app (the G
 - Company has two new fields, WhatsApp number and Instagram name: each is printed as a code to scan when it is filled.
 - A list opened from an approvals page no longer leaves its filter on the plain list.
 
+### Choose product, on the quotation
+- ERPNext's own Quotation gets one button, **Choose product**. It finds a product, asks for its compulsory parts, offers its accessories, and
+  for a modular product its sections; only what fits is shown, with the full name as it will print and the price before GST.
+- Each part stays an item of its own. The rows of one product carry a mark (new read-only fields on the quotation's rows, block "Put together
+  with Choose product"), and the print layout shows them as one: one number, the full name, the parts or sections under it, a Product total.
+- When a quotation is saved the same rules are checked again: a missing compulsory part, a part that does not fit or stands alone, a changed
+  quantity and a code the brand has not confirmed are refused. A part without a price may be chosen.
+- **AMV Product** keeps what fits together, the note and the words for the full name (block "Put together on the quotation"); they come from the
+  feed files through the new door `feed.receive_fits` (role Price Feed).
 ### Modules (each with its own rules, approvals and tests)
 - **AMV Core** only connects the app to Frappe (`hooks.py`, the set-up after an update). New **AMV AI Approvals**: AI Access, AI Request, AI Role
   Grant, Access Log and the approvals pages (moved from AMV Core; records stay). New **AMV Selling**: what is added to ERPNext's Selling.

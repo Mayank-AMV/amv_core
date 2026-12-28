@@ -13,6 +13,7 @@ Owner's rules (Lantav 15.6 Integrations Rule Book C3 + its Integration Procedure
 import base64
 import binascii
 import hashlib
+import json
 import re
 from datetime import date
 
@@ -141,6 +142,35 @@ def clean_facts(payload):
 	if not prices and fields["lantav_price_status"] != "On request":
 		raise FeedError("no price given - then the price status must be 'On request'")
 	return fields, prices
+
+
+# what may be put together, and how the whole is called on the quotation; from the same feed files as the PIM (the PIM keeps the links
+# without the "+" between two choices, so they are sent here from the file itself)
+FITS = ("lantav_size", "lantav_needs", "lantav_goes_with", "lantav_optional", "lantav_accessory_for", "quote_name", "quote_words", "lantav_note")
+LINKS = ("lantav_needs", "lantav_goes_with", "lantav_optional", "lantav_accessory_for")
+
+
+def clean_fits(payload):
+	"""(own ID, fields). Every field may be empty; a link field holds nothing but own IDs, "/" and "+"."""
+	if not isinstance(payload, dict) or set(payload) - {"lantav_id", *FITS}:
+		raise FeedError("fits: only lantav_id, " + ", ".join(FITS))
+	fields = {}
+	for key in ("lantav_id", *FITS):
+		value = payload.get(key) or ""
+		if not isinstance(value, str) or len(value) > 20000:
+			raise FeedError(f"{key}: text expected")
+		fields[key] = re.sub(r"\s+", " ", value).strip()
+	for key in LINKS:
+		if fields[key] and not re.fullmatch(r"[A-Za-z0-9-]+( [/+] [A-Za-z0-9-]+)*", fields[key]):
+			raise FeedError(f"{key}: not a list of own IDs")
+	if fields["quote_words"]:
+		try:
+			words = json.loads(fields["quote_words"])
+		except ValueError:
+			raise FeedError("quote_words: not readable") from None
+		if not isinstance(words, dict):
+			raise FeedError("quote_words: names and words expected")
+	return fields.pop("lantav_id"), fields
 
 
 def _different(current, new, keys):

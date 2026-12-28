@@ -1,5 +1,6 @@
 {#- The printed quotation, layout approved by the owner 22 and 24 Dec 2026 (Lantav 15.6 Integrations Rule Book C8 b).
-    One row per product; Rate = one piece before GST, Price = rate x qty, Amount = price + GST. Plain tables, so every PDF maker
+    A product by itself is one row. One put together with "Choose product" (amv_selling/quotation_rows.py) has one number and its full
+    name, its parts small and grey under it - a modular one its sections, each with its parts - and a Product total. Rate = one piece before GST, Price = rate x qty, Amount = price + GST. Plain tables, so every PDF maker
     draws it alike. The brand's logo is the picture on the Brand record; without one its name is printed.
     Top: logo, phone, email, and WhatsApp and Instagram to scan, all from the Company record; the firm's name and address stand
     small at the end. Without a logo: the site's letterhead. HSN is not printed (owner, 28 Dec 2026); it is on the invoice. -#}
@@ -13,6 +14,9 @@
 	"instagram": '<rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/>',
 } -%}
 {%- macro icon(name, size) -%}<svg xmlns="http://www.w3.org/2000/svg" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="#1c1c1c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ icons[name] | safe }}</svg>{%- endmacro -%}
+{#- the six figures of one line; what has no price yet says so -#}
+{%- macro figures(x, amount) -%}{% if x.priced %}<td>{{ money(x.rate) }}</td><td>{{ plain(x.qty) }}</td><td>{{ money(x.amount) }}</td><td class="m">{% if x.percent is not none %}{{ plain(x.percent) }}%{% endif %}</td><td class="m">{{ money(x.gst) }}</td><td class="{{ amount }}">{{ money(x.total) }}{% if x.unpriced %}<span class="small">+ {{ x.unpriced }} price to be confirmed</span>{% endif %}</td>
+	{%- else %}<td></td><td>{{ plain(x.qty) }}</td><td colspan="4" class="m">Price and availability to be confirmed</td>{% endif %}{%- endmacro -%}
 {#- a code to scan, drawn by India Compliance's own function; without it the words alone -#}
 {%- macro scan(link, sign, words) -%}<td class="scan">{% if get_qr_code is defined %}<img src="data:image/png;base64,{{ get_qr_code(link, scale=8) }}" alt="">{% endif %}<div>{{ icon(sign, 10) }} {{ words }}</div></td>{%- endmacro -%}
 {%- set divisions = {"home furniture": "Home Furniture", "home storage": "Home Storage", "mattress and accessories": "Mattress & Accessories"} -%}
@@ -33,6 +37,15 @@
 	.lq .goods .inner td.pic { width: 46px; text-align: right; }
 	.lq .goods .inner td.pic img { width: auto !important; max-width: 40px; max-height: 40px; }
 	.lq .goods td img.logo { width: auto !important; max-width: 46px; max-height: 24px; display: block; }
+	.lq .goods .hd td { padding-bottom: 4px; }
+	.lq .goods .pr td { padding: 0 4px; color: #8a8a8a; font-size: 9px; }
+	.lq .goods .bar { border-left: 1px solid #d9d9d9; padding: 3px 0 3px 9px; }
+	.lq .goods .pt td { padding: 5px 4px 9px; }
+	.lq .goods .pr.section td { color: #262626; font-size: 10px; }
+	.lq .goods .pr.section .bar { padding-top: 6px; }
+	.lq .goods .pr.section td.m { color: #8a8a8a; }
+	.lq .goods .pr.code td { font-size: 8.5px; }
+	.lq .goods .pr.code .bar { padding-left: 22px; }
 	.lq .goods .t td { border-top: 1px solid #e6e6e6; padding-top: 12px; }
 	.lq .goods .t .a { font-size: 11px; }
 	.lq .top td, .lq .who td { padding: 0; vertical-align: top; }
@@ -75,30 +88,28 @@
 		<colgroup><col style="width:3%"><col style="width:31%"><col style="width:13%"><col style="width:10.5%"><col style="width:4.5%"><col style="width:11%"><col style="width:4.5%"><col style="width:10%"><col style="width:12.5%"></colgroup>
 		<thead><tr><th class="l">#</th><th class="l">Product</th><th class="l br">Brand</th><th>Rate</th><th>Qty</th><th>Price</th><th>GST</th><th>GST amt</th><th>Amount</th></tr></thead>
 		<tbody>
-		{%- for row in doc.items %}
-			{%- set item = frappe.db.get_value("Item", row.item_code, ["lantav_id", "lantav_division", "lantav_price_status"], as_dict=True) or {} %}
-			{%- set logo = frappe.db.get_value("Brand", row.brand, "image") if row.brand else None %}
-			{%- set rate = (row.get("cgst_rate") or 0) + (row.get("sgst_rate") or 0) + (row.get("igst_rate") or 0) %}
-			{%- set gst = (row.get("cgst_amount") or 0) + (row.get("sgst_amount") or 0) + (row.get("igst_amount") or 0) %}
-			{%- set sum.gst = sum.gst + gst %}
-			{%- set division = item.lantav_division or "" %}
-			<tr>
-				<td class="l m">{{ loop.index }}</td>
+		{%- for p in amv_quotation_products(doc) %}
+			{%- set sum.gst = sum.gst + p.whole.gst %}{% set sum.unpriced = sum.unpriced + p.whole.unpriced %}
+			<tr{% if not p.single %} class="hd"{% endif %}>
+				<td class="l m">{{ p.no }}</td>
 				<td class="l"><table class="inner"><tr>
-					<td>{{ row.item_name }}
-						<span class="small">{% if item.lantav_id and item.lantav_id == row.item_code %}code to be confirmed{% else %}{{ row.item_code }}{% endif %}</span>
-						{%- if row.rate and item.lantav_price_status == "Provisional" %}<span class="small">price and availability to be confirmed</span>{% endif %}</td>
-					{%- if row.image %}<td class="pic"><img src="{{ row.image }}" alt=""></td>{% endif %}
+					<td>{{ p.name }}
+						{%- if p.single %}<span class="small">{{ p.single.code }}</span>{% endif %}
+						{%- for x in p.small if x %}<span class="small">{{ x }}</span>{% endfor %}
+						{%- if p.single and p.single.provisional %}<span class="small">price and availability to be confirmed</span>{% endif %}</td>
+					{%- for x in p.pictures %}<td class="pic"><img src="{{ x }}" alt=""></td>{% endfor %}
 				</tr></table></td>
-				<td class="l br">{% if logo %}<img class="logo" src="{{ logo }}" alt="{{ row.brand }}">{% else %}{{ row.brand or "" }}{% endif %}
-					{%- if division %}<span class="small">{{ divisions.get(division | lower, division) }}</span>{% endif %}</td>
-				{%- if row.rate or row.is_free_item %}
-				<td>{{ money(row.rate) }}</td><td>{{ plain(row.qty) }}</td><td>{{ money(row.amount) }}</td>
-				<td class="m">{{ plain(rate) }}%</td><td class="m">{{ money(gst) }}</td><td class="a">{{ money(row.amount + gst) }}</td>
-				{%- else %}{% set sum.unpriced = sum.unpriced + 1 %}
-				<td></td><td>{{ plain(row.qty) }}</td><td colspan="4" class="m">Price and availability to be confirmed</td>
-				{%- endif %}
+				<td class="l br">{% if p.logo %}<img class="logo" src="{{ p.logo }}" alt="{{ p.brand }}">{% else %}{{ p.brand or "" }}{% endif %}
+					{%- if p.division %}<span class="small">{{ divisions.get(p.division | lower, p.division) }}</span>{% endif %}</td>
+				{%- if p.single %}{{ figures(p.single, "a") }}{% else %}<td colspan="6"></td>{% endif %}
 			</tr>
+			{%- for x in p.lines %}
+			<tr class="pr {{ x.level }}"><td></td><td class="l" colspan="2"><div class="bar">{{ x.text }}{% if x.code %} · {{ x.code }}{% endif %}
+				{%- if x.provisional %}<br>price and availability to be confirmed{% endif %}</div></td>{{ figures(x, "a" if x.level == "section" else "") }}</tr>
+			{%- endfor %}
+			{%- if not p.single %}
+			<tr class="pt"><td></td><td class="l">{{ p.whole.text }}</td><td></td>{{ figures(p.whole, "a") }}</tr>
+			{%- endif %}
 		{%- endfor %}
 		{%- set discount = (doc.total or 0) - (doc.net_total or 0) %}
 		{%- set other = (doc.total_taxes_and_charges or 0) - sum.gst %}

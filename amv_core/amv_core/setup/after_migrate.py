@@ -11,6 +11,7 @@ from frappe.utils import strip_html
 from amv_core.amv_ai_approvals.ai_access import seed_and_apply
 from amv_core.amv_ai_approvals.ai_requests import check_roles
 from amv_core.amv_selling.customer import ensure_customer_field
+from amv_core.amv_selling.quotation import ensure_set_fields
 from amv_core.amv_selling.quotation_print import ensure_quotation_print
 
 APP = "amv_core"
@@ -29,6 +30,7 @@ STEPS = (
 	("Customer approval", ensure_customer_field),  # first: the list "Customers to approve" filters by this field
 	("AI Access + Approvals", seed_and_apply),
 	("Quotation print layout", ensure_quotation_print),
+	("Quotation: Choose product", ensure_set_fields),
 	("AI roles now", check_roles),  # every role the AI user holds is listed, ended roles removed (then every few minutes)
 )
 

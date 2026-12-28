@@ -6,6 +6,8 @@ From the PIM, by n8n (role "PIM Feed"), once per sellable line:
     POST /api/method/amv_core.amv_products.feed.finish_run     {"run": "..."}
 Unit, HSN, prices and supply status, sent from the PC (role "Price Feed"), up to 100 lines in one call:
     POST /api/method/amv_core.amv_products.feed.receive_facts  {"lines": [{...}, ...]}
+What fits together and the words for the full name on a quotation, from the same feed files (role "Price Feed"), up to 100 lines:
+    POST /api/method/amv_core.amv_products.feed.receive_fits   {"lines": [{...}, ...]}
 
 The one thing the PIM door changes in ERPNext: a corrected name, code, group or brand of an item that is on no document yet.
 The roles themselves have no right on any record: every change goes through the rules in rules.py. An error leaves nothing of its line.
@@ -24,6 +26,7 @@ from amv_core.amv_products.rules import (
 	IDENTITY,
 	FeedError,
 	clean_facts,
+	clean_fits,
 	clean_picture,
 	clean_product,
 	plan_facts,
@@ -75,6 +78,17 @@ def receive_item(item, run=None):
 def receive_facts(lines):
 	"""Each line stands alone: a refused one is noted and named in the answer, the others are taken."""
 	frappe.only_for((PRICE_ROLE, "System Manager"))
+	return [_one_line(line, take_facts) for line in _lines(lines)]
+
+
+@frappe.whitelist(methods=["POST"])
+def receive_fits(lines):
+	"""Labels only, no price and no approval: they count at once."""
+	frappe.only_for((PRICE_ROLE, "System Manager"))
+	return [_one_line(line, take_fits) for line in _lines(lines)]
+
+
+def _lines(lines):
 	if isinstance(lines, str):
 		try:
 			lines = json.loads(lines)
@@ -82,14 +96,14 @@ def receive_facts(lines):
 			lines = None
 	if not isinstance(lines, list) or not 0 < len(lines) <= LINES_AT_ONCE:
 		frappe.throw(_("Send a list of 1 to {0} lines").format(LINES_AT_ONCE), title=_("Price feed"))
-	return [_one_fact(line) for line in lines]
+	return lines
 
 
-def _one_fact(line):
+def _one_line(line, take_it):
 	lantav_id = str(line.get("lantav_id") or "")[:140] if isinstance(line, dict) else ""
 	frappe.db.savepoint("amv_facts")
 	try:
-		result = take_facts(line)
+		result = take_it(line)
 	except (FeedError, frappe.ValidationError) as e:
 		frappe.db.rollback(save_point="amv_facts")
 		frappe.clear_messages()
@@ -204,6 +218,15 @@ def take_facts(payload):
 	doc.update(changes)
 	store.settle(doc)
 	return _result(doc, "changed", changes, flags)
+
+
+def take_fits(payload):
+	name, fields = clean_fits(payload)
+	doc = store.get(name)
+	changes = {k: v for k, v in fields.items() if (doc.get(k) or "") != v}
+	if changes:
+		frappe.db.set_value(PRODUCT, name, changes)
+	return _result(doc, "changed" if changes else "unchanged", changes)
 
 
 def is_used(item):

@@ -60,7 +60,7 @@ class TestStructure(unittest.TestCase):
 
 	def test_everything_in_hooks_exists(self):
 		h = hooks()
-		calls = flat([h[k] for k in ("doc_events", "scheduler_events", "before_request", "after_migrate", "amv_approval_areas",
+		calls = flat([h[k] for k in ("doc_events", "scheduler_events", "before_request", "after_migrate", "jinja", "amv_approval_areas",
 		                             "amv_approval_blocks")])
 		for path in calls:
 			module, name = path.rsplit(".", 1)
