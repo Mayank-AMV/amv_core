@@ -22,7 +22,10 @@
 {%- set divisions = {"home furniture": "Home Furniture", "home storage": "Home Storage", "mattress and accessories": "Mattress & Accessories"} -%}
 {%- set sum = namespace(gst=0, unpriced=0) -%}
 <style>
-	.lq { color: #262626; font-size: 10px; line-height: 1.35; }
+	{{ amv_print_font() }}
+	/* ERPNext's own links Print and Get PDF, whose style the PDF maker cannot fetch */
+	@media print { .print-hide { display: none !important; } }
+	.lq { color: #262626; font-size: 10px; line-height: 1.35; font-family: LantavPrint, Inter, "Segoe UI", sans-serif; }
 	.lq table { width: 100%; border-collapse: collapse; margin: 0; }
 	.lq .goods { table-layout: fixed; }
 	.lq .goods th { font-weight: 400; font-size: 9px; color: #8a8a8a; text-align: right; padding: 0 4px 7px; border: 0; border-bottom: 1px solid #e6e6e6; vertical-align: bottom; }
@@ -30,9 +33,9 @@
 	.lq .goods tr { page-break-inside: avoid; }
 	.lq .goods .l { text-align: left; }
 	.lq .goods .m { color: #8a8a8a; }
-	.lq .goods .a { font-weight: 600; }
+	.lq .goods .a { font-family: LantavPrintStrong, Inter, "Segoe UI", sans-serif; font-weight: normal; }
 	.lq .goods .br { padding-left: 10px; }
-	.lq .small { display: block; font-size: 8.5px; color: #8a8a8a; margin-top: 2px; font-weight: 400; }
+	.lq .small { display: block; font-family: LantavPrint, Inter, "Segoe UI", sans-serif; font-size: 8.5px; color: #8a8a8a; margin-top: 2px; font-weight: 400; }
 	.lq .goods .inner td { padding: 0; text-align: left; }
 	.lq .goods .inner td.pic { width: 46px; text-align: right; }
 	.lq .goods .inner td.pic img { width: auto !important; max-width: 40px; max-height: 40px; }
@@ -51,7 +54,7 @@
 	.lq .top td, .lq .who td { padding: 0; vertical-align: top; }
 	.lq .top td { vertical-align: middle; }
 	.lq .top td img.firm { width: 210px !important; max-width: 210px; display: block; }
-	.lq .top .phone { font-size: 14px; font-weight: 600; }
+	.lq .top .phone { font-size: 14px; font-family: LantavPrintStrong, Inter, "Segoe UI", sans-serif; font-weight: normal; }
 	.lq .top .email { margin-top: 3px; }
 	.lq .top svg { vertical-align: middle; margin: -2px 3px 0 0; }
 	.lq .top td.scan { width: 78px; padding-left: 14px; text-align: center; font-size: 8px; white-space: nowrap; }
@@ -70,7 +73,7 @@
 	{%- set instagram = (firm.lantav_instagram or "") | replace("@", "") | trim %}
 	{% if no_letterhead %}
 	{% elif firm.company_logo %}<table class="top"><tr>
-		<td><img class="firm" src="{{ firm.company_logo }}" alt="{{ doc.company }}"></td>
+		<td><img class="firm" src="{{ amv_picture(firm.company_logo, 900) }}" alt="{{ doc.company }}"></td>
 		<td class="right">{% if firm.phone_no %}<div class="phone">{{ icon("call", 13) }} {{ firm.phone_no }}</div>{% endif %}{% if firm.email %}<div class="email">{{ icon("email", 11) }} {{ firm.email }}</div>{% endif %}</td>
 		{%- if whatsapp %}{{ scan("https://wa.me/" ~ ("91" if whatsapp | length == 10 else "") ~ whatsapp, "whatsapp", "WhatsApp") }}{% endif %}
 		{%- if instagram %}{{ scan("https://instagram.com/" ~ instagram, "instagram", "@" ~ instagram) }}{% endif %}
@@ -98,9 +101,9 @@
 						{%- if p.single %}<span class="small">{{ p.single.code }}</span>{% endif %}
 						{%- for x in p.small if x %}<span class="small">{{ x | e }}</span>{% endfor %}
 						{%- if p.single and p.single.provisional %}<span class="small">price and availability to be confirmed</span>{% endif %}</td>
-					{%- for x in p.pictures %}<td class="pic"><img src="{{ x }}" alt=""></td>{% endfor %}
+					{%- for x in p.pictures %}<td class="pic"><img src="{{ amv_picture(x) }}" alt=""></td>{% endfor %}
 				</tr></table></td>
-				<td class="l br">{% if p.logo %}<img class="logo" src="{{ p.logo }}" alt="{{ p.brand }}">{% else %}{{ p.brand or "" }}{% endif %}
+				<td class="l br">{% if p.logo %}<img class="logo" src="{{ amv_picture(p.logo) }}" alt="{{ p.brand }}">{% else %}{{ p.brand or "" }}{% endif %}
 					{%- if p.division %}<span class="small">{{ divisions.get(p.division | lower, p.division) }}</span>{% endif %}</td>
 				{%- if p.single %}{{ figures(p.single, "a") }}{% else %}<td colspan="6"></td>{% endif %}
 			</tr>

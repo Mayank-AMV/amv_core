@@ -6,6 +6,7 @@ import frappe
 from frappe.tests import UnitTestCase
 
 from amv_core.amv_ai_approvals.areas import all_areas
+from amv_core.amv_selling.print_files import amv_print_font
 from amv_core.amv_selling.quotation_print import CHOICE, CONTACTS, ERPNEXT_FORMAT, FORMAT, PREVIEW, QUOTATION
 
 SCRIPT = "public/js/ai_approvals/keep_plain.js"
@@ -46,6 +47,32 @@ class TestQuotationLayout(UnitTestCase):
 		for row in doc.items:
 			self.assertIn(frappe.utils.escape_html(row.item_name), html)
 		self.assertIn(frappe.utils.fmt_money(doc.grand_total, precision=2, format="#,##,###.##"), text)
+		self.assertNotIn('src="/files/', html)  # public pictures stand in the page: the PDF maker may not reach the site's own address
+		self.assertIn("font-family: \"LantavPrint\"", html)
+		fonts = amv_print_font()
+		self.assertIn(fonts, frappe.utils.scrub_urls(html))  # what Frappe does before a PDF leaves the font lines alone
+
+	def test_picture_goes_into_the_page_small(self):
+		import base64
+		import io
+
+		from PIL import Image
+
+		from amv_core.amv_selling.print_files import amv_picture, shrink
+
+		for mode, kind in (("RGBA", "png"), ("RGB", "jpeg")):
+			big = io.BytesIO()
+			Image.new(mode, (900, 600), "red").save(big, "PNG")
+			small, found = shrink(big.getvalue(), 320)
+			self.assertEqual((found, Image.open(io.BytesIO(small)).size), (kind, (320, 213)))
+		for same in ("/private/files/a.png", "https://example.com/a.png", "/files/not there.png"):
+			self.assertEqual(amv_picture(same), same)
+		self.assertEqual(amv_picture(None), "")
+		url = frappe.db.get_value("Item", {"image": ("like", "/files/%")}, "image")
+		if url and frappe.db.exists("File", {"file_url": url, "is_private": 0}):
+			head, data = amv_picture(url).split(",", 1)
+			self.assertIn(head, ("data:image/png;base64", "data:image/jpeg;base64"))
+			self.assertLessEqual(max(Image.open(io.BytesIO(base64.b64decode(data))).size), 320)
 
 
 class TestApprovalLists(UnitTestCase):
