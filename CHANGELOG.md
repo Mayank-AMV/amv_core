@@ -8,7 +8,8 @@ modules use live in the shared module "AMV Core". One version number for the who
 ### Printed quotation
 - Print format **Lantav Quotation** (print, PDF, email): one row per product with its picture, the brand's logo and division, HSN, rate,
   quantity, price, GST and amount. It is offered first on Quotation, unless the site already chose another. The logo is the picture on
-  the Brand record. An item without a price says so and is counted under the total.
+  the Brand record. The top shows the logo on the Company record with the firm's address, or the site's letterhead when there is no
+  logo. An item without a price says so and is counted under the total.
 - A list opened from an approvals page no longer leaves its filter on the plain list.
 
 ### Approvals (own folder `approvals`; was spread over the set-up files)

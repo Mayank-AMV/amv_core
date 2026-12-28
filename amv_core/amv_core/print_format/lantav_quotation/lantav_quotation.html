@@ -1,6 +1,7 @@
 {#- The printed quotation, layout approved by the owner 22 and 24 Dec 2026 (Lantav 15.6 Integrations Rule Book C8 b).
     One row per product; Rate = one piece before GST, Price = rate x qty, Amount = price + GST. Plain tables, so every PDF maker
-    draws it alike. The brand's logo is the picture on the Brand record; without one its name is printed. -#}
+    draws it alike. The brand's logo is the picture on the Brand record; without one its name is printed.
+    Top: the logo on the Company record with the firm's address; without a logo the site's letterhead. -#}
 {%- macro money(v) -%}{{ frappe.utils.fmt_money(v or 0, precision=2, format="#,##,###.##") }}{%- endmacro -%}
 {%- macro plain(v) -%}{{ "%g" | format(v or 0) }}{%- endmacro -%}
 {%- set divisions = {"home furniture": "Home Furniture", "home storage": "Home Storage", "mattress and accessories": "Mattress & Accessories"} -%}
@@ -23,21 +24,30 @@
 	.lq .goods td img.logo { width: auto !important; max-width: 46px; max-height: 24px; display: block; }
 	.lq .goods .t td { border-top: 1px solid #e6e6e6; padding-top: 12px; }
 	.lq .goods .t .a { font-size: 11px; }
-	.lq .who { margin: 18px 0 22px; }
-	.lq .who td { padding: 0; vertical-align: top; }
-	.lq .who .right { text-align: right; }
+	.lq .top td, .lq .who td { padding: 0; vertical-align: top; }
+	.lq .top td { vertical-align: middle; }
+	.lq .top td img.firm { width: 210px !important; max-width: 210px; display: block; }
+	.lq .who { margin: 26px 0 22px; }
+	.lq .right { text-align: right; }
 	.lq .grey { color: #8a8a8a; }
-	.lq .title { font-size: 18px; font-weight: 300; }
 	.lq .terms { margin-top: 26px; }
 </style>
 <div class="lq">
-	{% if letter_head and not no_letterhead %}<div class="letter-head">{{ letter_head }}</div>
-	{% else %}<div class="title">Quotation <span class="grey">{{ doc.name }}</span></div>{% endif %}
+	{%- set firm = frappe.db.get_value("Company", doc.company, ["company_logo", "phone_no", "email"], as_dict=True) or {} %}
+	{%- set place = frappe.db.get_value("Address", doc.company_address, ["address_line1", "address_line2", "city", "state", "pincode"], as_dict=True) if doc.company_address else None %}
+	{% if no_letterhead %}
+	{% elif firm.company_logo %}<table class="top"><tr>
+		<td><img class="firm" src="{{ firm.company_logo }}" alt="{{ doc.company }}"></td>
+		<td class="right"><div>{{ doc.company }}</div>
+			{%- if place %}<div class="grey">{{ place.address_line1 or "" }}{% if place.address_line2 %}<br>{{ place.address_line2 }}{% endif %}<br>{{ place.city or "" }}, {{ place.state or "" }} {{ place.pincode or "" }}</div>{% endif %}
+			{%- if firm.phone_no or firm.email %}<div class="grey">{{ [firm.phone_no, firm.email] | select | join(" · ") }}</div>{% endif %}</td>
+	</tr></table>
+	{% elif letter_head %}<div class="letter-head">{{ letter_head }}</div>{% endif %}
 	<table class="who"><tr>
 		<td>{{ doc.customer_name or doc.party_name }}
 			{%- if doc.address_display %}<div class="grey">{{ doc.address_display }}</div>{% endif %}
 			{%- if doc.contact_mobile %}<div class="grey">{{ doc.contact_mobile }}</div>{% endif %}</td>
-		<td class="right">
+		<td class="right"><div>Quotation <span class="grey">{{ doc.name }}</span></div>
 			{%- if doc.docstatus == 0 %}<div>Draft</div>{% elif doc.docstatus == 2 %}<div>Cancelled</div>{% endif %}
 			<div><span class="grey">Date</span> {{ frappe.utils.formatdate(doc.transaction_date, "d MMM yyyy") }}</div>
 			{%- if doc.valid_till %}<div><span class="grey">Valid till</span> {{ frappe.utils.formatdate(doc.valid_till, "d MMM yyyy") }}</div>{% endif %}</td>
