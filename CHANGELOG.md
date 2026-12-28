@@ -15,7 +15,7 @@ modules use live in the shared module "AMV Core". One version number for the who
   own: the same records, taken over once per site. Types approved on an area's page keep only To cancel and All entries there.
 - **Customer approval**: new field Approval on Customer. A customer made by the AI is Waiting for approval and switched off until the
   owner presses Approve (on the customer, or for ticked ones in the list); Reject keeps it off. A customer made by anyone else is
-  approved at once, as are all present ones. A waiting customer cannot be quoted (ERPNext itself refuses it on orders and invoices).
+  approved at once, as are all present ones. A waiting customer cannot be quoted (ERPNext itself also refuses a switched-off customer).
   The AI can never change a decided customer, nor delete, rename or join one.
 - Customer may be put on the AI Access page: the AI role then gets read and make-new only. No right is given by this release itself:
   the owner still adds each type (or approves the AI's request) on each site.

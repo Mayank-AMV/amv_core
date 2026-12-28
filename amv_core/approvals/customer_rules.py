@@ -19,8 +19,8 @@ def customer_state(is_new, by_ai, before):
 
 
 def quotation_refusal(status):
-	"""Why a customer with this status may not be quoted, or None. (ERPNext itself refuses a switched-off customer on a Sales
-	Order and a Sales Invoice, but not on a Quotation.)"""
+	"""Why a customer with this status may not be quoted, or None. (ERPNext refuses a switched-off customer
+	too - seen on a new Quotation, 28 Dec 2026; this rule also names the reason and does not depend on the switch.)"""
 	if status == WAITING:
 		return "is waiting for approval. Approve the customer first (Selling > Approvals)."
 	if status == REJECTED:
