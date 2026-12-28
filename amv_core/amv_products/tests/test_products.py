@@ -5,9 +5,9 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_core.setup.ai_requests import ai_user
-from amv_core.approvals.ai_page import PRODUCTS_CARD, PRODUCTS_PAGE
-from amv_core.amv_core.setup.constants import AI_APPROVALS, NEVER_TYPES, SITE_KIND_KEY
+from amv_core.amv_ai_approvals.ai_requests import ai_user
+from amv_core.amv_products.approvals import PRODUCTS_CARD, PRODUCTS_PAGE
+from amv_core.amv_ai_approvals.constants import AI_APPROVALS, NEVER_TYPES, SITE_KIND_KEY
 from amv_core.amv_products import feed, notes, products
 from amv_core.amv_products.store import PRODUCT
 from amv_core.amv_products.tests.test_feed import CODE, ID, ProductTest, facts, line

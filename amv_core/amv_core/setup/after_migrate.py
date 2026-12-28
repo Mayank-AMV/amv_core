@@ -8,12 +8,24 @@ menu must never keep the ERP down.
 import frappe
 from frappe.utils import strip_html
 
-from amv_core.amv_core.setup.ai_access import seed_and_apply
-from amv_core.amv_core.setup.ai_requests import check_roles
-from amv_core.amv_core.setup.quotation_print import ensure_quotation_print
-from amv_core.approvals.customer import ensure_customer_field
+from amv_core.amv_ai_approvals.ai_access import seed_and_apply
+from amv_core.amv_ai_approvals.ai_requests import check_roles
+from amv_core.amv_selling.customer import ensure_customer_field
+from amv_core.amv_selling.quotation_print import ensure_quotation_print
+
+APP = "amv_core"
+
+
+def ensure_modules():
+	"""Frappe makes the record of a module when the app is installed, or with the module's first doctype. A module added later that
+	has none (AMV Selling) needs it here, before a field or page can name it."""
+	for name in frappe.get_module_list(APP):
+		if not frappe.db.exists("Module Def", name):
+			frappe.get_doc({"doctype": "Module Def", "module_name": name, "app_name": APP}).insert(ignore_permissions=True)
+
 
 STEPS = (
+	("Modules", ensure_modules),
 	("Customer approval", ensure_customer_field),  # first: the list "Customers to approve" filters by this field
 	("AI Access + Approvals", seed_and_apply),
 	("Quotation print layout", ensure_quotation_print),

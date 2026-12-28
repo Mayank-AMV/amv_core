@@ -10,7 +10,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_core.setup.constants import SITE_KIND_KEY
+from amv_core.amv_ai_approvals.constants import SITE_KIND_KEY
 from amv_core.amv_products import notes, products
 from amv_core.amv_products.feed import is_used, receive_facts, receive_item, take, take_facts
 from amv_core.amv_products.rules import FeedError

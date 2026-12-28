@@ -1,7 +1,7 @@
 # amv_core - release notes
 
 amv_core is the ONE Frappe app for every Lantav addition to the ERPNext stack. Each need is its own module; pieces several
-modules use live in the shared module "AMV Core". One version number for the whole app (the Git tag).
+modules use live in a shared module. One version number for the whole app (the Git tag).
 
 ## 0.6.0 - Products come in from the PIM (December 2026)
 
@@ -13,12 +13,18 @@ modules use live in the shared module "AMV Core". One version number for the who
 - Company has two new fields, WhatsApp number and Instagram name: each is printed as a code to scan when it is filled.
 - A list opened from an approvals page no longer leaves its filter on the plain list.
 
-### Approvals (own folder `approvals`; was spread over the set-up files)
+### Modules (each with its own rules, approvals and tests)
+- **AMV Core** only connects the app to Frappe (`hooks.py`, the set-up after an update). New **AMV AI Approvals**: AI Access, AI Request, AI Role
+  Grant, Access Log and the approvals pages (moved from AMV Core; records stay). New **AMV Selling**: what is added to ERPNext's Selling.
+- What waits for the owner stands in each module's own `approvals.py`; `hooks.py` lists them (`amv_approval_areas`, `amv_approval_blocks`).
+- `amv_core/tests/test_structure.py` holds the table of which module may use which.
+
+### Approvals
 - ERPNext's own **Selling** menu gets one line **Approvals** above Customer. It opens the page **Selling Approvals**: how many customers,
   quotations, sales orders and sales invoices wait, and the newest of each; a click on a number opens the full list. Approving is
   ERPNext's normal Submit. Standard Frappe parts only (Workspace, Number Card, Quick List); the menu line is the site's layer over
   the standard menu (Custom Sidebar), so ERPNext's menu itself and a site's own changes stay untouched.
-- A further area (Buying, Accounts ...) is one entry in `approvals/areas.py`; its page and menu line are made from it.
+- A further area (Buying, Accounts ...) is one `approvals.py` in its module and one line in `hooks.py`; its page and menu line are made from it.
 - The icon, page and left menu **Approvals** are now called **AI Approvals** (address /desk/ai-approvals) and the icon has a picture of its
   own: the same records, taken over once per site. Types approved on an area's page keep only To cancel and All entries there.
 - **Customer approval**: new field Approval on Customer. A customer made by the AI is Waiting for approval and switched off until the

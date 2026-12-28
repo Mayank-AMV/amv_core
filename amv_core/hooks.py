@@ -43,13 +43,19 @@ app_license = "mit"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-doctype_js = {"Customer": "public/js/customer.js"}  # 0.6.0: Approve / Reject
+# every module's scripts in a folder of its own; js/ai_approvals is shared
+doctype_js = {"Customer": "public/js/selling/customer.js"}  # 0.6.0: Approve / Reject
+_approval_lists = ["public/js/ai_approvals/keep_plain.js", "public/js/selling/approval_lists.js"]
 doctype_list_js = {
-	"Customer": ["public/js/customer_list.js", "public/js/approval_list.js"],
-	"Quotation": "public/js/approval_list.js",
-	"Sales Order": "public/js/approval_list.js",
-	"Sales Invoice": "public/js/approval_list.js",
+	"Customer": ["public/js/selling/customer_list.js", *_approval_lists],
+	"Quotation": _approval_lists,
+	"Sales Order": _approval_lists,
+	"Sales Invoice": _approval_lists,
 }
+
+# Approvals: what waits for the owner stands in each module's own folder; amv_ai_approvals draws it
+amv_approval_areas = ["amv_core.amv_selling.approvals.SELLING"]
+amv_approval_blocks = ["amv_core.amv_products.approvals.products_block"]
 # doctype_js = {"doctype" : "public/js/doctype.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
@@ -148,11 +154,11 @@ doctype_list_js = {
 # 0.6.0: a customer made by the AI waits, switched off, until the owner approves it; a waiting customer cannot be quoted
 doc_events = {
 	"Customer": {
-		"validate": "amv_core.approvals.customer.check_customer",
-		"on_trash": "amv_core.approvals.customer.keep_from_ai",
-		"before_rename": "amv_core.approvals.customer.keep_from_ai",
+		"validate": "amv_core.amv_selling.customer.check_customer",
+		"on_trash": "amv_core.amv_selling.customer.keep_from_ai",
+		"before_rename": "amv_core.amv_selling.customer.keep_from_ai",
 	},
-	"Quotation": {"validate": "amv_core.approvals.customer.check_quotation"},
+	"Quotation": {"validate": "amv_core.amv_selling.customer.check_quotation"},
 }
 
 # doc_events = {
@@ -168,10 +174,10 @@ doc_events = {
 
 # 0.5.0: every few minutes - AI roles past their end time are removed; roles ticked / unticked by hand are listed (AI roles now)
 scheduler_events = {
-	"all": ["amv_core.amv_core.setup.ai_requests.check_roles"],
+	"all": ["amv_core.amv_ai_approvals.ai_requests.check_roles"],
 }
 # 0.5.0 run 2: the same check at most once a minute on use - the sandbox's scheduler is OFF (15 Apps C2)
-before_request = ["amv_core.amv_core.setup.ai_requests.check_roles_on_request"]
+before_request = ["amv_core.amv_ai_approvals.ai_requests.check_roles_on_request"]
 
 # scheduler_events = {
 # 	"all": [

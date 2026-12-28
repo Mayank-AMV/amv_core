@@ -11,7 +11,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt, now_datetime, strip_html, today
 
-from amv_core.amv_core.setup.ai_requests import ai_user
+from amv_core.amv_ai_approvals.ai_requests import ai_user
 from amv_core.amv_products import notes, store
 from amv_core.amv_products.rules import (
 	APPROVAL_OFF,

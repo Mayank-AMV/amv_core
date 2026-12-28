@@ -1,0 +1,2 @@
+"""AMV Core - how the app connects to Frappe, and nothing else: hooks.py (what Frappe calls, and when) and setup/after_migrate.py (the
+set-up after every update, step by step). What the app does stands in its modules."""
