@@ -77,7 +77,7 @@
 	</tr></table>
 	{% elif letter_head %}<div class="letter-head">{{ letter_head }}</div>{% endif %}
 	<table class="who"><tr>
-		<td>{{ doc.customer_name or doc.party_name }}
+		<td>{{ (doc.customer_name or doc.party_name) | e }}
 			{%- if doc.address_display %}<div class="grey">{{ doc.address_display }}</div>{% endif %}
 			{%- if doc.contact_mobile %}<div class="grey">{{ doc.contact_mobile }}</div>{% endif %}</td>
 		<td class="right"><div>Quotation <span class="grey">{{ doc.name }}</span></div>
@@ -94,9 +94,9 @@
 			<tr{% if not p.single %} class="hd"{% endif %}>
 				<td class="l m">{{ p.no }}</td>
 				<td class="l"><table class="inner"><tr>
-					<td>{{ p.name }}
+					<td>{{ p.name | e }}
 						{%- if p.single %}<span class="small">{{ p.single.code }}</span>{% endif %}
-						{%- for x in p.small if x %}<span class="small">{{ x }}</span>{% endfor %}
+						{%- for x in p.small if x %}<span class="small">{{ x | e }}</span>{% endfor %}
 						{%- if p.single and p.single.provisional %}<span class="small">price and availability to be confirmed</span>{% endif %}</td>
 					{%- for x in p.pictures %}<td class="pic"><img src="{{ x }}" alt=""></td>{% endfor %}
 				</tr></table></td>
@@ -105,7 +105,7 @@
 				{%- if p.single %}{{ figures(p.single, "a") }}{% else %}<td colspan="6"></td>{% endif %}
 			</tr>
 			{%- for x in p.lines %}
-			<tr class="pr {{ x.level }}"><td></td><td class="l" colspan="2"><div class="bar">{{ x.text }}{% if x.code %} · {{ x.code }}{% endif %}
+			<tr class="pr {{ x.level }}"><td></td><td class="l" colspan="2"><div class="bar">{{ x.text | e }}{% if x.code %} · {{ x.code }}{% endif %}
 				{%- if x.provisional %}<br>price and availability to be confirmed{% endif %}</div></td>{{ figures(x, "a" if x.level == "section" else "") }}</tr>
 			{%- endfor %}
 			{%- if not p.single %}
