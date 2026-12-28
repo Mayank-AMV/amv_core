@@ -6,7 +6,7 @@ import frappe
 from frappe.tests import UnitTestCase
 
 from amv_core.amv_ai_approvals.areas import all_areas
-from amv_core.amv_selling.quotation_print import CHOICE, CONTACTS, FORMAT, QUOTATION
+from amv_core.amv_selling.quotation_print import CHOICE, CONTACTS, ERPNEXT_FORMAT, FORMAT, PREVIEW, QUOTATION
 
 SCRIPT = "public/js/ai_approvals/keep_plain.js"
 
@@ -15,8 +15,15 @@ class TestQuotationLayout(UnitTestCase):
 	def test_offered_first(self):
 		self.assertEqual(frappe.db.get_value("Print Format", FORMAT, ["doc_type", "standard", "disabled"]), (QUOTATION, "Yes", 0))
 		chosen = frappe.db.get_value("Property Setter", CHOICE, "value")
-		self.assertTrue(chosen)  # ours, or the one this site chose before
+		self.assertNotIn(chosen, (None, "", ERPNEXT_FORMAT))  # ours, or another one this site chose itself
 		self.assertEqual(frappe.get_meta(QUOTATION).default_print_format, chosen)
+
+	def test_tab_preview_stands_right_after_details(self):
+		fields = frappe.get_meta(QUOTATION, cached=False).fields
+		first = next(i for i, f in enumerate(fields) if f.fieldtype == "Tab Break")  # Details itself has no field
+		self.assertEqual([f.fieldname for f in fields[first : first + 2]], [f["fieldname"] for f in PREVIEW])
+		self.assertEqual(fields[first + 2].fieldtype, "Tab Break")  # the next tab keeps its own fields
+		self.assertIn("lantav_preview_tab", frappe.desk.form.meta.get_meta(QUOTATION, cached=False).get("__js") or "")
 
 	def test_contacts_on_the_company_record(self):
 		for f in CONTACTS:

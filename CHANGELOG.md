@@ -7,9 +7,11 @@ modules use live in a shared module. One version number for the whole app (the G
 
 ### Printed quotation
 - Print format **Lantav Quotation** (print, PDF, email): one row per product with its picture, the brand's logo and division, rate,
-  quantity, price, GST and amount. It is offered first on Quotation, unless the site already chose another. The logo is the picture on
+  quantity, price, GST and amount. It is offered first on Quotation, in place of the format ERPNext sets by itself; another choice of the site stays. The logo is the picture on
   the Brand record. The top shows logo, phone and email (with small icons) from the Company record, or the site's letterhead when there is no
   logo; the firm's name, GSTIN and address stand small at the end. An item without a price says so and is counted under the total.
+- Quotation has a new tab, **Preview**, right after Details: the saved quotation in this layout, made by the same call as ERPNext's print
+  page. A submitted quotation opens on it, a draft on Details.
 - Company has two new fields, WhatsApp number and Instagram name: each is printed as a code to scan when it is filled.
 - A list opened from an approvals page no longer leaves its filter on the plain list.
 

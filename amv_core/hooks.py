@@ -46,7 +46,7 @@ app_license = "mit"
 # every module's scripts in a folder of its own; js/ai_approvals is shared
 doctype_js = {
 	"Customer": "public/js/selling/customer.js",  # 0.6.0: Approve / Reject
-	"Quotation": "public/js/selling/choose_product.js",  # 0.6.0: the button Choose product
+	"Quotation": ["public/js/selling/choose_product.js", "public/js/selling/preview.js"],  # 0.6.0: Choose product; the tab Preview
 }
 _approval_lists = ["public/js/ai_approvals/keep_plain.js", "public/js/selling/approval_lists.js"]
 doctype_list_js = {
