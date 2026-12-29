@@ -12,10 +12,11 @@ from frappe import _
 from frappe.utils import cint, flt, now_datetime, strip_html, today
 
 from amv_core.amv_ai_approvals.ai_requests import ai_user
-from amv_core.amv_products import notes, store
+from amv_core.amv_products import configuration, notes, store
 from amv_core.amv_products.rules import (
 	APPROVAL_OFF,
 	APPROVAL_WAITING,
+	FITS,
 	HSN_BY_HAND,
 	HSN_CONFIRMED,
 	HSN_MISSING,
@@ -55,9 +56,9 @@ def _refuse(error):
 	frappe.throw(str(error), title=_("Products"))
 
 
-def _rows(filters=None):
+def _rows(filters=None, more=()):
 	"""Products as they count now: once an item exists its HSN and switch are read from ERPNext, not from the last proposal."""
-	rows = frappe.get_all(PRODUCT, filters=filters or {}, fields=list(FIELDS),
+	rows = frappe.get_all(PRODUCT, filters=filters or {}, fields=[*FIELDS, *more],
 	                     order_by="item_group, lantav_product, lantav_variant, lantav_colour, item_name", limit_page_length=0)  # a product's lines together
 	names = [r.item for r in rows if r.item]
 	items = {}
@@ -158,6 +159,35 @@ def overview(item_group=None):
 
 
 @frappe.whitelist()
+def clean_names(item_group=None):
+	"""Every clean product, of one type or of all, for "Approve all clean": the page shows only the first ones. approve() checks each again."""
+	_owner_only()
+	clean = [r for r in _waiting() if not r.reasons and (not item_group or r.item_group == item_group)]
+	types = {}
+	for r in clean:
+		types[r.item_group] = types.get(r.item_group, 0) + 1
+	return {"names": [r.name for r in clean], "types": [{"item_group": g, "items": n} for g, n in sorted(types.items())]}
+
+
+@frappe.whitelist()
+def configuration_view(item_group=None, kind=None, status=None):
+	"""What goes together, as the quotation page will use it: only for looking, it is corrected in the product folder and sent again."""
+	_owner_only()
+	rows = _rows(more=FITS)
+	lines = [x for x in configuration.what_goes_together(rows) if not item_group or x["row"].item_group == item_group]
+	counts = dict.fromkeys(configuration.KINDS, 0)
+	for x in lines:
+		counts[x["kind"]] += 1
+	shown = [x for x in lines if (not kind or x["kind"] == kind) and (not status or x["status"] == status)]
+	page, by_name = shown[:SHOW], {r.name: r for r in rows}
+	linked = {i for x in page for c in x["choices"] for i in c["ids"]}
+	return {"types": sorted({r.item_group for r in rows if any(r.get(k) for k in FITS)}), "counts": counts,
+	        "look": sum(x["status"] == configuration.NOT_READY for x in lines), "statuses": [configuration.READY, configuration.NOT_READY],
+	        "items": page, "total": len(shown),
+	        "names": {i: {"name": i, "item": by_name[i].item, "title": by_name[i].item_name, "state": line_state(by_name[i])} for i in linked if i in by_name}}
+
+
+@frappe.whitelist()
 def browse_view(path=None):
 	"""The tree brand > division > category > type > product > variant, colour, code: one step of it, only for looking."""
 	_owner_only()
@@ -218,7 +248,7 @@ def _last_run():
 
 @frappe.whitelist(methods=["POST"])
 def approve(items, looked=0):
-	"""Make the ERPNext items. looked = 0: only clean ones pass (the whole-type button); 1: the owner looked at this one."""
+	"""Make the ERPNext items. looked = 0: only clean ones pass (the buttons for many); 1: the owner looked at this one."""
 	_owner_only()
 	names = json.loads(items) if isinstance(items, str) else items
 	if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):

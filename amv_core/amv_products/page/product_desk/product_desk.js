@@ -12,8 +12,9 @@ const LEVELS = ["Brand", "Division", "Category", "Type"]; // above the product
 const VIEWS = {
 	approvals: { title: "Approvals", method: "overview" },
 	products: { title: "Products", method: "browse_view" },
-	hsn: { title: "HSN", method: "hsn_view" },
-	prices: { title: "Selling prices", method: "prices_view" },
+	prices: { title: "Price list", method: "prices_view" }, // the same names as the folders of the feed (owner 29 Dec 2026)
+	hsn: { title: "HSN codes", method: "hsn_view" },
+	configuration: { title: "Product configuration", method: "configuration_view" },
 };
 
 class ProductDesk {
@@ -23,6 +24,7 @@ class ProductDesk {
 		this.group = "";
 		this.hsn = { hsn: "", status: "" };
 		this.price_group = "";
+		this.conf = { item_group: "", kind: "", status: "" };
 		this.path = [];
 		// the views share this page: a click in the left menu changes only the end of the address
 		frappe.router.on("change", () => {
@@ -45,6 +47,8 @@ class ProductDesk {
 			.product-desk thead th { border-top: 0; }
 			.product-desk .pd-num { text-align: right; white-space: nowrap; }
 			.product-desk .pd-sub { color: var(--text-muted); font-size: 12px; display: block; }
+			.product-desk .pd-list { list-style: none; margin: 0; padding: 0; }
+			.product-desk summary { cursor: pointer; }
 			.product-desk .pd-pic { width: 56px; height: 56px; object-fit: contain; float: left; margin: 0 10px 0 0; border-radius: 4px; background: var(--subtle-fg); }
 			.product-desk .pd-nopic { display: inline-block; width: 56px; height: 56px; float: left; margin: 0 10px 0 0; border-radius: 4px; border: 1px dashed var(--border-color); color: var(--text-muted); font-size: 10px; line-height: 56px; text-align: center; }
 		</style>`).appendTo(this.$body);
@@ -66,12 +70,13 @@ class ProductDesk {
 
 	load() {
 		const view = (this.view = this.route_view());
-		const args = { approvals: { item_group: this.group }, products: { path: JSON.stringify(this.path) }, hsn: this.hsn, prices: { item_group: this.price_group } }[view];
+		const args = { approvals: { item_group: this.group }, products: { path: JSON.stringify(this.path) }, hsn: this.hsn, prices: { item_group: this.price_group },
+			configuration: this.conf }[view];
 		this.page.set_title(__(VIEWS[view].title));
 		return this.call(VIEWS[view].method, args).then((data) => {
 			if (!data || view !== this.view) return; // another view was opened meanwhile
 			this.data = data;
-			const draw = { products: "draw_products", hsn: "draw_hsn", prices: "draw_prices" }[view];
+			const draw = { products: "draw_products", hsn: "draw_hsn", prices: "draw_prices", configuration: "draw_configuration" }[view];
 			if (draw) return this.$content.html(this[draw]());
 			// the last product of a type was approved: that type is gone from the list, so show all types again
 			if (this.group && !data.groups.some((g) => g.item_group === this.group)) {
@@ -233,9 +238,41 @@ class ProductDesk {
 			: `<p class="text-muted">${__("No product to show.")}</p>`}</div>`;
 	}
 
+	// what goes with what, as the quotation page uses it: only for looking
+	draw_configuration() {
+		const d = this.data;
+		const colour = { On: "green", Waiting: "orange", Off: "gray" };
+		const one = (id) => {
+			const p = d.names[id];
+			if (!p) return `${this.esc(id)} <span class="text-muted">${__("not in ERPNext yet")}</span>`;
+			return `<a href="${this.link(p)}">${this.esc(p.title)}</a>${p.state === "On" ? "" : ` <span class="indicator-pill ${colour[p.state]} no-indicator-dot">${__(p.state)}</span>`}`;
+		};
+		const choice = (c) => {
+			const label = `<span class="text-muted">${this.esc(__(c.what))}</span>`;
+			if (c.ids.length === 1) return `<div>${label}: ${one(c.ids[0])}</div>`;
+			const many = c.what === "Chosen with" ? __("{0} products", [c.ids.length]) : c.what === "Belongs to" ? __("any of {0} products", [c.ids.length]) : __("1 of {0}", [c.ids.length]);
+			const first = c.ids.map((id) => d.names[id]).find(Boolean); // names what is chosen without a click
+			return `<details><summary>${label}: ${many}${first ? `<span class="pd-sub">${__("such as {0}", [this.esc(first.title)])}</span>` : ""}</summary>
+				<ul class="pd-list">${c.ids.map((id) => `<li>${one(id)}</li>`).join("")}</ul></details>`;
+		};
+		const lines = (r) => [r.quote_name && __("Printed as: {0}", [this.esc(r.quote_name).replace(/{(\w+)}/g, "[$1]")]), r.lantav_size && __("Size: {0} cm", [this.esc(r.lantav_size)]), this.esc(r.lantav_note)]
+			.filter(Boolean).map((x) => `<span class="pd-sub">${x}</span>`).join("");
+		const row = (x) => `<tr><td>${this.picture(x.row.image)}<a href="${this.link(x.row)}">${this.esc(x.row.item_name)}</a><span class="pd-sub">${this.esc(x.row.item_code)}</span></td>
+			<td>${x.choices.map(choice).join("")}</td><td>${lines(x.row)}</td>
+			<td>${x.reasons.length ? x.reasons.map((why) => `<span class="indicator-pill orange no-indicator-dot">${this.esc(__(why))}</span>`).join(" ")
+				: `<span class="indicator-pill green no-indicator-dot">${__("Ready")}</span>`}</td></tr>`;
+		const parts = Object.keys(d.counts).map((kind) => [kind, d.items.filter((x) => x.kind === kind)]).filter(([, rows]) => rows.length);
+		const select = (key, first, values) => `<select class="form-control input-sm pd-conf" data-key="${key}" style="width:auto" aria-label="${first}">${this.options(first, values, this.conf[key])}</select>`;
+		return `<div class="pd-head"><p class="text-muted" style="margin:0">${__("What goes together on a quotation. {0} need a look.", [d.look])}</p><div class="pd-tools">
+			${select("kind", __("Every kind"), Object.keys(d.counts))}${select("item_group", __("Every type"), d.types)}${select("status", __("Every status"), d.statuses)}</div></div>
+			${parts.map(([kind, rows]) => `<div class="pd-part"><div class="pd-head"><h4>${this.esc(__(kind))}</h4><span class="text-muted">${this.esc(d.counts[kind])}</span></div>
+				${this.table([{ label: __("Product") }, { label: __("Goes together with") }, { label: __("Name, size and note") }, { label: __("Status") }], rows.map(row))}</div>`).join("")
+				|| `<p class="text-muted">${__("No product to show.")}</p>`}${this.more(d.items.length, d.total)}`;
+	}
+
 	draw_clean() {
 		const d = this.data;
-		const options = [`<option value="">${__("Choose a type")}</option>`]
+		const options = [`<option value="">${__("Every type")}</option>`]
 			.concat(d.groups.map((g) => `<option value="${this.esc(g.item_group)}" ${g.item_group === this.group ? "selected" : ""}>
 				${this.esc(g.item_group)} (${g.clean} ${__("clean")}, ${g.look} ${__("to look at")})</option>`)).join("");
 		const heads = [{ html: `<input type="checkbox" class="pd-all" checked aria-label="${__("Tick all")}">` }, { label: __("Product") },
@@ -246,9 +283,9 @@ class ProductDesk {
 			<td>${this.hsn_cell(r)}</td><td>${this.gst_cell(r)}</td></tr>`);
 		return `<div class="pd-part"><div class="pd-head"><h4>${__("Clean")}</h4><div class="pd-tools">
 			<select class="form-control input-sm pd-group" style="width:auto" aria-label="${__("Type")}">${options}</select>
-			${this.group && rows.length ? `<button class="btn btn-primary btn-sm pd-approve">${__("Approve ticked")}</button>` : ""}</div></div>
-			${rows.length ? this.table(heads, rows) + this.more(rows.length, d.clean_total) : `<p class="text-muted">${__("No clean product is waiting.")}</p>`}
-			${rows.length && !this.group ? `<p class="text-muted">${__("Choose a type to approve its products together.")}</p>` : ""}</div>`;
+			${rows.length ? `<button class="btn btn-default btn-sm pd-approve">${__("Approve ticked")}</button>
+			<button class="btn btn-primary btn-sm pd-approve-all">${__("Approve all {0} clean", [d.clean_total])}</button>` : ""}</div></div>
+			${rows.length ? this.table(heads, rows) + this.more(rows.length, d.clean_total) : `<p class="text-muted">${__("No clean product is waiting.")}</p>`}</div>`;
 	}
 
 	draw_look() {
@@ -299,6 +336,8 @@ class ProductDesk {
 		on("change", ".pd-group", ($e) => { this.group = $e.val(); this.load(); });
 		on("change", ".pd-all", ($e) => this.$content.find(".pd-tick").prop("checked", $e.prop("checked")));
 		on("click", ".pd-approve", () => this.approve_ticked());
+		on("click", ".pd-approve-all", () => this.approve_all());
+		on("change", ".pd-conf", ($e) => { this.conf[$e.attr("data-key")] = $e.val(); this.load(); });
 		on("click", ".pd-one", ($e) => this.approve_one($e.attr("data-item")));
 		on("click", ".pd-close", ($e) => this.close_note($e.attr("data-note")));
 		on("click", "[data-action]", ($e) => this.one_product($e.attr("data-action"), $e.attr("data-item")));
@@ -320,16 +359,33 @@ class ProductDesk {
 	approve_ticked() {
 		const items = this.$content.find(".pd-tick:checked").map((_i, e) => $(e).attr("data-item")).get();
 		if (!items.length) return frappe.show_alert({ message: __("Tick at least one product"), indicator: "orange" });
-		frappe.confirm(__("Approve {0} products of {1}? They become items in ERPNext.", [items.length, this.esc(this.group)]), async () => {
-			const done = [], refused = [];
+		frappe.confirm(__("Approve {0} ticked products? They become items in ERPNext.", [items.length]), () => this.approve_many(items));
+	}
+
+	// every clean product, also those the page has no room for; with a type chosen, only that type
+	async approve_all() {
+		const all = await this.call("clean_names", { item_group: this.group }, __("Counting"));
+		if (!all || !all.names.length) return this.load();
+		const types = all.types.map((t) => `<li>${this.esc(t.item_group)}: ${this.esc(t.items)}</li>`).join("");
+		frappe.confirm(`${__("Approve all {0} clean products? They become items in ERPNext.", [all.names.length])}<ul style="margin-top:10px">${types}</ul>`,
+			() => this.approve_many(all.names));
+	}
+
+	// 50 in one call; if one call fails, what was approved before it stays and is shown
+	async approve_many(items) {
+		const done = [], refused = [], title = __("Approving");
+		try {
 			for (let i = 0; i < items.length; i += 50) {
-				const r = await this.call("approve", { items: JSON.stringify(items.slice(i, i + 50)) }, __("Approving"));
+				if (items.length > 50) frappe.show_progress(title, i, items.length, __("{0} of {1}. Keep this page open.", [i, items.length]));
+				const r = await this.call("approve", { items: JSON.stringify(items.slice(i, i + 50)) }, items.length > 50 ? "" : title);
 				if (!r) break;
 				done.push(...r.approved);
 				refused.push(...r.refused);
 			}
+		} finally {
+			if (items.length > 50) frappe.hide_progress();
 			this.after_approve(done, refused);
-		});
+		}
 	}
 
 	approve_one(item) {

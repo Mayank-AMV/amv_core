@@ -83,13 +83,15 @@ modules use live in a shared module. One version number for the whole app (the G
 - Two doors, both only filling AMV Products and refusing anything they do not know: `feed.receive_item` for n8n (what the product is) and
   `feed.receive_facts` for unit, HSN, prices and supply status, up to 100 lines a call. Code, name, group and brand of an existing item
   change only while it is on no document (else flagged); an HSN confirmed with a bill or set by hand is kept; a new price is a new dated row.
-- New page **Products** with its own icon and menu (AMV Products), for the owner only: approve clean products of a type together and the
-  others one at a time with the reason shown; check the HSN with the brand's bill (same = confirmed, different = the owner decides);
+- New page **Products** with its own icon and menu (AMV Products), for the owner only: approve all clean products together, of every
+  type or of one (the question before it names the number per type), or only the ticked ones, and the others one at a time with the reason shown; check the HSN with the brand's bill (same = confirmed, different = the owner decides);
   set an HSN by hand, also one for all products of a type that have none;
   add a dated price; suggest a correction (made at the source, comes back through the PIM); switch off; flagged changes and refused
   lines; the state of the last feed run. Its menu: Approvals (all of the above), Products (brand > division >
-  category > type > product > variant, colour, code; new read-only fields on Item, block "Place in the PIM"), HSN (every HSN in use, how sure it is, its products) and
-  Selling prices (price before GST and MRP: today's, the one before, the next one coming); then History. The Approvals page counts the waiting products and links here.
+  category > type > product > variant, colour, code; new read-only fields on Item, block "Place in the PIM"), HSN codes (every HSN in use, how sure it is, its products) and
+  Price list (price before GST and MRP: today's, the one before, the next one coming), and
+  Product configuration (which parts and accessories go together, the full name, size and note, and what is not ready yet; only for looking); then
+  History. The lists are named as the folders of the feed. The Approvals page counts the waiting products and links here.
 - ERPNext's bar at the far left shows **AMV Products** and stays on screen there, as on Approvals (the app's own `Dock` file, mounted on
   ERPNext); bars arranged by hand get the line once, at the end (patch `v0_6_0.products_on_bar`).
 - New field **Approval** on Item (Waiting, Approved, Switched off). New records **AMV Product Log** (history, never changed or deleted)

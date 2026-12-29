@@ -22,11 +22,11 @@ class TestPageParts(UnitTestCase):
 		                       order_by="idx", limit_page_length=1)[0]
 		self.assertEqual((first.link_type, first.link_to), ("Page", PRODUCTS_PAGE))
 		labels = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "parenttype": "Sidebar"}, pluck="label", order_by="idx")
-		self.assertEqual(labels, ["Approvals", "Products", "HSN", "Selling prices", "History"])
+		self.assertEqual(labels, ["Approvals", "Products", "Price list", "HSN codes", "Product configuration", "History"])
 		# a web address in the menu opens a new tab: every line links to a page or a record type (21 Dec 2026)
 		self.assertFalse(frappe.db.exists("Sidebar Item", {"parent": "AMV Products", "parenttype": "Sidebar", "link_type": "URL"}))
 		routes = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "link_to": PRODUCTS_PAGE}, pluck="route", order_by="idx")
-		self.assertEqual([r or "" for r in routes], ["", "products", "hsn", "prices"])
+		self.assertEqual([r or "" for r in routes], ["", "products", "prices", "hsn", "configuration"])
 		self.assertTrue(frappe.db.exists("Number Card", PRODUCTS_CARD))
 		self.assertIn("Products to approve", frappe.get_all("Sidebar Item", filters={"parent": AI_APPROVALS, "parenttype": "Sidebar"}, pluck="label"))
 
@@ -226,6 +226,26 @@ class TestProducts(ProductTest):
 		products.add_price(ID, "basic", 110, "2099-01-01", "next list")
 		row = products.prices_view("ZZ AMV test group")["items"][0]
 		self.assertEqual((row.name, row.basic["rate"], row.basic["next"], row.mrp["rate"]), (ID, 100, 110, 118))
+
+	def test_all_clean_together(self):
+		self.ready()
+		every, one = products.clean_names(), products.clean_names("ZZ AMV test group")
+		self.assertIn(ID, every["names"])
+		self.assertEqual((one["names"], one["types"]), ([ID], [{"item_group": "ZZ AMV test group", "items": 1}]))
+		self.assertEqual(sum(t["items"] for t in every["types"]), len(every["names"]))
+		self.assertEqual(products.approve(one["names"])["approved"], [ID])
+		self.assertNotIn(ID, products.clean_names()["names"])
+
+	def test_doubtful_ones_are_not_among_all_clean(self):
+		self.ready(lantav_hsn_status="Estimated")
+		self.assertNotIn(ID, products.clean_names()["names"])
+
+	def test_configuration_view(self):
+		self.approved()
+		feed.take_fits({"lantav_id": ID, "lantav_size": "10 x 20 x 30", "lantav_needs": "ZZ-NOT-THERE"})
+		view = products.configuration_view("ZZ AMV test group")
+		self.assertEqual([(x["row"].name, x["kind"], x["reasons"]) for x in view["items"]], [(ID, "Products with parts", ["No part to choose is approved"])])
+		self.assertEqual((view["look"], view["names"], products.configuration_view("ZZ AMV test group", status="Ready")["items"]), (1, {}, []))
 
 	def test_correction_is_written_and_closed(self):
 		self.ready()

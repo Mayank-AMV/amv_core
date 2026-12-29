@@ -10,19 +10,14 @@ Which parts fit is data from the feed, never written here: "A / B" = choose one,
 
 import re
 
-PART = "part: "
-BLOCKED = "not quoted until"  # the feed's note on a code the brand has not confirmed
+from amv_core.amv_products.configuration import BLOCKED, PART, split_links
+
 MODULAR = "Modular"
 MAIN, CHOSEN, ACCESSORY = "Main", "Part", "Accessory"
 
 
 class NotPossible(ValueError):
 	"""The choice cannot be quoted; the message says why, in plain words."""
-
-
-def split_links(text):
-	"""'A / B + C' -> [['A', 'B'], ['C']]"""
-	return [list(dict.fromkeys(choice.split(" / "))) for choice in (text or "").split(" + ") if choice]
 
 
 def is_part(rec):
