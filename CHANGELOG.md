@@ -37,6 +37,9 @@ modules use live in a shared module. One version number for the whole app (the G
 - **Options**: several quotations for one customer side by side at the top of the page, each with its total: Copy as a new option, or Add an empty
   option. **Customer chose this option** marks one; only that one can be submitted and ordered, the others stay as not chosen. The choice can be
   changed until an order exists. Each option is a Quotation of its own (three new hidden fields hold them together).
+- **Add options from curations**: curation sheets are made outside ERPNext, one PDF for each option, with the product list attached inside the PDF.
+  Uploaded together, each becomes an option with its products; prices come from ERPNext. The customer gets one PDF: cover, the sheets, the
+  estimate. A PDF without a list is refused, and so is a sheet whose option was changed afterwards. Two new hidden fields hold name and file.
 - **Estimate with all options**: one paper with every option, its products, GST and total, to give before the customer chooses (print format
   **Lantav Estimate**). It says "an estimate, not an offer" and shows no discount, quotation number or design name. The quotation and the estimate
   share one file for logo, contacts, icons and styles (`amv_selling/print_parts.html`).

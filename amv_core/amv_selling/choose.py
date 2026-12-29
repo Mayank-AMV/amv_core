@@ -178,12 +178,14 @@ def build(sections, qty=1, modular=0, name=None):
 	"""The rows for the quotation. sections = [{"ids": [main, part, ...], "qty": 1}]; a product that is not modular has one."""
 	_may_quote()
 	try:
-		return _build(_sections(sections), flt(qty) or 1, cint(modular), (name or "").strip())
+		return put_together(sections, flt(qty) or 1, cint(modular), (name or "").strip())
 	except rules.NotPossible as e:
 		frappe.throw(str(e), title="Add a product")
 
 
-def _build(sections, qty, modular, own_name):
+def put_together(sections, qty, modular, own_name=""):
+	"""build for other code: says what is wrong with NotPossible."""
+	sections = _sections(sections)
 	recs = _read({"name": ("in", [i for ids, _q in sections for i in ids])})
 	for ids, _q in sections:
 		for i in ids:

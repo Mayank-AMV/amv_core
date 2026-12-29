@@ -17,6 +17,9 @@ PAGE = [
 	{"fieldname": "lantav_options", "label": "Options that belong together", "fieldtype": "Data", "insert_after": "lantav_design", "module": MODULE, **HIDDEN, "search_index": 1},
 	{"fieldname": "lantav_option_no", "label": "Option number", "fieldtype": "Int", "insert_after": "lantav_options", "module": MODULE, **HIDDEN},
 	{"fieldname": "lantav_chosen", "label": "Chosen by the customer", "fieldtype": "Check", "insert_after": "lantav_option_no", "module": MODULE, **HIDDEN},
+	# the curation sheet an option was made from (amv_selling/curations.py)
+	{"fieldname": "lantav_curation", "label": "Curation", "fieldtype": "Data", "insert_after": "lantav_chosen", "module": MODULE, **HIDDEN},
+	{"fieldname": "lantav_curation_file", "label": "Curation sheet", "fieldtype": "Data", "insert_after": "lantav_curation", "module": MODULE, **HIDDEN},
 	{"fieldname": "lantav_page_section", "label": "", "fieldtype": "Section Break", "insert_after": "amended_from", "module": MODULE, "print_hide": 1},
 	{"fieldname": "lantav_page", "label": "Quotation page", "fieldtype": "HTML", "insert_after": "lantav_page_section", "module": MODULE, "print_hide": 1},
 ]

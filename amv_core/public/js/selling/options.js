@@ -2,6 +2,7 @@
 // button Make sales order. The work is done on the server: amv_selling/options.py; the order is made by ERPNext's own function.
 // the first ; is needed: Frappe joins the scripts of all apps, and the one before may end without it
 ;(() => {
+	const S = amv_core.selling;
 	const METHOD = "amv_core.amv_selling.options.";
 	const ESTIMATE = "Lantav Estimate";
 	const esc = (v) => frappe.utils.escape_html(String(v ?? ""));
@@ -24,7 +25,7 @@
 
 	function card(frm, x, some) {
 		const here = x.name === frm.docname;
-		const design = here ? frm.doc.lantav_design : x.design;
+		const design = here ? frm.doc.lantav_design || frm.doc.lantav_curation : x.design;
 		const total = here ? frm.doc.rounded_total || frm.doc.grand_total : x.total;
 		const text = `<b>${__("Option {0}", [x.number])}</b>${design ? ` <span class="text-muted">${esc(design)}</span>` : ""}<div>₹ ${money(total)}</div><div class="text-muted small">${esc(state_of(x, some))}</div>`;
 		return here ? `<div class="card-of here" aria-current="true">${text}</div>` : `<a class="card-of" href="${frappe.utils.get_form_link("Quotation", x.name)}">${text}</a>`;
@@ -47,6 +48,7 @@
 		const filled = (frm.doc.items || []).some((r) => r.item_code);
 		if (all.length > 1 && me && !some && frappe.model.can_print(null, frm)) acts.push(["estimate", __("Estimate with all options"), "btn-default"]);
 		if (filled && frm.doc.docstatus === 0 && !fresh && !some && out.may_add) acts.push(["copy", __("Copy as a new option"), "btn-default"], ["empty", __("Add an empty option"), "btn-default"]);
+		if (frm.doc.docstatus === 0 && !some && out.may_add) acts.push(["curations", __("Add options from curations"), "btn-default"]);
 		const cards = all.length > 1 || fresh ? `<h5>${__("Options for this customer")}</h5><div class="cards">${all.map((x) => card(frm, x, some)).join("")}
 			${fresh ? `<div class="card-of here" aria-current="true"><b>${__("New option")}</b><div class="text-muted small">${__("not saved yet")}</div></div>` : ""}</div>` : "";
 		const html = `${cards}${acts.length ? `<div class="row-of">${acts.map(([id, text, kind]) => `<button type="button" class="btn btn-sm ${kind}" data-act="${id}">${text}</button>`).join("")}</div>` : ""}
@@ -54,7 +56,7 @@
 		if (place.amv_html === html) return;
 		place.amv_html = html;
 		place.innerHTML = html && `<style>${STYLE}</style><div class="part">${html}</div>`;
-		const does = { choose: () => choose(frm, some), back: () => mark(frm, 0), estimate: () => estimate(frm), copy: () => add(frm, 1), empty: () => add(frm, 0) };
+		const does = { choose: () => choose(frm, some), back: () => mark(frm, 0), estimate: () => estimate(frm), copy: () => add(frm, 1), empty: () => add(frm, 0), curations: () => S.add_curations(frm) };
 		place.querySelectorAll("[data-act]").forEach((el) => el.addEventListener("click", async () => {
 			el.disabled = true; // one press, one option
 			try {
@@ -100,8 +102,13 @@
 			size: "extra-large",
 			primary_action_label: __("Get PDF"),
 			primary_action: () => window.open(frappe.urllib.get_full_url(`/api/method/frappe.utils.print_format.download_pdf?${pdf}`)),
+			// with the sheets the options were made from: cover, sheets, estimate
+			...(frm.amv_options.options.some((x) => x.curation) && {
+				secondary_action_label: __("Get PDF with the curation sheets"),
+				secondary_action: () => window.open(S.pack_url(frm)),
+			}),
 		});
-		dialog.$body.append(amv_core.selling.print_sheet(out));
+		dialog.$body.append(S.print_sheet(out));
 		dialog.show();
 	}
 

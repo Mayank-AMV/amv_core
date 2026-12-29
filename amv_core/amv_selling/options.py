@@ -8,7 +8,7 @@ from amv_core.amv_selling.quotation_print import QUOTATION
 from amv_core.amv_selling.versions import amv_quotation_version, copy_of, order_of
 
 MARKS = ("lantav_options", "lantav_option_no", "lantav_chosen")
-FIELDS = ["name", "amended_from", "party_name", "docstatus", "status", "grand_total", "rounded_total", "lantav_design", "lantav_option_no", "lantav_chosen"]
+FIELDS = ["name", "amended_from", "party_name", "docstatus", "status", "grand_total", "rounded_total", "lantav_design", "lantav_curation", "lantav_option_no", "lantav_chosen"]
 
 
 def options_of(mark):
@@ -76,7 +76,8 @@ def about(name=None, mark=None):
 		"options": [{
 			"name": r.name,
 			"number": cint(r.lantav_option_no) or 1,
-			"design": r.lantav_design or "",
+			"design": r.lantav_design or r.lantav_curation or "",
+			"curation": r.lantav_curation or "",
 			"total": flt(r.rounded_total) or flt(r.grand_total),
 			"docstatus": r.docstatus,
 			"status": r.status,

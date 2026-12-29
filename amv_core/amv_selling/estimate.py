@@ -1,5 +1,6 @@
 """The estimate: one paper with all options of a customer, given before one is chosen (print_format/lantav_estimate). It shows prices without a
-discount, because the discount belongs to the quotation of the chosen option (Lantav 11 CRM Rule Book F5)."""
+discount, because the discount belongs to the quotation of the chosen option (Lantav 11 CRM Rule Book F5). An option made from a curation sheet
+carries the name of the curation, so the customer finds it again; our own field Design is never printed."""
 
 import frappe
 from frappe.utils import cint, flt, rounded
@@ -32,5 +33,5 @@ def amv_estimate_options(doc):
 	for name in names:
 		quotation = doc if name == doc.name else frappe.get_doc(QUOTATION, name)
 		products = amv_quotation_products(quotation)
-		out.append(frappe._dict(number=cint(quotation.get("lantav_option_no")) if len(names) > 1 else 0, products=products, **figures_of(quotation, products)))
+		out.append(frappe._dict(name=name, curation=quotation.get("lantav_curation") or "", number=cint(quotation.get("lantav_option_no")) if len(names) > 1 else 0, products=products, **figures_of(quotation, products)))
 	return out
