@@ -3,6 +3,7 @@
 import io
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import UnitTestCase
@@ -14,6 +15,7 @@ from amv_core.amv_selling.options import about
 from amv_core.amv_selling.quotation_print import QUOTATION
 from amv_core.amv_selling.versions import copy_of
 
+get_print = frappe.get_print
 POINT = "amv_test_curations"
 
 
@@ -41,17 +43,29 @@ class TestCurations(UnitTestCase):
 		frappe.db.rollback(save_point=POINT)
 		self.assertEqual((frappe.db.count(QUOTATION), frappe.db.count("File")), self.count)
 
-	def sheet(self, name, qty=1, with_list=True):
+	def pdf(self, width, pages=1, attached=None):
 		pdf = PdfWriter()
-		pdf.add_blank_page(300, 400)
-		if with_list:
-			products = [{"room": "Bedroom", "qty": qty, "modular": 0, "sections": [{"ids": [self.product], "qty": 1}]}]
-			pdf.add_attachment(LIST, json.dumps({"lantav_curation": 1, "name": name, "products": products}).encode())
+		for _ in range(pages):
+			pdf.add_blank_page(width, 700)
+		if attached:
+			pdf.add_attachment(LIST, attached)
 		out = io.BytesIO()
 		pdf.write(out)
-		file = frappe.get_doc({"doctype": "File", "file_name": f"{frappe.generate_hash(length=10)}.pdf", "content": out.getvalue(), "is_private": 1}).insert()
+		return out.getvalue()
+
+	def sheet(self, name, qty=1, with_list=True):
+		attached = None
+		if with_list:
+			products = [{"room": "Bedroom", "qty": qty, "modular": 0, "sections": [{"ids": [self.product], "qty": 1}]}]
+			attached = json.dumps({"lantav_curation": 1, "name": name, "products": products}).encode()
+		file = frappe.get_doc({"doctype": "File", "file_name": f"{frappe.generate_hash(length=10)}.pdf", "content": self.pdf(300, attached=attached), "is_private": 1}).insert()
 		self.addCleanup(Path(file.get_full_path()).unlink, missing_ok=True)  # taking back the records leaves the file on the disk
 		return file.name
+
+	def paper(self, *args, as_pdf, **more):
+		"""The real page, but two empty ones as its PDF: in a test run the PDF maker cannot reach the site for its styles."""
+		self.html = get_print(*args, **more)
+		return self.pdf(500, 2)
 
 	def test_two_sheets_two_options_one_pdf(self):
 		files = [self.sheet("Light test room"), self.sheet("Dark test room", qty=2)]
@@ -64,11 +78,12 @@ class TestCurations(UnitTestCase):
 		self.assertEqual(len(one.taxes), len(frappe.get_doc(QUOTATION, self.first).taxes))
 		self.assertRaises(frappe.ValidationError, make, self.first, json.dumps(files))  # they belong to their options now
 
-		pack(self.first)
+		with patch.object(frappe, "get_print", self.paper):
+			pack(self.first)
+		for words in ("Your curations", "Option 2, Light test room", "Option 3, Dark test room"):
+			self.assertIn(words, self.html)
 		pdf = PdfReader(io.BytesIO(frappe.local.response.filecontent))
-		self.assertIn("Your curations", pdf.pages[0].extract_text())
-		self.assertEqual([round(p.mediabox.width) for p in pdf.pages[1:3]], [300, 300])
-		self.assertIn("Dark test room", " ".join(p.extract_text() for p in pdf.pages[3:]))
+		self.assertEqual([round(p.mediabox.width) for p in pdf.pages], [500, 300, 300, 500])  # cover, two sheets, estimate
 		self.assertFalse(dict(pdf.attachments))  # our numbers do not go out
 
 		two.items[0].qty = 3
