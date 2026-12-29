@@ -181,6 +181,8 @@ def plan_product(current, new, used):
 	"""What the PIM changes on a known product: (changes, flags). `used` = its item stands on a document (called only if needed)."""
 	changes, flags = _different(current, new, PLACE), []
 	identity = _different(current, new, IDENTITY)
+	if "item_code" in identity and current.get("item_code") == current.get("lantav_id"):
+		changes["item_code"] = identity.pop("item_code")  # our own number was only standing in for the brand's code (on quotations at most)
 	if identity and used():
 		flags = [f"{k}: the item is on a document - '{current.get(k) or ''}' kept, the feed says '{v}'" for k, v in identity.items()]
 	else:
@@ -248,7 +250,11 @@ def plan_price(rows, new):
 
 APPROVAL_WAITING, APPROVAL_APPROVED, APPROVAL_OFF = "Waiting", "Approved", "Switched off"
 APPROVAL_STATUSES = (APPROVAL_WAITING, APPROVAL_APPROVED, APPROVAL_OFF)
-HSN_MISSING = "HSN missing"  # the one reason that cannot be waved through
+HSN_MISSING = "HSN missing"
+CODE_OPEN, CODE_UNSURE, PRICE_OPEN, HSN_OPEN, PRICE_PROVISIONAL = "Code to be confirmed", "Code not sure", "Price to be confirmed", "HSN estimated", "Price provisional"
+# not known yet, which is no mistake: the product may become an item and carries the mark. Every other reason is an error and is never approved
+OPEN_REASONS = (CODE_OPEN, CODE_UNSURE, PRICE_OPEN, HSN_OPEN, PRICE_PROVISIONAL)
+CLEAN, CONFIRM, CHANGE, ERROR = DECISIONS = ("clean", "confirm", "change", "error")
 RUN_SILENT_MINUTES = 15  # a run without a new line for this long, and never finished, has stopped
 
 
@@ -271,30 +277,35 @@ def price_story(rows, today):
 
 
 def reasons_to_look(item, basic, mrp):
-	"""Why a waiting product must be looked at singly; an empty list = clean, may be approved with its whole type."""
+	"""What is not known yet or wrong on a product; an empty list = clean. decision() says which of the two."""
 	reasons = []
 	if not item.get("gst_hsn_code"):
 		reasons.append(HSN_MISSING)
 	if item.get("lantav_supply_status") == "Doubt":
-		reasons.append("Code not sure")
+		reasons.append(CODE_UNSURE)
 	elif not item.get("lantav_supply_status"):
 		reasons.append("No supply status")
-	elif item.get("lantav_supply_status") != "Orderable":
-		reasons.append("Ask Interio")
-	if not item.get("item_code") or item.get("item_code") == item.get("lantav_id"):
-		reasons.append("No brand code")
+	if item.get("lantav_supply_status") == "Ask Interio" or not item.get("item_code") or item.get("item_code") == item.get("lantav_id"):
+		reasons.append(CODE_OPEN)
 	if item.get("gst_hsn_code") and item.get("lantav_hsn_status") not in (HSN_PROVISIONAL, *HSN_KEPT):
-		reasons.append("HSN estimated")
+		reasons.append(HSN_OPEN)
 	if item.get("lantav_price_status") == "On request" or not basic:
-		reasons.append("No price")
+		reasons.append(PRICE_OPEN)
 	else:
 		if item.get("lantav_price_status") != "Price list":
-			reasons.append("Price provisional")
+			reasons.append(PRICE_PROVISIONAL)
 		if not mrp:
 			reasons.append("No MRP")
 		elif mrp < basic:
 			reasons.append("MRP lower than price")
 	return reasons
+
+
+def decision(reasons, change=""):
+	"""The group a waiting line stands in: an error is never approved, whatever else is on it."""
+	if any(x not in OPEN_REASONS for x in reasons):
+		return ERROR
+	return CHANGE if change else CONFIRM if reasons else CLEAN
 
 
 GST_NO_RATE = "No GST rate on the HSN"  # the HSN has no tax rule in ERPNext: an invoice would add no GST

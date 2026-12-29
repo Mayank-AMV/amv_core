@@ -6,6 +6,7 @@ import frappe
 from frappe.tests import UnitTestCase
 from frappe.utils import add_days, nowdate
 
+from amv_core.amv_products import order_stop
 from amv_core.amv_selling.options import about, add, choose
 from amv_core.amv_selling.quotation_print import QUOTATION
 from amv_core.amv_selling.versions import copy_of, revise
@@ -16,9 +17,11 @@ ORDER = "Sales Order"
 
 class TestOptions(UnitTestCase):
 	def setUp(self):
-		name = frappe.db.get_value(QUOTATION, {"docstatus": ["<", 2], "discount_amount": 0}, "name", order_by="creation desc")
+		names = frappe.get_all(QUOTATION, filters={"docstatus": ["<", 2], "discount_amount": 0}, pluck="name", order_by="creation desc", limit_page_length=20)
+		# one that may become an order: nothing on it waits for a code or price
+		name = next((n for n in names if not order_stop.open_lines(frappe.get_doc(QUOTATION, n), selling=True)), None)
 		if not name:
-			self.skipTest("no quotation on this site yet")
+			self.skipTest("no quotation on this site yet that may become an order")
 		self.count = (frappe.db.count(QUOTATION), frappe.db.count(ORDER))
 		frappe.db.savepoint(POINT)
 		self.addCleanup(self.take_back)

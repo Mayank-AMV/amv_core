@@ -10,16 +10,21 @@ import json
 import frappe
 from frappe import _
 from frappe.utils import cint, flt, now_datetime, strip_html, today
+from frappe.utils.xlsxutils import build_xlsx_response
 
 from amv_core.amv_ai_approvals.ai_requests import ai_user
-from amv_core.amv_products import configuration, notes, store
+from amv_core.amv_products import configuration, missing, notes, store
 from amv_core.amv_products.rules import (
 	APPROVAL_OFF,
 	APPROVAL_WAITING,
+	CHANGE,
+	CLEAN,
+	CONFIRM,
+	DECISIONS,
+	ERROR,
 	FITS,
 	HSN_BY_HAND,
 	HSN_CONFIRMED,
-	HSN_MISSING,
 	HSN_STATUSES,
 	PLACE,
 	PRICE_LISTS,
@@ -29,6 +34,7 @@ from amv_core.amv_products.rules import (
 	clean_hsn,
 	clean_reason,
 	current_price,
+	decision,
 	gst_check,
 	line_state,
 	plan_price,
@@ -67,6 +73,7 @@ def _rows(filters=None, more=()):
 		                                           fields=["name", "disabled", "gst_hsn_code", "lantav_hsn_status"])}
 	for r in rows:
 		if r.item in items:
+			r.proposed_hsn = r.gst_hsn_code
 			r.update({k: items[r.item][k] for k in ("disabled", "gst_hsn_code", "lantav_hsn_status")})
 	return rows
 
@@ -110,19 +117,21 @@ def _gst_rates(codes):
 
 
 def _waiting(names=None):
-	"""Everything the owner has to decide, each with today's prices, its GST and the reasons to look at it."""
+	"""Everything the owner has to decide, each with today's prices, its GST, what is open or wrong on it, and its group (rules.decision)."""
 	filters = {"to_decide": 1}
 	if names is not None:
 		filters["name"] = ("in", names)
 	rows = _add_prices(_rows(filters))
+	for r in rows:
+		if r.item:  # what counts is what the item would get, not what it has
+			r.gst_hsn_code, r.basic, r.mrp = r.proposed_hsn or r.gst_hsn_code, r.basic_rate or r.basic, r.mrp_rate or r.mrp
 	rates = _gst_rates([r.gst_hsn_code for r in rows])
 	for r in rows:
 		r.gst = gst_check(rates.get(r.gst_hsn_code) or [], r.basic, r.mrp) if r.gst_hsn_code else None
-		r.reasons = reasons_to_look(r, r.basic, r.mrp) if r.lantav_approval == APPROVAL_WAITING else []
-		if r.lantav_approval == APPROVAL_WAITING and r.gst and r.gst["reason"]:
+		r.reasons = reasons_to_look(r, r.basic, r.mrp)
+		if r.gst and r.gst["reason"]:
 			r.reasons.append(r.gst["reason"])
-		if r.change_waiting:
-			r.reasons.append(r.change_waiting)
+		r.decision = decision(r.reasons, r.change_waiting)
 	return rows
 
 
@@ -132,12 +141,9 @@ def overview(item_group=None):
 	waiting = _waiting()
 	groups = {}
 	for r in waiting:
-		g = groups.setdefault(r.item_group, {"item_group": r.item_group, "clean": 0, "look": 0})
-		g["look" if r.reasons else "clean"] += 1
-	shown = [r for r in waiting if not item_group or r.item_group == item_group]
-	clean = [r for r in shown if not r.reasons]
-	look = [r for r in shown if r.reasons]
-	missing = sum(1 for r in waiting if HSN_MISSING in r.reasons)
+		g = groups.setdefault(r.item_group, {"item_group": r.item_group, **dict.fromkeys(DECISIONS, 0)})
+		g[r.decision] += 1
+	shown = {d: [r for r in waiting if r.decision == d and (not item_group or r.item_group == item_group)] for d in DECISIONS}
 	open_notes = frappe.get_all(notes.LOG, filters={"status": "Open"}, order_by="logged_on desc", limit_page_length=SHOW,
 	                            fields=["name", "kind", "item", "lantav_id", "detail", "logged_on"])
 	known = set(frappe.get_all(PRODUCT, filters={"name": ("in", [n.lantav_id for n in open_notes])}, pluck="name")) if open_notes else set()
@@ -145,28 +151,27 @@ def overview(item_group=None):
 		n.known = n.lantav_id in known
 	return {
 		"counts": {
-			"clean": sum(g["clean"] for g in groups.values()),
-			"look": sum(g["look"] for g in groups.values()) - missing,
-			"missing": missing,
+			**{d: sum(g[d] for g in groups.values()) for d in DECISIONS},
 			"approved": frappe.db.count("Item", {"lantav_id": ("is", "set"), "disabled": 0}),
 		},
 		"groups": sorted(groups.values(), key=lambda g: g["item_group"]),
-		"clean": clean[:SHOW], "clean_total": len(clean),
-		"look": look[:SHOW], "look_total": len(look),
+		"lists": {d: {"rows": rows[:SHOW], "total": len(rows)} for d, rows in shown.items()},
 		"open": open_notes, "open_total": frappe.db.count(notes.LOG, {"status": "Open"}),
 		"run": _last_run(),
 	}
 
 
 @frappe.whitelist()
-def clean_names(item_group=None):
-	"""Every clean product, of one type or of all, for "Approve all clean": the page shows only the first ones. approve() checks each again."""
+def names_to_approve(group, item_group=None):
+	"""Every product of one group, of one type or of all, for "Approve all": the page shows only the first ones. approve() checks each again."""
 	_owner_only()
-	clean = [r for r in _waiting() if not r.reasons and (not item_group or r.item_group == item_group)]
+	if group not in (CLEAN, CONFIRM, CHANGE):
+		_refuse("Products with an error are not approved")
+	rows = [r for r in _waiting() if r.decision == group and (not item_group or r.item_group == item_group)]
 	types = {}
-	for r in clean:
+	for r in rows:
 		types[r.item_group] = types.get(r.item_group, 0) + 1
-	return {"names": [r.name for r in clean], "types": [{"item_group": g, "items": n} for g, n in sorted(types.items())]}
+	return {"names": [r.name for r in rows], "types": [{"item_group": g, "items": n} for g, n in sorted(types.items())]}
 
 
 @frappe.whitelist()
@@ -185,6 +190,30 @@ def configuration_view(item_group=None, kind=None, status=None):
 	        "look": sum(x["status"] == configuration.NOT_READY for x in lines), "statuses": [configuration.READY, configuration.NOT_READY],
 	        "items": page, "total": len(shown),
 	        "names": {i: {"name": i, "item": by_name[i].item, "title": by_name[i].item_name, "state": line_state(by_name[i])} for i in linked if i in by_name}}
+
+
+def _open_rows(item_group=None, what=None):
+	"""[(product, what is missing)], approved or waiting; a switched-off one is not asked for."""
+	rows = [(r, missing.what_is_missing(r)) for r in _rows({"item_group": item_group} if item_group else None, more=FITS) if line_state(r) != "Off"]
+	return [(r, m) for r, m in rows if m and (not what or what in m)]
+
+
+@frappe.whitelist()
+def missing_view(item_group=None, what=None):
+	"""Every product with something still to be confirmed, and how often each thing is missing."""
+	_owner_only()
+	rows, shown = _open_rows(item_group), _open_rows(item_group, what)
+	for r, _m in shown[:SHOW]:
+		r.state = line_state(r)
+	return {"types": sorted(set(frappe.get_all(PRODUCT, pluck="item_group", limit_page_length=0))),
+	        "counts": {w: sum(w in m for _r, m in rows) for w in missing.WHAT}, "items": [{"row": r, "missing": m} for r, m in shown[:SHOW]], "total": len(shown)}
+
+
+@frappe.whitelist()
+def missing_sheet(item_group=None, what=None):
+	"""The list as an Excel file, to ask the brand."""
+	_owner_only()
+	build_xlsx_response(missing.sheet(_open_rows(item_group, what)), "To be confirmed")
 
 
 @frappe.whitelist()
@@ -247,17 +276,16 @@ def _last_run():
 
 
 @frappe.whitelist(methods=["POST"])
-def approve(items, looked=0):
-	"""Make the ERPNext items. looked = 0: only clean ones pass (the buttons for many); 1: the owner looked at this one."""
+def approve(items, group=CLEAN):
+	"""Make the ERPNext items, or bring a new price or HSN to them. Only products of the group the owner chose pass, and clean ones; an error never."""
 	_owner_only()
 	names = json.loads(items) if isinstance(items, str) else items
 	if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
 		_refuse("Choose at least one product")
 	if len(names) > AT_ONCE:
 		_refuse(f"At most {AT_ONCE} products in one call")
-	looked = cint(looked)
-	if looked and len(names) > 1:
-		_refuse("Products that need a look are approved one at a time")
+	if group not in (CLEAN, CONFIRM, CHANGE):
+		_refuse("Products with an error are not approved")
 	waiting = {r.name: r for r in _waiting(names)}
 	done, refused = [], []
 	for name in dict.fromkeys(names):
@@ -265,14 +293,14 @@ def approve(items, looked=0):
 		if not row:
 			refused.append({"item": name, "why": "not waiting any more"})
 			continue
-		if row.reasons and (not looked or HSN_MISSING in row.reasons):
-			refused.append({"item": name, "why": ", ".join(row.reasons)})
+		if row.decision == ERROR or row.decision not in (CLEAN, group):
+			refused.append({"item": name, "why": ", ".join([*row.reasons, *filter(None, [row.change_waiting])])})
 			continue
 		frappe.db.savepoint("amv_approve")
 		try:
 			doc = store.get(name)
 			store.put_into_erpnext(doc)
-			notes.note("Approved", "Looked at: " + ", ".join(row.reasons) if row.reasons else "Clean", doc.item, name)
+			notes.note("Approved", "; ".join(filter(None, [row.change_waiting, ", ".join(row.reasons)])) or "Clean", doc.item, name)
 			done.append(name)
 		except (FeedError, frappe.ValidationError) as e:
 			frappe.db.rollback(save_point="amv_approve")

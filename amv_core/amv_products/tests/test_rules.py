@@ -115,6 +115,13 @@ class TestPlanProduct(UnitTestCase):
 		changes, flags = plan_product(known(), new, lambda: True)
 		self.assertEqual((changes, len(flags)), ({"lantav_colour": "Blue"}, 2))
 
+	def test_our_own_number_gives_way_to_the_code(self):
+		"""also when the product stands on a quotation already; its name is still kept"""
+		current = {**known(), "item_code": PIM["lantav_id"]}
+		self.assertEqual(plan_product(current, PIM, lambda: True), ({"item_code": "MAKER-CODE-1"}, []))
+		changes, flags = plan_product(current, {**PIM, "item_name": "New name"}, lambda: True)
+		self.assertEqual((changes, len(flags)), ({"item_code": "MAKER-CODE-1"}, 1))
+
 
 class TestPlanFacts(UnitTestCase):
 	def plan(self, current, **new):

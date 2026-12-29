@@ -15,7 +15,19 @@ const VIEWS = {
 	prices: { title: "Price list", method: "prices_view" }, // the same names as the folders of the feed (owner 29 Dec 2026)
 	hsn: { title: "HSN codes", method: "hsn_view" },
 	configuration: { title: "Product configuration", method: "configuration_view" },
+	missing: { title: "To be confirmed", method: "missing_view" },
 };
+// the groups of the Approvals page, as rules.decision puts them; an error has no button to approve
+const GROUPS = [
+	{ key: "clean", title: "Clean", card: "Clean", all: "Approve all {0} clean", colour: "", note: "Nothing is missing.",
+		ask: "Approve all {0} clean products? They become items in ERPNext." },
+	{ key: "confirm", title: "To be confirmed", card: "To be confirmed", all: "Approve all {0} to be confirmed", colour: "orange",
+		note: "Something is not known yet, such as a code or a price. They may go on a quotation with this mark; an order or invoice waits for the code and price.",
+		ask: "Approve all {0} products to be confirmed? They become items in ERPNext and keep their mark." },
+	{ key: "change", title: "New price or HSN", card: "New price or HSN", all: "Approve all {0} changes", colour: "blue", note: "Items already in ERPNext: the new figure counts once you approve it.",
+		ask: "Bring all {0} new prices and HSN codes into ERPNext?" },
+	{ key: "error", title: "Error", card: "Error, cannot be approved", colour: "red", note: "A figure cannot be right. It is corrected in the product folder and sent again." },
+];
 
 class ProductDesk {
 	constructor(wrapper) {
@@ -25,6 +37,7 @@ class ProductDesk {
 		this.hsn = { hsn: "", status: "" };
 		this.price_group = "";
 		this.conf = { item_group: "", kind: "", status: "" };
+		this.miss = { item_group: "", what: "" };
 		this.path = [];
 		// the views share this page: a click in the left menu changes only the end of the address
 		frappe.router.on("change", () => {
@@ -50,7 +63,7 @@ class ProductDesk {
 			.product-desk .pd-list { list-style: none; margin: 0; padding: 0; }
 			.product-desk summary { cursor: pointer; }
 			.product-desk .pd-pic { width: 56px; height: 56px; object-fit: contain; float: left; margin: 0 10px 0 0; border-radius: 4px; background: var(--subtle-fg); }
-			.product-desk .pd-nopic { display: inline-block; width: 56px; height: 56px; float: left; margin: 0 10px 0 0; border-radius: 4px; border: 1px dashed var(--border-color); color: var(--text-muted); font-size: 10px; line-height: 56px; text-align: center; }
+			.product-desk .pd-nopic { display: inline-block; width: 56px; height: 56px; float: left; margin: 0 10px 0 0; border-radius: 4px; border: 1px dashed var(--border-color); color: var(--text-muted); font-size: 10px; line-height: 13px; padding: 14px 4px 0; text-align: center; }
 		</style>`).appendTo(this.$body);
 		this.$content = $("<div></div>").appendTo(this.$body);
 		this.bind();
@@ -71,12 +84,12 @@ class ProductDesk {
 	load() {
 		const view = (this.view = this.route_view());
 		const args = { approvals: { item_group: this.group }, products: { path: JSON.stringify(this.path) }, hsn: this.hsn, prices: { item_group: this.price_group },
-			configuration: this.conf }[view];
+			configuration: this.conf, missing: this.miss }[view];
 		this.page.set_title(__(VIEWS[view].title));
 		return this.call(VIEWS[view].method, args).then((data) => {
 			if (!data || view !== this.view) return; // another view was opened meanwhile
 			this.data = data;
-			const draw = { products: "draw_products", hsn: "draw_hsn", prices: "draw_prices", configuration: "draw_configuration" }[view];
+			const draw = { products: "draw_products", hsn: "draw_hsn", prices: "draw_prices", configuration: "draw_configuration", missing: "draw_missing" }[view];
 			if (draw) return this.$content.html(this[draw]());
 			// the last product of a type was approved: that type is gone from the list, so show all types again
 			if (this.group && !data.groups.some((g) => g.item_group === this.group)) {
@@ -94,7 +107,7 @@ class ProductDesk {
 	}
 
 	money(value) {
-		return value ? "₹" + Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : __("On request");
+		return value ? "₹" + Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : __("to be confirmed");
 	}
 
 	when(value) {
@@ -109,7 +122,7 @@ class ProductDesk {
 	// owner 22 Dec 2026: one row per code - the product's picture, then "<product> <variant> (<colour>)", e.g. "Alpha Small bench (Light Brown)", the code under it,
 	// and price, MRP, HSN, GST and the approval on the same row. Rows come sorted by product, so a product's codes stand together.
 	name_cell(row) {
-		const code = row.item_code === row.lantav_id ? __("no brand code yet") : row.item_code;
+		const code = row.item_code === row.lantav_id ? __("{0}, code to be confirmed", [row.lantav_id]) : row.item_code;
 		// the variant's own name says its type (book 6, owner 22 Dec 2026: "6 seater dining table"), so the page adds nothing
 		const variant = row.lantav_accessory ? "" : (row.lantav_variant || "");
 		const what = [variant, row.lantav_part].filter(Boolean).join(" ");
@@ -120,7 +133,7 @@ class ProductDesk {
 
 	// owner 22 Dec 2026 "only product get pictures": the product's picture from the PIM, on the product's row only
 	picture(src) {
-		return src ? `<img class="pd-pic" src="${this.esc(src)}" alt="" loading="lazy">` : `<span class="pd-nopic">${__("no picture")}</span>`;
+		return src ? `<img class="pd-pic" src="${this.esc(src)}" alt="" loading="lazy">` : `<span class="pd-nopic">${__("picture to follow")}</span>`;
 	}
 
 	hsn_cell(row) {
@@ -154,10 +167,9 @@ class ProductDesk {
 		const card = (label, value) => `<div class="pd-card"><span class="text-muted">${label}</span><b>${this.esc(value)}</b></div>`;
 		this.$content.html(`
 			<div class="pd-cards">
-				${card(__("Clean, to approve"), d.counts.clean)}${card(__("Need a look"), d.counts.look)}
-				${card(__("HSN missing"), d.counts.missing)}${card(__("Switched on"), d.counts.approved)}
+				${GROUPS.map((g) => card(__(g.card), d.counts[g.key])).join("")}${card(__("Switched on"), d.counts.approved)}
 			</div>
-			${this.draw_run()}${this.draw_clean()}${this.draw_look()}${this.draw_one()}${this.draw_open()}`);
+			${this.draw_run()}${this.draw_types()}${GROUPS.map((g) => this.draw_group(g)).join("")}${this.draw_one()}${this.draw_open()}`);
 	}
 
 	button(action, label, item) {
@@ -189,7 +201,7 @@ class ProductDesk {
 				{ label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") }, { label: __("Status") }],
 			e.rows.map((r) => `<tr><td>${this.picture(r.image)}${this.esc(r.lantav_variant)}</td><td>${this.esc(r.lantav_colour)}</td>
 				<td><a href="${this.link(r)}">${this.esc(r.item_code)}</a>
-				${r.item_code === r.lantav_id ? `<span class="pd-sub">${__("our own ID, no brand code yet")}</span>` : ""}</td>
+				${r.item_code === r.lantav_id ? `<span class="pd-sub">${__("our own number, code to be confirmed")}</span>` : ""}</td>
 				<td class="pd-num">${this.money(r.basic)}</td><td class="pd-num">${r.mrp ? this.money(r.mrp) : "-"}</td><td>${this.hsn_cell(r)}</td>
 				<td><span class="indicator-pill ${colour[r.state]} no-indicator-dot">${__(r.state)}</span></td></tr>`))}</div>`).join("");
 	}
@@ -270,38 +282,50 @@ class ProductDesk {
 				|| `<p class="text-muted">${__("No product to show.")}</p>`}${this.more(d.items.length, d.total)}`;
 	}
 
-	draw_clean() {
+	draw_types() {
 		const d = this.data;
-		const options = [`<option value="">${__("Every type")}</option>`]
-			.concat(d.groups.map((g) => `<option value="${this.esc(g.item_group)}" ${g.item_group === this.group ? "selected" : ""}>
-				${this.esc(g.item_group)} (${g.clean} ${__("clean")}, ${g.look} ${__("to look at")})</option>`)).join("");
-		const heads = [{ html: `<input type="checkbox" class="pd-all" checked aria-label="${__("Tick all")}">` }, { label: __("Product") },
-			{ label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") }, { label: __("GST") }];
-		const rows = d.clean.map((r) => `<tr>
-			<td><input type="checkbox" class="pd-tick" checked data-item="${this.esc(r.name)}" aria-label="${this.esc(r.item_name)}"></td>
-			<td>${this.name_cell(r)}</td><td class="pd-num">${this.money(r.basic)}</td><td class="pd-num">${this.money(r.mrp)}</td>
-			<td>${this.hsn_cell(r)}</td><td>${this.gst_cell(r)}</td></tr>`);
-		return `<div class="pd-part"><div class="pd-head"><h4>${__("Clean")}</h4><div class="pd-tools">
-			<select class="form-control input-sm pd-group" style="width:auto" aria-label="${__("Type")}">${options}</select>
-			${rows.length ? `<button class="btn btn-default btn-sm pd-approve">${__("Approve ticked")}</button>
-			<button class="btn btn-primary btn-sm pd-approve-all">${__("Approve all {0} clean", [d.clean_total])}</button>` : ""}</div></div>
-			${rows.length ? this.table(heads, rows) + this.more(rows.length, d.clean_total) : `<p class="text-muted">${__("No clean product is waiting.")}</p>`}</div>`;
+		if (!d.groups.length) return "";
+		const total = (g) => GROUPS.reduce((n, x) => n + g[x.key], 0);
+		return `<div class="pd-head" style="margin:15px 0 0"><span class="text-muted">${__("Waiting for you")}</span><div class="pd-tools">
+			<select class="form-control input-sm pd-group" style="width:auto" aria-label="${__("Type")}"><option value="">${__("Every type")}</option>
+			${d.groups.map((g) => `<option value="${this.esc(g.item_group)}" ${g.item_group === this.group ? "selected" : ""}>${this.esc(g.item_group)} (${total(g)})</option>`).join("")}</select></div></div>`;
 	}
 
-	draw_look() {
-		const d = this.data;
-		const rows = d.look.map((r) => `<tr><td>${this.name_cell(r)}</td><td class="pd-num">${this.money(r.basic)}</td>
-			<td class="pd-num">${r.mrp ? this.money(r.mrp) : "-"}</td><td>${this.hsn_cell(r)}</td><td>${this.gst_cell(r)}</td>
-			<td>${r.reasons.map((x) => `<span class="indicator-pill orange no-indicator-dot">${this.esc(x)}</span>`).join(" ")}
-			<span class="pd-sub">${this.esc(r.lantav_source_note)}</span></td>
-			<td class="pd-num">${r.gst_hsn_code ? `<button class="btn btn-default btn-xs pd-one" data-item="${this.esc(r.name)}">${__("Approve")}</button>`
-				: this.button("sethsn", __("Set HSN"), r.name)}</td></tr>`);
-		return `<div class="pd-part"><div class="pd-head"><h4>${__("Need a look")}</h4></div>${rows.length
-			? this.table([{ label: __("Product") }, { label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") },
-				{ label: __("GST") }, { label: __("Why") }, { label: "" }], rows) + this.more(rows.length, d.look_total)
-			: `<p class="text-muted">${__("Nothing to look at.")}</p>`}</div>`;
+	// one group of rules.decision: ticked by default, approved together; an error only says what is wrong
+	draw_group(g) {
+		const { rows, total } = this.data.lists[g.key], error = g.key === "error";
+		if (!rows.length && g.key !== "clean") return "";
+		const heads = [...(error ? [] : [{ html: `<input type="checkbox" class="pd-all" checked aria-label="${__("Tick all")}">` }]), { label: __("Product") },
+			{ label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") }, { label: __("GST") },
+			...(g.key === "clean" ? [] : [{ label: error ? __("What is wrong") : g.key === "change" ? __("New") : __("Not known yet") }]), ...(error ? [{ label: "" }] : [])];
+		const lines = rows.map((r) => `<tr>${error ? "" : `<td><input type="checkbox" class="pd-tick" checked data-item="${this.esc(r.name)}" aria-label="${this.esc(r.item_name)}"></td>`}
+			<td>${this.name_cell(r)}</td><td class="pd-num">${this.money(r.basic)}</td><td class="pd-num">${r.mrp ? this.money(r.mrp) : "-"}</td>
+			<td>${this.hsn_cell(r)}</td><td>${this.gst_cell(r)}</td>
+			${g.key === "clean" ? "" : `<td>${r.change_waiting ? `<div>${this.esc(r.change_waiting)}</div>` : ""}${r.reasons.map((x) => `<span class="indicator-pill ${error ? "red" : "orange"} no-indicator-dot">${this.esc(__(x))}</span>`).join(" ")}
+				<span class="pd-sub">${this.esc(r.lantav_source_note)}</span></td>`}
+			${error ? `<td class="pd-num">${r.gst_hsn_code ? this.button("correction", __("Suggest a correction"), r.name) : this.button("sethsn", __("Set HSN"), r.name)}</td>` : ""}</tr>`);
+		return `<div class="pd-part" data-group="${g.key}"><div class="pd-head"><h4>${__(g.title)}</h4>${rows.length && !error ? `<div class="pd-tools">
+			<button class="btn btn-default btn-sm pd-approve">${__("Approve ticked")}</button>
+			<button class="btn btn-primary btn-sm pd-approve-all">${__(g.all, [total])}</button></div>` : ""}</div>
+			${rows.length ? `<p class="text-muted">${__(g.note)}</p>${this.table(heads, lines)}${this.more(rows.length, total)}` : `<p class="text-muted">${__("No clean product is waiting.")}</p>`}</div>`;
 	}
 
+	// what is still to be asked or added, also on products that are items already
+	draw_missing() {
+		const d = this.data, colour = { On: "green", Waiting: "orange" };
+		const card = ([what, n]) => `<div class="pd-card"><span class="text-muted">${this.esc(__(what))}</span><b>${this.esc(n)}</b></div>`;
+		const rows = d.items.map(({ row: r, missing }) => `<tr><td>${this.name_cell(r)}</td><td>${this.esc(r.lantav_size)}</td>
+			<td>${missing.map((m) => `<span class="indicator-pill orange no-indicator-dot">${this.esc(__(m))}</span>`).join(" ")}<span class="pd-sub">${this.esc(r.lantav_note)}</span></td>
+			<td><span class="indicator-pill ${colour[r.state]} no-indicator-dot">${__(r.state)}</span></td></tr>`);
+		return `<div class="pd-cards">${Object.entries(d.counts).filter(([, n]) => n).map(card).join("")}</div>
+			<div class="pd-part"><div class="pd-head"><h4>${__("{0} products", [d.total])}</h4><div class="pd-tools">
+			<select class="form-control input-sm pd-miss" data-key="what" style="width:auto" aria-label="${__("What is missing")}">${this.options(__("Everything missing"), Object.keys(d.counts), this.miss.what)}</select>
+			<select class="form-control input-sm pd-miss" data-key="item_group" style="width:auto" aria-label="${__("Type")}">${this.options(__("Every type"), d.types, this.miss.item_group)}</select>
+			${rows.length ? `<button class="btn btn-default btn-sm pd-sheet">${__("Download as Excel")}</button>` : ""}</div></div>
+			<p class="text-muted">${__("The answer goes into the product folder and is sent again; then the mark goes.")}</p>
+			${rows.length ? this.table([{ label: __("Product") }, { label: __("Size (cm)") }, { label: __("To be confirmed") }, { label: __("Status") }], rows) + this.more(rows.length, d.total)
+				: `<p class="text-muted">${__("Nothing is missing.")}</p>`}</div>`;
+	}
 	draw_one() {
 		return `<div class="pd-part"><div class="pd-head"><h4>${__("Work on one product")}</h4></div><div class="pd-tools">
 			${this.button("correction", __("Suggest a correction"))}${this.button("off", __("Switch off"))}${this.button("again", __("Put back to waiting"))}
@@ -334,11 +358,12 @@ class ProductDesk {
 	bind() {
 		const on = (event, selector, fn) => this.$content.on(event, selector, (e) => fn($(e.currentTarget)));
 		on("change", ".pd-group", ($e) => { this.group = $e.val(); this.load(); });
-		on("change", ".pd-all", ($e) => this.$content.find(".pd-tick").prop("checked", $e.prop("checked")));
-		on("click", ".pd-approve", () => this.approve_ticked());
-		on("click", ".pd-approve-all", () => this.approve_all());
+		on("change", ".pd-all", ($e) => $e.closest(".pd-part").find(".pd-tick").prop("checked", $e.prop("checked")));
+		on("click", ".pd-approve", ($e) => this.approve_ticked($e));
+		on("click", ".pd-approve-all", ($e) => this.approve_all($e));
+		on("change", ".pd-miss", ($e) => { this.miss[$e.attr("data-key")] = $e.val(); this.load(); });
+		on("click", ".pd-sheet", () => this.download_sheet());
 		on("change", ".pd-conf", ($e) => { this.conf[$e.attr("data-key")] = $e.val(); this.load(); });
-		on("click", ".pd-one", ($e) => this.approve_one($e.attr("data-item")));
 		on("click", ".pd-close", ($e) => this.close_note($e.attr("data-note")));
 		on("click", "[data-action]", ($e) => this.one_product($e.attr("data-action"), $e.attr("data-item")));
 		on("change", ".pd-price-group", ($e) => { this.price_group = $e.val(); this.load(); });
@@ -356,28 +381,28 @@ class ProductDesk {
 		});
 	}
 
-	approve_ticked() {
-		const items = this.$content.find(".pd-tick:checked").map((_i, e) => $(e).attr("data-item")).get();
+	approve_ticked($e) {
+		const $part = $e.closest(".pd-part"), items = $part.find(".pd-tick:checked").map((_i, e) => $(e).attr("data-item")).get();
 		if (!items.length) return frappe.show_alert({ message: __("Tick at least one product"), indicator: "orange" });
-		frappe.confirm(__("Approve {0} ticked products? They become items in ERPNext.", [items.length]), () => this.approve_many(items));
+		frappe.confirm(__("Approve {0} ticked products?", [items.length]), () => this.approve_many(items, $part.attr("data-group")));
 	}
 
-	// every clean product, also those the page has no room for; with a type chosen, only that type
-	async approve_all() {
-		const all = await this.call("clean_names", { item_group: this.group }, __("Counting"));
+	// every product of the group, also those the page has no room for; with a type chosen, only that type
+	async approve_all($e) {
+		const group = GROUPS.find((g) => g.key === $e.closest(".pd-part").attr("data-group"));
+		const all = await this.call("names_to_approve", { group: group.key, item_group: this.group }, __("Counting"));
 		if (!all || !all.names.length) return this.load();
 		const types = all.types.map((t) => `<li>${this.esc(t.item_group)}: ${this.esc(t.items)}</li>`).join("");
-		frappe.confirm(`${__("Approve all {0} clean products? They become items in ERPNext.", [all.names.length])}<ul style="margin-top:10px">${types}</ul>`,
-			() => this.approve_many(all.names));
+		frappe.confirm(`${__(group.ask, [all.names.length])}<ul style="margin-top:10px">${types}</ul>`, () => this.approve_many(all.names, group.key));
 	}
 
 	// 50 in one call; if one call fails, what was approved before it stays and is shown
-	async approve_many(items) {
+	async approve_many(items, group) {
 		const done = [], refused = [], title = __("Approving");
 		try {
 			for (let i = 0; i < items.length; i += 50) {
 				if (items.length > 50) frappe.show_progress(title, i, items.length, __("{0} of {1}. Keep this page open.", [i, items.length]));
-				const r = await this.call("approve", { items: JSON.stringify(items.slice(i, i + 50)) }, items.length > 50 ? "" : title);
+				const r = await this.call("approve", { items: JSON.stringify(items.slice(i, i + 50)), group }, items.length > 50 ? "" : title);
 				if (!r) break;
 				done.push(...r.approved);
 				refused.push(...r.refused);
@@ -388,13 +413,9 @@ class ProductDesk {
 		}
 	}
 
-	approve_one(item) {
-		const row = this.data.look.find((r) => r.name === item);
-		const why = row.reasons.map((x) => this.esc(x)).join(", ");
-		frappe.confirm(`${this.esc(row.item_name)}<br>${why}<br><br>${__("Approve it anyway?")}`, () =>
-			this.call("approve", { items: JSON.stringify([item]), looked: 1 }, __("Approving")).then((r) => r && this.after_approve(r.approved, r.refused)));
+	download_sheet() {
+		window.open(`/api/method/amv_core.amv_products.products.missing_sheet?${new URLSearchParams(this.miss)}`);
 	}
-
 	after_approve(done, refused) {
 		if (done.length) frappe.show_alert({ message: __("{0} approved, now in ERPNext", [done.length]), indicator: "green" });
 		if (refused.length) {

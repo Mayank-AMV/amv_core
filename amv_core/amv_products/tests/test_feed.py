@@ -40,6 +40,10 @@ def facts(**changes):
 	}
 
 
+def both(rate, valid_from):
+	return [{"kind": "basic", "rate": rate, "valid_from": valid_from}, {"kind": "mrp", "rate": round(rate * 1.18, 2), "valid_from": valid_from}]
+
+
 def basic(rate, valid_from):
 	return [{"kind": "basic", "rate": rate, "valid_from": valid_from}]
 
@@ -114,8 +118,12 @@ class TestFromThePim(ProductTest):
 	def test_code_arrives_later(self):
 		take(line(item_code=ID))
 		take_facts(facts())
-		products.approve([ID], looked=1)
+		self.assertEqual(products.approve([ID], "confirm")["approved"], [ID])
+		row = frappe.new_doc("Quotation Item")  # on a quotation already: the code still takes the place of our own number
+		row.update({"parent": "ZZ-AMVTEST", "parenttype": "Quotation", "parentfield": "items", "item_code": ID})
+		row.db_insert()
 		r = take(line())
+		self.assertEqual(frappe.db.get_value("Quotation Item", row.name, "item_code"), CODE)
 		self.assertEqual(r["item"], CODE)
 		self.assertFalse(frappe.db.exists("Item", ID))
 		self.assertEqual((self.value("item_code"), self.value("lantav_id"), self.value("disabled")), (CODE, ID, 0))
@@ -200,13 +208,15 @@ class TestHsnAndPrices(ProductTest):
 	def test_change_of_an_approved_product_waits(self):
 		self.approved()
 		self.assertEqual(self.product("to_decide"), 0)
-		r = take_facts(facts(gst_hsn_code="94017100", prices=basic(110, "2026-12-01")))
+		r = take_facts(facts(gst_hsn_code="94017100", prices=both(110, "2026-12-01")))
 		self.assertIn("HSN 94016100 -> 94017100", r["waiting"])
 		self.assertIn("Price 100.00 -> 110.00 from 2026-12-01", r["waiting"])
 		self.assertEqual((self.value("gst_hsn_code"), self.rates(), self.product("to_decide")), ("94016100", [100], 1))
-		self.assertEqual(take_facts(facts(gst_hsn_code="94017100", prices=basic(110, "2026-12-01")))["result"], "unchanged")
-		self.assertEqual(products.approve([ID])["approved"], [])
-		self.assertEqual(products.approve([ID], looked=1)["approved"], [ID])
+		self.assertEqual(take_facts(facts(gst_hsn_code="94017100", prices=both(110, "2026-12-01")))["result"], "unchanged")
+		page = products.overview("ZZ AMV test group")["lists"]["change"]["rows"]
+		self.assertEqual([(x.name, x.gst_hsn_code, x.basic, x.reasons) for x in page], [(ID, "94017100", 110, [])])
+		self.assertEqual((products.approve([ID])["approved"], products.approve([ID], "confirm")["approved"]), ([], []))
+		self.assertEqual(products.approve([ID], "change")["approved"], [ID])
 		self.assertEqual((self.value("gst_hsn_code"), self.rates(), self.product("to_decide")), ("94017100", [100, 110], 0))
 
 	def test_a_change_taken_back_waits_no_more(self):
@@ -215,6 +225,21 @@ class TestHsnAndPrices(ProductTest):
 		self.assertEqual(self.product("to_decide"), 1)
 		take_facts(facts())
 		self.assertEqual((self.product("to_decide"), self.rates()), (0, [100]))
+
+	def test_a_new_price_that_cannot_be_right_is_never_approved(self):
+		self.approved()
+		take_facts(facts(prices=basic(11, "2026-12-01")))
+		self.assertEqual([x.name for x in products.overview("ZZ AMV test group")["lists"]["error"]["rows"]], [ID])
+		self.assertEqual((products.approve([ID], "change")["approved"], self.rates()), ([], [100]))
+
+	def test_first_price_comes_later(self):
+		take(line())
+		take_facts(facts(lantav_price_status="On request", prices=[]))
+		self.assertEqual(products.approve([ID], "confirm")["approved"], [ID])
+		self.assertEqual((self.rates(), self.value("lantav_price_status")), ([], "On request"))
+		take_facts(facts())
+		self.assertEqual(products.approve([ID], "change")["approved"], [ID])
+		self.assertEqual((self.rates(), self.value("lantav_price_status"), self.product("to_decide")), ([100], "Price list", 0))
 
 	def test_older_price_list_is_flagged(self):
 		take(line())

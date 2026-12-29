@@ -8,7 +8,7 @@ from frappe.tests import UnitTestCase
 from amv_core.amv_ai_approvals.ai_requests import ai_user
 from amv_core.amv_products.approvals import PRODUCTS_CARD, PRODUCTS_PAGE
 from amv_core.amv_ai_approvals.constants import AI_APPROVALS, NEVER_TYPES, SITE_KIND_KEY
-from amv_core.amv_products import feed, notes, products
+from amv_core.amv_products import feed, notes, order_stop, products
 from amv_core.amv_products.store import PRODUCT
 from amv_core.amv_products.tests.test_feed import CODE, ID, ProductTest, facts, line
 
@@ -22,11 +22,11 @@ class TestPageParts(UnitTestCase):
 		                       order_by="idx", limit_page_length=1)[0]
 		self.assertEqual((first.link_type, first.link_to), ("Page", PRODUCTS_PAGE))
 		labels = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "parenttype": "Sidebar"}, pluck="label", order_by="idx")
-		self.assertEqual(labels, ["Approvals", "Products", "Price list", "HSN codes", "Product configuration", "History"])
+		self.assertEqual(labels, ["Approvals", "Products", "Price list", "HSN codes", "Product configuration", "To be confirmed", "History"])
 		# a web address in the menu opens a new tab: every line links to a page or a record type (21 Dec 2026)
 		self.assertFalse(frappe.db.exists("Sidebar Item", {"parent": "AMV Products", "parenttype": "Sidebar", "link_type": "URL"}))
 		routes = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "link_to": PRODUCTS_PAGE}, pluck="route", order_by="idx")
-		self.assertEqual([r or "" for r in routes], ["", "products", "prices", "hsn", "configuration"])
+		self.assertEqual([r or "" for r in routes], ["", "products", "prices", "hsn", "configuration", "missing"])
 		self.assertTrue(frappe.db.exists("Number Card", PRODUCTS_CARD))
 		self.assertIn("Products to approve", frappe.get_all("Sidebar Item", filters={"parent": AI_APPROVALS, "parenttype": "Sidebar"}, pluck="label"))
 
@@ -79,7 +79,7 @@ class TestProducts(ProductTest):
 	def test_clean_product_becomes_an_item(self):
 		self.ready()
 		page = products.overview("ZZ AMV test group")
-		self.assertEqual([(r.name, r.basic, r.mrp) for r in page["clean"]], [(ID, 100, 118)])
+		self.assertEqual([(r.name, r.basic, r.mrp) for r in page["lists"]["clean"]["rows"]], [(ID, 100, 118)])
 		self.assertFalse(frappe.db.exists("Item", CODE))
 		self.assertEqual(products.approve([ID]), {"approved": [ID], "refused": []})
 		item = frappe.get_doc("Item", CODE)
@@ -92,12 +92,12 @@ class TestProducts(ProductTest):
 
 	def test_gst_column(self):
 		self.ready()
-		row = products.overview("ZZ AMV test group")["clean"][0]
+		row = products.overview("ZZ AMV test group")["lists"]["clean"]["rows"][0]
 		self.assertEqual((row.gst["rate"], row.gst["implied"], row.gst["fits"]), ("18 %", 18.0, True))
 		with patch.object(products, "_gst_rates", lambda codes: {c: [] for c in codes}):
-			self.assertEqual(products.overview("ZZ AMV test group")["look"][0].reasons, ["No GST rate on the HSN"])
+			self.assertEqual(products.overview("ZZ AMV test group")["lists"]["error"]["rows"][0].reasons, ["No GST rate on the HSN"])
 			self.assertEqual(products.approve([ID])["refused"], [{"item": ID, "why": "No GST rate on the HSN"}])
-			self.assertEqual(products.approve([ID], looked=1)["approved"], [ID])
+			self.assertEqual(products.approve([ID], "confirm")["approved"], [])
 
 	def test_mrp_that_does_not_fit_the_gst(self):
 		self.ready(prices=[{"kind": "basic", "rate": 100, "valid_from": "2026-11-04"}, {"kind": "mrp", "rate": 112, "valid_from": "2026-11-04"}])
@@ -106,15 +106,47 @@ class TestProducts(ProductTest):
 	def test_without_hsn_never(self):
 		feed.take(line())
 		page = products.overview("ZZ AMV test group")
-		self.assertIn("HSN missing", page["look"][0].reasons)
-		self.assertGreaterEqual(page["counts"]["missing"], 1)
-		self.assertEqual(products.approve([ID], looked=1)["approved"], [])
+		self.assertIn("HSN missing", page["lists"]["error"]["rows"][0].reasons)
+		self.assertGreaterEqual(page["counts"]["error"], 1)
+		self.assertEqual(products.approve([ID], "confirm")["approved"], [])
+		self.assertRaises(frappe.ValidationError, products.approve, [ID], "error")
 		self.assertFalse(frappe.db.exists("Item", CODE))
 
-	def test_doubtful_product_needs_a_look(self):
+	def test_not_known_yet_is_approved_as_its_own_group(self):
 		self.ready(lantav_hsn_status="Estimated")
 		self.assertEqual(products.approve([ID])["refused"], [{"item": ID, "why": "HSN estimated"}])
-		self.assertEqual(products.approve([ID], looked=1)["approved"], [ID])
+		self.assertEqual(products.names_to_approve("confirm", "ZZ AMV test group")["names"], [ID])
+		self.assertRaises(frappe.ValidationError, products.names_to_approve, "error")
+		self.assertEqual(products.approve([ID], "confirm")["approved"], [ID])
+
+	def test_without_code_and_price_it_enters_with_our_own_number(self):
+		feed.take(line(item_code=ID))
+		feed.take_facts(facts(lantav_supply_status="Ask Interio", lantav_price_status="On request", prices=[]))
+		self.assertEqual(products.approve([ID], "confirm")["approved"], [ID])
+		self.assertEqual((self.value("lantav_supply_status", ID), self.value("disabled", ID), frappe.db.count("Item Price", {"item_code": ID})), ("Ask Interio", 0, 0))
+		view = products.missing_view("ZZ AMV test group")
+		self.assertEqual([(x["row"].name, x["row"].state, x["missing"]) for x in view["items"]], [(ID, "On", ["Code", "Price", "Picture"])])
+		self.assertEqual((view["counts"]["Price"], products.missing_view("ZZ AMV test group", "Size")["items"]), (1, []))
+		products.missing_sheet("ZZ AMV test group")
+		self.assertEqual((frappe.response["type"], frappe.response["filecontent"][:2]), ("binary", b"PK"))
+
+	def test_order_and_invoice_wait_for_the_code_and_price(self):
+		feed.take(line(item_code=ID))
+		feed.take_facts(facts(lantav_supply_status="Ask Interio", lantav_price_status="On request", prices=[]))
+		products.approve([ID], "confirm")
+		for doctype, price in (("Sales Order", True), ("Sales Invoice", True), ("Purchase Order", False)):
+			self.assertIn("amv_core.amv_products.order_stop.check", frappe.get_hooks("doc_events")[doctype]["validate"])
+			doc = frappe.new_doc(doctype)
+			doc.append("items", {"item_code": ID, "item_name": "ZZ bench", "qty": 1, "rate": 0})
+			with self.assertRaises(frappe.ValidationError) as stop:
+				order_stop.check(doc)
+			self.assertIn("ZZ bench: the code is to be confirmed", str(stop.exception))
+			self.assertEqual("the price is to be confirmed" in str(stop.exception), price)
+		feed.take(line())
+		feed.take_facts(facts())  # code and price have come
+		doc = frappe.new_doc("Sales Order")
+		doc.append("items", {"item_code": CODE, "qty": 1, "rate": 100})
+		order_stop.check(doc)
 
 	def test_no_second_item_with_the_same_code(self):
 		self.ready()
@@ -229,16 +261,16 @@ class TestProducts(ProductTest):
 
 	def test_all_clean_together(self):
 		self.ready()
-		every, one = products.clean_names(), products.clean_names("ZZ AMV test group")
+		every, one = products.names_to_approve("clean"), products.names_to_approve("clean", "ZZ AMV test group")
 		self.assertIn(ID, every["names"])
 		self.assertEqual((one["names"], one["types"]), ([ID], [{"item_group": "ZZ AMV test group", "items": 1}]))
 		self.assertEqual(sum(t["items"] for t in every["types"]), len(every["names"]))
 		self.assertEqual(products.approve(one["names"])["approved"], [ID])
-		self.assertNotIn(ID, products.clean_names()["names"])
+		self.assertNotIn(ID, products.names_to_approve("clean")["names"])
 
 	def test_doubtful_ones_are_not_among_all_clean(self):
 		self.ready(lantav_hsn_status="Estimated")
-		self.assertNotIn(ID, products.clean_names()["names"])
+		self.assertNotIn(ID, products.names_to_approve("clean")["names"])
 
 	def test_configuration_view(self):
 		self.approved()
@@ -299,6 +331,9 @@ class TestProducts(ProductTest):
 			frappe.set_user(user)
 			self.assertRaises(frappe.PermissionError, products.overview)
 			self.assertRaises(frappe.PermissionError, products.approve, [ID])
+			self.assertRaises(frappe.PermissionError, products.names_to_approve, "clean")
+			self.assertRaises(frappe.PermissionError, products.missing_view)
+			self.assertRaises(frappe.PermissionError, products.missing_sheet)
 			self.assertRaises(frappe.PermissionError, products.set_hsn, "94016100", "by hand", ID)
 			self.assertRaises(frappe.PermissionError, products.confirm_hsn, ID, "94016100", "bill 1")
 		frappe.set_user("Administrator")

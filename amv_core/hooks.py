@@ -175,7 +175,13 @@ doc_events = {
 		"before_update_after_submit": "amv_core.amv_selling.quotation.keep_submitted",
 	},
 	"Sales Order": {
-		"validate": "amv_core.amv_selling.options.check_order",
+		"validate": ["amv_core.amv_selling.options.check_order", "amv_core.amv_products.order_stop.check"],
+	},
+	"Sales Invoice": {
+		"validate": "amv_core.amv_products.order_stop.check",
+	},
+	"Purchase Order": {
+		"validate": "amv_core.amv_products.order_stop.check",
 	},
 }
 

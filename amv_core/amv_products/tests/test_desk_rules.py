@@ -11,6 +11,7 @@ from amv_core.amv_products.rules import (
 	clean_hsn,
 	clean_reason,
 	current_price,
+	decision,
 	gst_check,
 	line_state,
 	price_story,
@@ -29,24 +30,34 @@ class TestDeskRules(UnitTestCase):
 		self.assertEqual(reasons_to_look(GOOD, 100, 118), [])
 		for status in ("Confirmed", "Set by hand"):
 			self.assertEqual(reasons_to_look({**GOOD, "lantav_hsn_status": status}, 100, 100), [])
-		self.assertEqual(reasons_to_look({"item_code": "MAKER-1", "lantav_id": "ABC-V1"}, None, None), ["HSN missing", "No supply status", "No price"])
+		self.assertEqual(reasons_to_look({"item_code": "MAKER-1", "lantav_id": "ABC-V1"}, None, None), ["HSN missing", "No supply status", "Price to be confirmed"])
 
 	def test_every_reason(self):
 		for change, basic, mrp, reason in (
 			({"lantav_supply_status": "Doubt"}, 100, 118, "Code not sure"),
-			({"lantav_supply_status": "Ask Interio"}, 100, 118, "Ask Interio"),
+			({"lantav_supply_status": "Ask Interio"}, 100, 118, "Code to be confirmed"),
 			({"lantav_supply_status": None}, 100, 118, "No supply status"),
 			({"gst_hsn_code": ""}, 100, 118, "HSN missing"),
-			({"item_code": "ABC-V1"}, 100, 118, "No brand code"),
+			({"item_code": "ABC-V1"}, 100, 118, "Code to be confirmed"),
 			({"lantav_hsn_status": "Estimated"}, 100, 118, "HSN estimated"),
 			({"lantav_hsn_status": None}, 100, 118, "HSN estimated"),
-			({"lantav_price_status": "On request"}, None, None, "No price"),
-			({}, None, 118, "No price"),
+			({"lantav_price_status": "On request"}, None, None, "Price to be confirmed"),
+			({}, None, 118, "Price to be confirmed"),
 			({"lantav_price_status": "Provisional"}, 100, 118, "Price provisional"),
 			({}, 100, None, "No MRP"),
 			({}, 100, 99, "MRP lower than price"),
 		):
 			self.assertEqual(reasons_to_look({**GOOD, **change}, basic, mrp), [reason], change)
+
+	def test_the_group_of_a_line(self):
+		self.assertEqual(decision([]), "clean")
+		for reasons in (["Code to be confirmed", "Price to be confirmed"], ["Code not sure"], ["HSN estimated"], ["Price provisional"]):
+			self.assertEqual(decision(reasons), "confirm", reasons)
+		# not known yet is no mistake; a figure that cannot be right is, whatever else stands on the line
+		for wrong in ("HSN missing", "No supply status", "No MRP", "MRP lower than price", GST_NO_RATE, "MRP does not fit GST 18 %"):
+			self.assertEqual(decision(["Code to be confirmed", wrong]), "error", wrong)
+			self.assertEqual(decision([wrong], "Price 100.00 -> 10.00"), "error", wrong)
+		self.assertEqual((decision([], "HSN a -> b"), decision(["HSN estimated"], "HSN a -> b")), ("change", "change"))
 
 	def test_price_of_today(self):
 		rows = [{"rate": 110, "valid_from": "2027-01-01"}, {"rate": 100, "valid_from": "2026-11-04"}, {"rate": 90, "valid_from": "2026-01-01"}]

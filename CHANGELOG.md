@@ -83,17 +83,21 @@ modules use live in a shared module. One version number for the whole app (the G
 - Two doors, both only filling AMV Products and refusing anything they do not know: `feed.receive_item` for n8n (what the product is) and
   `feed.receive_facts` for unit, HSN, prices and supply status, up to 100 lines a call. Code, name, group and brand of an existing item
   change only while it is on no document (else flagged); an HSN confirmed with a bill or set by hand is kept; a new price is a new dated row.
-- New page **Products** with its own icon and menu (AMV Products), for the owner only: approve all clean products together, of every
-  type or of one (the question before it names the number per type), or only the ticked ones, and the others one at a time with the reason shown; check the HSN with the brand's bill (same = confirmed, different = the owner decides);
+- New page **Products** with its own icon and menu (AMV Products), for the owner only: the waiting products stand in groups: **Clean**,
+  **To be confirmed** (a code, price or HSN is not known yet), **New price or HSN** (for an item that exists) and **Error** (a figure cannot be right, such as an MRP that is not price + GST).
+  Each of the first three is approved all together, of every type or of one (the question before it names the number per type), or only the ticked ones; an error is never approved. Check the HSN with the brand's bill (same = confirmed, different = the owner decides);
   set an HSN by hand, also one for all products of a type that have none;
   add a dated price; suggest a correction (made at the source, comes back through the PIM); switch off; flagged changes and refused
   lines; the state of the last feed run. Its menu: Approvals (all of the above), Products (brand > division >
   category > type > product > variant, colour, code; new read-only fields on Item, block "Place in the PIM"), HSN codes (every HSN in use, how sure it is, its products) and
   Price list (price before GST and MRP: today's, the one before, the next one coming), and
-  Product configuration (which parts and accessories go together, the full name, size and note, and what is not ready yet; only for looking); then
+  Product configuration (which parts and accessories go together, the full name, size and note, and what is not ready yet; only for looking),
+  To be confirmed (every product with what is missing, also as an Excel sheet to ask the brand); then
   History. The lists are named as the folders of the feed. The Approvals page counts the waiting products and links here.
 - ERPNext's bar at the far left shows **AMV Products** and stays on screen there, as on Approvals (the app's own `Dock` file, mounted on
   ERPNext); bars arranged by hand get the line once, at the end (patch `v0_6_0.products_on_bar`).
+- A product without the brand's code becomes an item under our own number; the brand's code takes its place when it comes, also on quotations. An item whose
+  code or price is still to be confirmed may stand on a quotation; Sales Order, Sales Invoice and Purchase Order (code only) refuse it and name the products.
 - New field **Approval** on Item (Waiting, Approved, Switched off). New records **AMV Product Log** (history, never changed or deleted)
   and **PIM Feed Run** (one per run: `start_run`, `receive_item`, `finish_run`).
 - New roles **PIM Feed** (n8n's login) and **Price Feed**: each may call its own door and has no right on any record.
