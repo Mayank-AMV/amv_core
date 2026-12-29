@@ -12,19 +12,22 @@ modules use live in a shared module. One version number for the whole app (the G
   logo; the firm's name, GSTIN and address stand small at the end. An item without a price says so and is counted under the total.
 - The page carries its product pictures (small copies) and its font itself, so a PDF is complete also where the server cannot open its own web
   address (a login gate in front of it).
-- The window **Choose product** goes step by step: brand, division, product type, product, size and colour, then its parts, sections and
-  accessories. A name or code typed in the search fills these fields. It stays open for the next product and lists what is already on the
-  quotation, where a product can be removed as a whole.
 - Quotation has a new tab, **Preview**, right after Details: the saved quotation in this layout, made by the same call as ERPNext's print
   page. A submitted quotation opens on it, a draft on Details.
 - Company has two new fields, WhatsApp number and Instagram name: each is printed as a code to scan when it is filled.
 - A list opened from an approvals page no longer leaves its filter on the plain list.
 
-### Choose product, on the quotation
-- ERPNext's own Quotation gets one button, **Choose product**. It finds a product, asks for its compulsory parts, offers its accessories, and
-  for a modular product its sections; only what fits is shown, with the full name as it will print and the price before GST.
+### The quotation page, on ERPNext's own Quotation
+- Right under the customer stands the page itself: the products as products (picture, full name, parts under it, quantity, Remove), the steps to
+  add one, the discount, the totals, and the finished quotation as it will print, while it is made and before anything is saved.
+- **Add a product**: brand, division, product type, product, size and colour, then its compulsory parts, accessories or sections; only what fits is
+  shown. A name or code typed in the search fills these fields. Another item, such as delivery, can be added as well.
+- **Discount**: none, on the whole quotation (percent or rupees), or per product (percent). A new kind replaces the old one, it is always taken off
+  before GST, and saving refuses two at once. The print shows it only when one is given: a column Disc for discounts per product, and for both kinds
+  the price before discount and the discount above the total.
+- ERPNext's own fields and rows hold everything and are folded away under the page; one click shows them. New field **Design** (not printed).
 - Each part stays an item of its own. The rows of one product carry a mark (new read-only fields on the quotation's rows, block "Put together
-  with Choose product"), and the print layout shows them as one: one number, the full name, the parts or sections under it, a Product total.
+  on the quotation page"), and the print layout shows them as one: one number, the full name, the parts or sections under it, a Product total.
 - When a quotation is saved the same rules are checked again: a missing compulsory part, a part that does not fit or stands alone, a changed
   quantity and a code the brand has not confirmed are refused. A part without a price may be chosen.
 - **AMV Product** keeps what fits together, the note and the words for the full name (block "Put together on the quotation"); they come from the

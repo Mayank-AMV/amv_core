@@ -79,6 +79,49 @@ class TestQuotationLayout(UnitTestCase):
 			self.assertLessEqual(max(Image.open(io.BytesIO(base64.b64decode(data))).size), 320)
 
 
+class TestQuotationPage(UnitTestCase):
+	def test_place_of_the_page(self):
+		names = [f.fieldname for f in frappe.get_meta(QUOTATION, cached=False).fields]
+		at = names.index("lantav_page_section")
+		self.assertEqual(names[at + 1], "lantav_page")
+		self.assertLess(names.index("party_name"), at)
+		self.assertLess(at, names.index("items"))
+		self.assertLess(names.index("lantav_design"), at)
+		script = frappe.desk.form.meta.get_meta(QUOTATION, cached=False).get("__js") or ""
+		places = [script.find(words) for words in ("products_of(items)", "class ProductSteps", "print_sheet = (out)", "class QuotationPage", "lantav_preview_tab")]
+		self.assertEqual(places, sorted(places))  # each part stands before the one that uses it
+		self.assertNotIn(-1, places)
+
+	def test_the_finished_quotation_before_it_is_saved(self):
+		from amv_core.amv_selling.live_quotation import sheet
+
+		name = frappe.db.get_value(QUOTATION, {"docstatus": ["<", 2], "discount_amount": 0}, "name", order_by="creation desc")
+		if not name:
+			self.skipTest("no quotation on this site yet")
+		doc = frappe.copy_doc(frappe.get_doc(QUOTATION, name))
+		doc.update({"name": "new-quotation-test", "valid_till": None})
+		count = frappe.db.count(QUOTATION)
+		plain = sheet(frappe.as_json(doc.as_dict()))
+		self.assertNotIn("why", plain, plain.get("why"))
+		self.assertNotIn("Price before discount", plain["html"])
+		self.assertNotIn("new-quotation-test", plain["html"])
+		doc.update({"apply_discount_on": "Net Total", "additional_discount_percentage": 5})
+		less = sheet(frappe.as_json(doc.as_dict()))
+		self.assertNotIn("why", less, less.get("why"))
+		self.assertIn("Discount 5%", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", less["html"])))
+		total = sum(row.qty * row.rate for row in doc.items)
+		self.assertIn(frappe.utils.fmt_money(round(total * 0.95, 2), precision=2, format="#,##,###.##"), less["html"])
+		doc.items[0].update({"discount_percentage": 10, "price_list_rate": 1000, "discount_amount": 100, "rate": 900})
+		self.assertIn("Keep only one", sheet(frappe.as_json(doc.as_dict())).get("why") or "")
+		self.assertEqual(frappe.db.count(QUOTATION), count)  # nothing was saved
+
+	def test_only_a_draft_quotation(self):
+		from amv_core.amv_selling.live_quotation import sheet
+
+		for doc in ({"doctype": "Customer"}, {"doctype": QUOTATION, "docstatus": 1}):
+			self.assertRaises(frappe.PermissionError, sheet, frappe.as_json(doc))
+
+
 class TestApprovalLists(UnitTestCase):
 	def test_every_list_on_an_area_page_has_the_script(self):
 		scripts = frappe.get_hooks("doctype_list_js")

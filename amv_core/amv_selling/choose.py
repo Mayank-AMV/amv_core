@@ -1,6 +1,6 @@
-"""The window "Choose product" on ERPNext's own Quotation: find a product, what fits it, and the rows for the quotation.
+"""The steps "Add a product" on the quotation page: find a product, what fits it, and the rows for the quotation.
 
-The rules are in parts_rules.py, what fits what comes from AMV Products. The window only shows; every choice is checked here, and once more
+The rules are in parts_rules.py, what fits what comes from AMV Products. The page only shows; every choice is checked here, and once more
 when the quotation is saved (quotation.py), so a row typed by hand or sent by the AI follows the same rules."""
 
 import json
@@ -180,7 +180,7 @@ def build(sections, qty=1, modular=0, name=None):
 	try:
 		return _build(_sections(sections), flt(qty) or 1, cint(modular), (name or "").strip())
 	except rules.NotPossible as e:
-		frappe.throw(str(e), title="Choose product")
+		frappe.throw(str(e), title="Add a product")
 
 
 def _build(sections, qty, modular, own_name):

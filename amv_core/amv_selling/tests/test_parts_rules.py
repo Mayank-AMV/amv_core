@@ -1,4 +1,4 @@
-"""Choose product: the rules and the printed rows without a database (they also run on a PC). Made-up products."""
+"""Products put together: the rules and the printed rows without a database (they also run on a PC). Made-up products."""
 
 import unittest
 
@@ -133,3 +133,24 @@ class TestPrintedRows(unittest.TestCase):
 		bed = {"lantav_set": "a", "lantav_set_name": "Bed", "lantav_set_qty": 1}
 		rows = [row("BED", 1, image="1.png", **bed), row("LIFT", 1, image="2.png", lantav_role="Part", **bed), row("BOX", 1, image="3.png", lantav_role="Accessory", **bed)]
 		self.assertEqual(arrange_rows(rows, {})[0]["pictures"], ["1.png", "3.png"])
+
+
+class TestDiscountOnThePrint(unittest.TestCase):
+	"""Made-up prices. A discount on a product shows on its line, one on the whole quotation only at the end."""
+
+	def lines(self, **more):
+		row = {"item_code": "A", "item_name": "Bed", "qty": 2, "rate": 1000, "amount": 2000, "net_amount": 2000, "cgst_rate": 9, "sgst_rate": 9,
+		       "cgst_amount": 180, "sgst_amount": 180, **more}
+		return arrange_rows([row], {})[0]["whole"]
+
+	def test_none(self):
+		w = self.lines()
+		self.assertEqual((w["rate"], w["discount"], w["before"], w["gst"], w["before_gst"], w["charged"]), (1000, 0, 2000, 360, 360, 360))
+
+	def test_on_the_product(self):
+		w = self.lines(rate=900, discount_amount=100, amount=1800, net_amount=1800, cgst_amount=162, sgst_amount=162)
+		self.assertEqual((w["rate"], w["discount"], w["amount"], w["before"], w["gst"], w["before_gst"]), (1000, 10, 1800, 2000, 324, 360))
+
+	def test_on_the_whole_quotation(self):
+		w = self.lines(net_amount=1900, cgst_amount=171, sgst_amount=171)
+		self.assertEqual((w["rate"], w["discount"], w["amount"], w["gst"], w["charged"], w["before_gst"]), (1000, 0, 2000, 360, 342, 360))

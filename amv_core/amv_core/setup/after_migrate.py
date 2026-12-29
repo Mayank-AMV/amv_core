@@ -30,7 +30,7 @@ STEPS = (
 	("Customer approval", ensure_customer_field),  # first: the list "Customers to approve" filters by this field
 	("AI Access + Approvals", seed_and_apply),
 	("Quotation print layout", ensure_quotation_print),
-	("Quotation: Choose product", ensure_set_fields),
+	("Quotation page", ensure_set_fields),
 	("AI roles now", check_roles),  # every role the AI user holds is listed, ended roles removed (then every few minutes)
 )
 

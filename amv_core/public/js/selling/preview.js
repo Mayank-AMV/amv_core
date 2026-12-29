@@ -8,36 +8,9 @@
 	const tab_of = (frm) => frm.layout.tabs.find((t) => t.df.fieldname === TAB);
 	const say = (area, text) => area.empty().append($("<div class='text-muted text-center' style='padding: 60px 15px'>").text(text));
 
-	function sheet(out) {
-		const css = frappe.urllib.get_base_url() + frappe.assets.bundled_asset("print.bundle.css", frappe.utils.is_rtl());
-		return `<!DOCTYPE html><html><head><meta charset="utf-8"><link href="${css}" rel="stylesheet"><style>${out.style || ""}</style>
-			<style>body { margin: 0; overflow: hidden; }</style></head>
-			<body><div class="print-format-gutter"><div class="print-format">${out.html || ""}</div></div></body></html>`;
-	}
-
-	// as high as the page in it
-	function fit(frame) {
-		const page = frame.contentDocument && frame.contentDocument.documentElement;
-		if (!page || !frame.offsetWidth) return;
-		frame.style.height = "0";
-		frame.style.height = page.scrollHeight + "px";
-	}
-
 	function draw(area, out) {
-		// a frame of its own keeps the print's styles away from the form; no script runs in it
-		const frame = $('<iframe sandbox="allow-same-origin" style="width: 100%; border: 0; display: block">').get(0);
-		let width = 0;
-		frame.onload = () => fit(frame);
-		// again when the tab opens or the window changes
-		new ResizeObserver(() => {
-			if (frame.offsetWidth !== width) {
-				width = frame.offsetWidth;
-				fit(frame);
-			}
-		}).observe(frame);
 		const note = $("<div class='amv-unsaved text-muted text-center' style='padding: 8px'>").text(__("This is the last saved version. Save to see your changes."));
-		area.empty().append(note, frame);
-		frame.srcdoc = sheet(out);
+		area.empty().append(note, amv_core.selling.print_sheet(out));
 	}
 
 	function show(frm) {

@@ -1,4 +1,4 @@
-"""ERPNext's own Quotation: the fields that hold the rows of one product together, and the check when it is saved."""
+"""ERPNext's own Quotation: the place of our quotation page, the fields that hold the rows of one product together, and the checks on saving."""
 
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
@@ -8,14 +8,21 @@ from amv_core.amv_selling import parts_rules as rules
 from amv_core.amv_selling.choose import accessories_of, records_of, with_all_links
 
 MODULE = "AMV Selling"
-AGAIN = "Remove its rows and choose it again with Choose product."
+# the page is drawn by public/js/selling/quotation_page.js, right under ERPNext's own customer block
+PAGE = [
+	{"fieldname": "lantav_design", "label": "Design", "fieldtype": "Data", "insert_after": "valid_till", "module": MODULE, "print_hide": 1,
+	 "description": "The design this quotation belongs to. Only for us, it is not printed."},
+	{"fieldname": "lantav_page_section", "label": "", "fieldtype": "Section Break", "insert_after": "amended_from", "module": MODULE, "print_hide": 1},
+	{"fieldname": "lantav_page", "label": "Quotation page", "fieldtype": "HTML", "insert_after": "lantav_page_section", "module": MODULE, "print_hide": 1},
+]
+AGAIN = "Remove it and add it again under Add a product."
 
 
 def set_fields():
-	"""On every row. Filled by the window "Choose product", only read on the form; the print layout groups by them."""
+	"""On every row. Filled by the quotation page, only read on the form; the print layout groups by them."""
 	same = {"read_only": 1, "print_hide": 1, "module": MODULE}
 	fields = [
-		("lantav_set_section", "Put together with Choose product", "Section Break", {"collapsible": 1}),
+		("lantav_set_section", "Put together on the quotation page", "Section Break", {"collapsible": 1}),
 		("lantav_set_name", "Full product", "Small Text", {}),
 		("lantav_set_info", "Under the name", "Small Text", {}),
 		("lantav_section_name", "Section", "Small Text", {}),
@@ -36,7 +43,17 @@ def set_fields():
 
 
 def ensure_set_fields():
-	create_custom_fields({"Quotation Item": set_fields()}, update=True)
+	create_custom_fields({"Quotation": PAGE, "Quotation Item": set_fields()}, update=True)
+
+
+def check_discount(doc, method=None):
+	"""One discount at a time, on the whole quotation or per product, and before GST."""
+	if not flt(doc.discount_amount):
+		return
+	if any(flt(r.discount_amount) > 0 for r in doc.items):
+		frappe.throw("There is a discount on the whole quotation and one on a product. Keep only one of them.", title="Two discounts")
+	if doc.apply_discount_on != "Net Total":
+		frappe.throw("The discount has to be taken off before GST: set Apply Additional Discount On to Net Total.", title="Discount")
 
 
 def check_products(doc, method=None):
@@ -57,7 +74,7 @@ def check_products(doc, method=None):
 		except rules.NotPossible as e:
 			title = group[0].get("lantav_set_name")
 			frappe.throw(f"Row {group[0].idx}: {title + ' - ' if title else ''}{e}. "
-			             + (AGAIN if title else "Use the button Choose product."), title="Product not complete")
+			             + (AGAIN if title else "Use the steps under Add a product."), title="Product not complete")
 
 
 def _check(group, recs, by_id, accessories):

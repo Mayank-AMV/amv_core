@@ -1,7 +1,8 @@
-// 0.6.0: "Choose product" on ERPNext's own Quotation: brand > division > product type > product > its size, colour, parts, sections and
-// accessories, or straight by name or code. Shows only what fits (amv_selling/choose.py); the server checks every choice again.
+// 0.6.0: the steps to add a product on the quotation page (quotation_page.js): brand > division > product type > product > its size, colour,
+// parts, sections and accessories, or straight by name or code. Shows only what fits (amv_selling/choose.py); the server checks every choice.
 // the first ; is needed: Frappe joins the scripts of all apps, and the one before may end without it
 ;(() => {
+	frappe.provide("amv_core.selling");
 	const API = "amv_core.amv_selling.choose.";
 	const esc = (v) => frappe.utils.escape_html(String(v ?? ""));
 	const money = (v) => (v ? Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : __("price to be confirmed"));
@@ -15,97 +16,45 @@
 
 	const LEVELS = ["brand", "division", "category", "product"];
 
-	class ChooseProduct {
-		constructor(frm) {
-			this.frm = frm;
+	class ProductSteps {
+		// add(rows) puts the rows on the quotation; it fails when that is not possible, and the choice then stays
+		constructor(root, add) {
+			this.root = root;
+			this.hand_over = add;
 			this.at = {}; // what is chosen: {brand, division, category, product}
-			this.dialog = new frappe.ui.Dialog({
-				title: __("Choose product"),
-				size: "large",
-				fields: [{ fieldname: "body", fieldtype: "HTML" }],
-				primary_action_label: __("Add and choose next"),
-				primary_action: () => this.add(false),
-				secondary_action_label: __("Add and close"),
-				secondary_action: () => this.add(true),
-			});
-			this.root = this.dialog.fields_dict.body.$wrapper[0];
 			this.root.innerHTML = `
 				<style>
 					.amv-cp .form-group { margin-bottom: 12px; }
 					.amv-cp label { display: block; }
-					.amv-cp .there { margin-bottom: 14px; }
-					.amv-cp .there > div { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--border-color, #e2e6e9); }
-					.amv-cp .there > div > :first-child { flex: 1; }
-					.amv-cp .there a { cursor: pointer; }
 					.amv-cp .found > div { padding: 7px 10px; cursor: pointer; border-radius: 6px; }
 					.amv-cp .found > div:hover, .amv-cp .found > div:focus { background: var(--fg-hover-color, #f3f3f3); }
 					.amv-cp .sec { border: 1px solid var(--border-color, #e2e6e9); border-radius: 8px; padding: 10px 12px 0; margin-bottom: 10px; }
 					.amv-cp .head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 					.amv-cp .head b { margin-right: auto; }
-					.amv-cp .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+					.amv-cp .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 12px; }
 					.amv-cp .qty { width: 90px; }
-					.amv-cp .sum { border-top: 1px solid var(--border-color, #e2e6e9); padding-top: 10px; }
+					.amv-cp .sum { border-top: 1px solid var(--border-color, #e2e6e9); padding: 10px 0 12px; }
 				</style>
 				<div class="amv-cp">
-					<div class="there"></div>
 					<div class="form-group"><label class="control-label">${__("Search")}</label>
 						<input class="form-control search" autocomplete="off" placeholder="${__("Name or code, or choose below step by step")}">
 						<div class="found"></div></div>
 					<div class="steps levels"></div>
 					<div class="steps entries"></div>
 					<div class="chosen"></div>
+					<button class="btn btn-sm btn-primary put" style="margin-bottom:12px">${__("Add to quotation")}</button>
 				</div>`;
-			for (const part of ["there", "search", "found", "levels", "entries", "chosen"]) this[part] = this.root.querySelector("." + part);
+			for (const part of ["search", "found", "levels", "entries", "chosen", "put"]) this[part] = this.root.querySelector("." + part);
 			this.search.addEventListener("input", () => {
 				clearTimeout(this.wait);
 				this.wait = setTimeout(() => this.find(), 300);
 			});
-			this.dialog.show();
-			this.draw_there();
+			this.put.addEventListener("click", () => this.add());
 			this.go({});
 		}
 
 		ready(yes) {
-			this.dialog.get_primary_btn().prop("disabled", !yes);
-			this.dialog.get_secondary_btn().prop("disabled", !yes);
-		}
-
-		// ---------- what stands on the quotation already ----------
-
-		products() {
-			const out = new Map();
-			for (const row of this.frm.doc.items || []) {
-				if (!row.item_code) continue;
-				const key = row.lantav_set || row.name;
-				const one = out.get(key) || { name: row.lantav_set_name || row.item_name || row.item_code, qty: row.lantav_set_qty || row.qty, amount: 0, rows: [] };
-				one.amount += Number(row.amount) || 0;
-				one.rows.push(row);
-				out.set(key, one);
-			}
-			return [...out.values()];
-		}
-
-		draw_there() {
-			const all = this.products();
-			const total = all.reduce((sum, p) => sum + p.amount, 0);
-			this.there.innerHTML = all.length
-				? `<label class="control-label">${__("Already on this quotation")}</label>
-					${all.map((p, n) => `<div><span>${esc(p.name)}</span><span>${esc(p.qty)} x</span><span>${money(p.amount)}</span>
-						<a role="button" tabindex="0" data-out="${n}">${__("Remove")}</a></div>`).join("")}
-					<div style="border:0"><b>${__("Before GST")}</b><b>₹ ${total ? money(total) : 0}</b></div>`
-				: "";
-			this.there.querySelectorAll("[data-out]").forEach((el) => press(el, () => this.remove(all[el.dataset.out])));
-		}
-
-		async remove(product) {
-			if (this.busy) return;
-			this.busy = true;
-			try {
-				await remove_rows(this.frm, product.rows);
-			} finally {
-				this.busy = false;
-				this.draw_there();
-			}
+			this.put.disabled = !yes;
 		}
 
 		// ---------- by name or code ----------
@@ -346,60 +295,22 @@
 			this.ready(true);
 		}
 
-		async add(close) {
+		async add() {
 			if (this.busy) return;
 			this.busy = true;
 			this.ready(false);
 			try {
 				const result = await ask("build", this.args(this.name));
-				await add_rows(this.frm, result.rows);
+				await this.hand_over(result.rows);
 				frappe.show_alert({ message: __("{0} added", [esc(result.name)]), indicator: "green" });
 			} catch (e) {
 				this.ready(true); // refused: the message is on the screen, the choice stays
 				return;
 			} finally {
 				this.busy = false;
-				this.draw_there();
 			}
-			if (close) return this.dialog.hide();
 			await this.go({ brand: this.at.brand, division: this.at.division }, "division");
 		}
 	}
-	// row by row, so ERPNext itself fetches each item's price, GST and picture
-	const add_rows = async (frm, rows) => {
-		const empty = (frm.doc.items || []).filter((d) => !d.item_code);
-		empty.forEach((d) => frappe.model.clear_doc(d.doctype, d.name));
-		frm.doc.items = (frm.doc.items || []).filter((d) => !empty.includes(d));
-		for (const { item_code, qty, ...marks } of rows) {
-			const row = frm.add_child("items", marks);
-			await frappe.model.set_value(row.doctype, row.name, "item_code", item_code);
-			await frappe.after_ajax();
-			await frappe.model.set_value(row.doctype, row.name, "qty", qty);
-			await frappe.after_ajax();
-		}
-		frm.refresh_field("items");
-	};
-
-	// a product goes as a whole, the way Frappe's own table removes a row, so ERPNext counts again
-	const remove_rows = async (frm, rows) => {
-		for (const { doctype, name } of rows) {
-			await frm.script_manager.trigger("before_items_remove", doctype, name);
-			frappe.model.clear_doc(doctype, name);
-			await frm.script_manager.trigger("items_remove", doctype, name);
-		}
-		frm.dirty();
-		frm.refresh_field("items");
-	};
-	frappe.ui.form.on("Quotation", {
-		refresh(frm) {
-			if (frm.doc.docstatus !== 0) return;
-			frm.add_custom_button(__("Choose product"), () => {
-				if (!frm.doc.party_name) {
-					frappe.msgprint(__("Choose the customer first, then the products."));
-					return;
-				}
-				frm.amv_choose = new ChooseProduct(frm);
-			});
-		},
-	});
+	amv_core.selling.ProductSteps = ProductSteps;
 })();

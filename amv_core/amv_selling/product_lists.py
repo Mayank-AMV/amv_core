@@ -1,4 +1,4 @@
-"""The lists of the window "Choose product": brand > division > product type > product. No database, no Frappe - so it can be tested anywhere.
+"""The lists of "Add a product" on the quotation page: brand > division > product type > product. No database, no Frappe - so it can be tested anywhere.
 
 A row is a dict with one value per level. Any level may be chosen first; what only one value fits is filled by itself."""
 

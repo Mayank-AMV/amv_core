@@ -1,4 +1,4 @@
-"""The rows of a quotation as they are printed: products put together with "Choose product" stand as one, each with one number.
+"""The rows of a quotation as they are printed: products put together on the quotation page stand as one, each with one number.
 
 arrange_rows works without a database; amv_quotation_products (named in hooks.py for print formats) reads what it needs."""
 
@@ -8,14 +8,34 @@ ACCESSORY = "Accessory"
 GST = ("cgst", "sgst", "igst")
 
 
+def _taken_off(row):
+	"""The discount given on this row itself."""
+	return max(row.get("discount_amount") or 0, 0) * (row.get("qty") or 0)
+
+
+def _gst_on(value, row):
+	return sum(round(value * (row.get(f"{t}_rate") or 0) / 100, 2) for t in GST)
+
+
+def _gst(row):
+	"""GST on the row's own price. ERPNext has it after its share of a discount on the whole quotation, which we print as one line at the end."""
+	charged = sum((row.get(f"{t}_amount") or 0) for t in GST)
+	net = row.get("net_amount")
+	return charged if net is None or abs(net - (row.get("amount") or 0)) < 0.005 else _gst_on(row.get("amount") or 0, row) or charged
+
+
 def _line(text, rows, qty, info, level):
 	"""One printed line made of one or more rows of the quotation. qty = how many of the whole."""
 	amount = sum(r.get("amount") or 0 for r in rows)
-	gst = sum((r.get(f"{t}_amount") or 0) for r in rows for t in GST)
+	before = amount + sum(_taken_off(r) for r in rows)
+	gst = sum(_gst(r) for r in rows)
 	rates = {sum((r.get(f"{t}_rate") or 0) for t in GST) for r in rows if r.get("rate")}
 	open_ = sum(1 for r in rows if not r.get("rate") and not r.get("is_free_item"))
 	return {
-		"text": text, "level": level, "qty": qty, "rate": amount / qty if qty else 0, "amount": amount, "gst": gst, "total": amount + gst,
+		"text": text, "level": level, "qty": qty, "rate": before / qty if qty else 0, "amount": amount, "gst": gst, "total": amount + gst,
+		"before": before, "discount": round(100 * (before - amount) / before, 2) if before - amount > 0.005 else 0,
+		"before_gst": sum(_gst_on((r.get("amount") or 0) + _taken_off(r), r) if _taken_off(r) else _gst(r) for r in rows),
+		"charged": sum((r.get(f"{t}_amount") or 0) for r in rows for t in GST),
 		"percent": rates.pop() if len(rates) == 1 else None, "unpriced": open_, "priced": open_ < len(rows),
 		"code": _code(rows[0], info) if len(rows) == 1 else "",
 		"provisional": len(rows) == 1 and bool(rows[0].get("rate")) and info.get(rows[0].get("item_code"), {}).get("lantav_price_status") == "Provisional",
