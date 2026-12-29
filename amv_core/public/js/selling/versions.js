@@ -16,7 +16,7 @@
 		const last = all[all.length - 1];
 		const rows = all.map((x) => `<tr class="line"><td class="l">${__("Version {0}", [x.version])}</td>
 			<td class="l">${x.name === frm.docname ? `<b>${esc(x.name)}</b>` : `<a href="${frappe.utils.get_form_link("Quotation", x.name)}">${esc(x.name)}</a>`}</td>
-			<td class="l">${esc(frappe.datetime.str_to_user(x.transaction_date))}</td><td>${money(x.grand_total)}</td><td class="l">${state_of(x, x === last)}</td></tr>`);
+			<td class="l">${esc(frappe.datetime.str_to_user(x.transaction_date))}</td><td>${money(x.rounded_total || x.grand_total)}</td><td class="l">${state_of(x, x === last)}</td></tr>`);
 		const changed = prices.map((p) => `<li>${esc(p.name)}: ${money(p.was)} ${__("here")}, ${money(p.now)} ${__("in the price list")}</li>`);
 		return `<h5>${__("Versions")}</h5><div class="scroll"><table class="list"><tbody>${rows.join("")}</tbody></table></div>
 			${changed.length ? `<div class="text-warning" style="margin-top:8px">${__("The price list has changed since. The prices here stay, unless you remove the product and add it again:")}<ul>${changed.join("")}</ul></div>` : ""}`;

@@ -78,7 +78,7 @@ def about(name):
 	doc.check_permission("read")
 	chain = chain_of(name)
 	seen = {r.name: r for r in frappe.get_list(
-		QUOTATION, filters={"name": ["in", chain]}, fields=["name", "transaction_date", "grand_total", "docstatus", "status"], limit_page_length=0)}
+		QUOTATION, filters={"name": ["in", chain]}, fields=["name", "transaction_date", "grand_total", "rounded_total", "docstatus", "status"], limit_page_length=0)}
 	return {
 		"version": chain.index(name) + 1,
 		"all": [{"version": n, **seen[x]} for n, x in enumerate(chain, 1) if x in seen],
@@ -104,8 +104,15 @@ def revise(name):
 
 
 def next_version(old):
+	new = copy_of(old)
+	new.amended_from = old.name  # the option it belongs to comes along by this (options.py, check_option)
+	return new
+
+
+def copy_of(old):
+	"""A new draft of today with the same products, prices and discount."""
 	new = frappe.copy_doc(old, ignore_no_copy=False)
-	new.update({"amended_from": old.name, "docstatus": 0, "naming_series": old.naming_series, "transaction_date": nowdate(), "valid_till": None})
+	new.update({"amended_from": None, "docstatus": 0, "naming_series": old.naming_series, "transaction_date": nowdate(), "valid_till": None})
 	for row in new.get_all_children():
 		row.docstatus = 0
 	if old.valid_till:  # as many days as the old one had

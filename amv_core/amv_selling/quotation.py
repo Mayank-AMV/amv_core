@@ -8,10 +8,15 @@ from amv_core.amv_selling import parts_rules as rules
 from amv_core.amv_selling.choose import accessories_of, records_of, with_all_links
 
 MODULE = "AMV Selling"
+HIDDEN = {"hidden": 1, "read_only": 1, "no_copy": 1, "print_hide": 1}
 # the page is drawn by public/js/selling/quotation_page.js, right under ERPNext's own customer block
 PAGE = [
 	{"fieldname": "lantav_design", "label": "Design", "fieldtype": "Data", "insert_after": "valid_till", "module": MODULE, "print_hide": 1,
 	 "description": "The design this quotation belongs to. Only for us, it is not printed."},
+	# options for one customer (amv_selling/options.py); no_copy: a plain duplicate of a quotation is not an option
+	{"fieldname": "lantav_options", "label": "Options that belong together", "fieldtype": "Data", "insert_after": "lantav_design", "module": MODULE, **HIDDEN, "search_index": 1},
+	{"fieldname": "lantav_option_no", "label": "Option number", "fieldtype": "Int", "insert_after": "lantav_options", "module": MODULE, **HIDDEN},
+	{"fieldname": "lantav_chosen", "label": "Chosen by the customer", "fieldtype": "Check", "insert_after": "lantav_option_no", "module": MODULE, **HIDDEN},
 	{"fieldname": "lantav_page_section", "label": "", "fieldtype": "Section Break", "insert_after": "amended_from", "module": MODULE, "print_hide": 1},
 	{"fieldname": "lantav_page", "label": "Quotation page", "fieldtype": "HTML", "insert_after": "lantav_page_section", "module": MODULE, "print_hide": 1},
 ]
@@ -43,7 +48,8 @@ def set_fields():
 
 
 def ensure_set_fields():
-	create_custom_fields({"Quotation": PAGE, "Quotation Item": set_fields()}, update=True)
+	# the same on the order: ERPNext carries fields of the same name over, so a product and its parts stay together there
+	create_custom_fields({"Quotation": PAGE, "Quotation Item": set_fields(), "Sales Order Item": set_fields()}, update=True)
 
 
 def check_discount(doc, method=None):
@@ -54,6 +60,12 @@ def check_discount(doc, method=None):
 		frappe.throw("There is a discount on the whole quotation and one on a product. Keep only one of them.", title="Two discounts")
 	if doc.apply_discount_on != "Net Total":
 		frappe.throw("The discount has to be taken off before GST: set Apply Additional Discount On to Net Total.", title="Discount")
+
+
+def keep_submitted(doc, method=None):
+	"""ERPNext's own Update Items would change a submitted quotation without a new version."""
+	if doc.flags.ignore_validate_update_after_submit:
+		frappe.throw("A submitted quotation is not changed. Press Revise: it makes the next version.", title="Use Revise")
 
 
 def check_products(doc, method=None):

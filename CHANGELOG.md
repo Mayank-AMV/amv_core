@@ -34,6 +34,13 @@ modules use live in a shared module. One version number for the whole app (the G
   quantity and a code the brand has not confirmed are refused. A part without a price may be chosen.
 - **AMV Product** keeps what fits together, the note and the words for the full name (block "Put together on the quotation"); they come from the
   feed files through the new door `feed.receive_fits` (role Price Feed).
+- **Options**: several quotations for one customer side by side at the top of the page, each with its total: Copy as a new option, or Add an empty
+  option. **Customer chose this option** marks one; only that one can be submitted and ordered, the others stay as not chosen. The choice can be
+  changed until an order exists. Each option is a Quotation of its own (three new hidden fields hold them together).
+- **Make sales order** on the approved quotation: ERPNext's own function, with the same products, prices and discount. The rows of the order have the
+  same marks, so a product and its parts stay together there too. Only the chosen option is accepted.
+- **Rounding off**: totals in whole rupees as ERPNext rounds them, with a line Round off, on the page and on the print.
+- ERPNext's Update Items is off for quotations: it changed a submitted one without a new version.
 - **Versions**: button **Revise** on an approved quotation closes it and opens the next version as a draft with the same products, prices and discount,
   dated today, in one step (ERPNext's own amendment: 00002, 00002-1, 00002-2). The page lists all versions and says which prices changed in the
   price list since; the print says Version 2, 3 and so on. Not possible once an order was made from it.

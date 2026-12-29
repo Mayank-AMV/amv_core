@@ -132,8 +132,15 @@
 		{%- if other | abs >= 0.5 %}
 			<tr><td></td><td class="l">Other charges</td><td></td><td></td><td></td>{{ blank }}<td></td><td></td><td></td><td class="a">{{ money(other) }}</td></tr>
 		{%- endif %}
+		{#- ERPNext rounds to whole rupees; the two lines more show only when there is something to round -#}
+		{%- set pay = doc.rounded_total or doc.grand_total or 0 %}{% set round = pay - (doc.grand_total or 0) %}
+		{%- set open %}{% if sum.unpriced %}<span class="small">+ {{ sum.unpriced }} price to be confirmed</span>{% endif %}{% endset %}
 			<tr class="t"><td></td><td class="l">Total</td><td></td><td></td><td></td>{{ blank }}<td>{{ money(doc.net_total) }}</td><td></td><td class="m">{{ money(sum.gst) }}</td>
-				<td class="a">{{ money(doc.grand_total) }}{% if sum.unpriced %}<span class="small">+ {{ sum.unpriced }} price to be confirmed</span>{% endif %}</td></tr>
+				<td{% if round | abs <= 0.004 %} class="a"{% endif %}>{{ money(doc.grand_total) }}{% if round | abs <= 0.004 %}{{ open }}{% endif %}</td></tr>
+		{%- if round | abs > 0.004 %}
+			<tr class="d"><td></td><td class="l">Round off</td><td></td><td></td><td></td>{{ blank }}<td></td><td></td><td></td><td>{{ "-" if round < 0 else "+" }}{{ money(round | abs) }}</td></tr>
+			<tr class="t"><td></td><td class="l">Grand total</td><td></td><td></td><td></td>{{ blank }}<td></td><td></td><td></td><td class="a">{{ money(pay) }}{{ open }}</td></tr>
+		{%- endif %}
 		</tbody>
 	</table>
 	{% if doc.terms %}<div class="terms grey">{{ doc.terms }}</div>{% endif %}

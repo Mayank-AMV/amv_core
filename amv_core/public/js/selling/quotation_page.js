@@ -1,11 +1,11 @@
 // 0.6.0: our way of making a quotation, on ERPNext's own Quotation: its products, the steps to add one, the discount, the totals and the
 // finished quotation while it is made. Everything is kept in ERPNext's own fields; those are folded away below and open with one click.
-// Parts: product_rows.js (rows as products), product_steps.js (the steps), print_sheet.js (the printed page), versions.js (Revise and the list of versions). Fields: amv_selling/quotation.py.
+// Parts: product_rows.js (rows as products), product_steps.js (the steps), print_sheet.js (the printed page), options.js (options for one customer, the choice, the sales order), versions.js (Revise and the list of versions). Fields: amv_selling/quotation.py.
 // the first ; is needed: Frappe joins the scripts of all apps, and the one before may end without it
 ;(() => {
 	const S = amv_core.selling;
 	const SECTION = "lantav_page_section";
-	const OWN_FIELDS = ["naming_series", "quotation_to", "is_export_with_gst", "order_type", "company", "amended_from"];
+	const OWN_FIELDS = ["naming_series", "quotation_to", "is_export_with_gst", "order_type", "company", "amended_from", "customer_name"];
 	const esc = (v) => frappe.utils.escape_html(String(v ?? ""));
 	const num = (v) => Number(v) || 0;
 	const money = (v) => num(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -54,7 +54,7 @@
 			this.kind = S.discount_kind(frm.doc);
 			this.unit = num(frm.doc.discount_amount) && !num(frm.doc.additional_discount_percentage) ? "₹" : "%";
 			const live = this.draft && frappe.model.can_print(null, frm);
-			this.root = $(`<div class="amv-qp"><style>${STYLE}</style><div class="cols ${live ? "with-sheet" : ""}"><div>
+			this.root = $(`<div class="amv-qp"><style>${STYLE}</style><div class="options"></div><div class="cols ${live ? "with-sheet" : ""}"><div>
 				<div class="part versions"></div>
 				<div class="part"><h5>${__("Products")}</h5><div class="scroll products"></div></div>
 				${this.draft ? `<div class="part"><h5>${__("Add a product")}</h5><div class="steps-here"></div>
@@ -216,12 +216,16 @@
 			const before = products.reduce((sum, p) => sum + p.before, 0);
 			const off = before - num(doc.net_total);
 			const open = products.reduce((sum, p) => sum + p.open, 0);
+			const percent = this.kind === "overall" && num(doc.additional_discount_percentage);
+			const pay = num(doc.rounded_total) || num(doc.grand_total);
+			const round = pay - num(doc.grand_total);
 			const row = (label, value, more) => `<div class="${more || ""}"><span>${label}</span><span>${value}</span></div>`;
 			this.put(".sums", products.length ? [
-				off > 0.005 ? row(__("Price before discount"), money(before)) + row(__("Discount"), "- " + money(off)) : "",
+				off > 0.005 ? row(__("Price before discount"), money(before)) + row(__("Discount") + (percent ? ` ${percent}%` : ""), "- " + money(off)) : "",
 				row(__("Before GST"), money(doc.net_total)),
 				(doc.taxes || []).length ? row(__("GST"), money(doc.total_taxes_and_charges)) : `<div class="text-warning"><span>${__("GST is not set yet, see ERPNext's own fields below")}</span></div>`,
-				row(__("Total"), "₹ " + money(doc.grand_total), "total"),
+				Math.abs(round) > 0.004 ? row(__("Round off"), (round < 0 ? "- " : "+ ") + money(Math.abs(round))) : "",
+				row(__("Grand total"), "₹ " + money(pay), "total"),
 				open ? `<div class="text-muted">${__("{0} without a price yet", [open])}</div>` : "",
 			].join("") : "");
 		}
@@ -240,7 +244,7 @@
 				this.sheet.innerHTML = "";
 				return;
 			}
-			const about = ["party_name", "customer_name", "transaction_date", "valid_till", "company", "company_address", "customer_address", "address_display", "contact_mobile", "terms", "taxes_and_charges", "discount_amount", "additional_discount_percentage", "net_total", "grand_total", "name"];
+			const about = ["party_name", "customer_name", "transaction_date", "valid_till", "company", "company_address", "customer_address", "address_display", "contact_mobile", "terms", "taxes_and_charges", "discount_amount", "additional_discount_percentage", "net_total", "grand_total", "rounded_total", "name"];
 			const state = JSON.stringify([about.map((k) => doc[k]), (doc.items || []).map((r) => [r.item_code, r.qty, r.rate, r.amount, r.discount_amount, r.lantav_set])]);
 			if (state === this.shown) {
 				if (this.good === state) {

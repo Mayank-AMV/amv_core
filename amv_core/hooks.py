@@ -46,7 +46,7 @@ app_license = "mit"
 # every module's scripts in a folder of its own; js/ai_approvals is shared
 doctype_js = {
 	"Customer": "public/js/selling/customer.js",  # 0.6.0: Approve / Reject
-	"Quotation": [f"public/js/selling/{x}.js" for x in ("product_rows", "product_steps", "print_sheet", "quotation_page", "versions", "preview")],  # 0.6.0: our quotation page; the tab Preview
+	"Quotation": [f"public/js/selling/{x}.js" for x in ("product_rows", "product_steps", "print_sheet", "quotation_page", "options", "versions", "preview")],  # 0.6.0: our quotation page; the tab Preview
 }
 _approval_lists = ["public/js/ai_approvals/keep_plain.js", "public/js/selling/approval_lists.js"]
 doctype_list_js = {
@@ -169,7 +169,12 @@ doc_events = {
 		"before_rename": "amv_core.amv_selling.customer.keep_from_ai",
 	},
 	"Quotation": {
-		"validate": ["amv_core.amv_selling.customer.check_quotation", "amv_core.amv_selling.quotation.check_products", "amv_core.amv_selling.quotation.check_discount"],
+		"validate": ["amv_core.amv_selling.customer.check_quotation", "amv_core.amv_selling.quotation.check_products", "amv_core.amv_selling.quotation.check_discount", "amv_core.amv_selling.options.check_option"],
+		"before_submit": "amv_core.amv_selling.options.check_submit",
+		"before_update_after_submit": "amv_core.amv_selling.quotation.keep_submitted",
+	},
+	"Sales Order": {
+		"validate": "amv_core.amv_selling.options.check_order",
 	},
 }
 
