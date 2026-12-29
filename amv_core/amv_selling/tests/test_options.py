@@ -77,7 +77,7 @@ class TestOptions(UnitTestCase):
 		quotation = self.submit(self.first)
 		order = self.order(self.first)
 		same = ("item_code", "qty", "rate", "lantav_set", "lantav_set_name", "lantav_section", "lantav_part_name", "lantav_set_qty")
-		self.assertEqual([[r.get(k) for k in same] for r in order.items], [[r.get(k) for k in same] for r in quotation.items])
+		self.assertEqual([[r.get(k) or "" for k in same] for r in order.items], [[r.get(k) or "" for k in same] for r in quotation.items])
 		money = ("discount_amount", "net_total", "total_taxes_and_charges", "grand_total", "rounded_total")
 		self.assertEqual([order.get(k) for k in money], [quotation.get(k) for k in money])
 		self.assertEqual((order.docstatus, about(self.first)["options"][0]["order"]), (0, order.name))

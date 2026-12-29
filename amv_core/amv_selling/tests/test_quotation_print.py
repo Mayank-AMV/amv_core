@@ -99,7 +99,7 @@ class TestQuotationPage(UnitTestCase):
 		if not name:
 			self.skipTest("no quotation on this site yet")
 		doc = frappe.copy_doc(frappe.get_doc(QUOTATION, name))
-		doc.update({"name": "new-quotation-test", "valid_till": None})
+		doc.update({"name": "new-quotation-test", "valid_till": None, "docstatus": 0})  # a copy made in a test keeps the docstatus
 		count = frappe.db.count(QUOTATION)
 		plain = sheet(frappe.as_json(doc.as_dict()))
 		self.assertNotIn("why", plain, plain.get("why"))
