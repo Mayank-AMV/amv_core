@@ -32,6 +32,10 @@ modules use live in a shared module. One version number for the whole app (the G
   quantity and a code the brand has not confirmed are refused. A part without a price may be chosen.
 - **AMV Product** keeps what fits together, the note and the words for the full name (block "Put together on the quotation"); they come from the
   feed files through the new door `feed.receive_fits` (role Price Feed).
+- **Versions**: button **Revise** on an approved quotation closes it and opens the next version as a draft with the same products, prices and discount,
+  dated today, in one step (ERPNext's own amendment: 00002, 00002-1, 00002-2). The page lists all versions and says which prices changed in the
+  price list since; the print says Version 2, 3 and so on. Not possible once an order was made from it.
+
 ### Modules (each with its own rules, approvals and tests)
 - **AMV Core** only connects the app to Frappe (`hooks.py`, the set-up after an update). New **AMV AI Approvals**: AI Access, AI Request, AI Role
   Grant, Access Log and the approvals pages (moved from AMV Core; records stay). New **AMV Selling**: what is added to ERPNext's Selling.

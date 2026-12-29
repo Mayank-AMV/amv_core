@@ -87,6 +87,7 @@
 			{%- if doc.address_display %}<div class="grey">{{ doc.address_display }}</div>{% endif %}
 			{%- if doc.contact_mobile %}<div class="grey">{{ doc.contact_mobile }}</div>{% endif %}</td>
 		<td class="right"><div>Quotation <span class="grey">{% if not doc.get("__islocal") %}{{ doc.name }}{% endif %}</span></div>
+			{%- set version = amv_quotation_version(doc) %}{% if version > 1 %}<div><span class="grey">Version</span> {{ version }}</div>{% endif %}
 			{%- if doc.docstatus == 0 %}<div>Draft</div>{% elif doc.docstatus == 2 %}<div>Cancelled</div>{% endif %}
 			<div><span class="grey">Date</span> {{ frappe.utils.formatdate(doc.transaction_date, "d MMM yyyy") }}</div>
 			{%- if doc.valid_till %}<div><span class="grey">Valid till</span> {{ frappe.utils.formatdate(doc.valid_till, "d MMM yyyy") }}</div>{% endif %}</td>

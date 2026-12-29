@@ -88,7 +88,7 @@ class TestQuotationPage(UnitTestCase):
 		self.assertLess(at, names.index("items"))
 		self.assertLess(names.index("lantav_design"), at)
 		script = frappe.desk.form.meta.get_meta(QUOTATION, cached=False).get("__js") or ""
-		places = [script.find(words) for words in ("products_of(items)", "class ProductSteps", "print_sheet = (out)", "class QuotationPage", "lantav_preview_tab")]
+		places = [script.find(words) for words in ("products_of(items)", "class ProductSteps", "print_sheet = (out)", "class QuotationPage", "amv_versions_asked", "lantav_preview_tab")]
 		self.assertEqual(places, sorted(places))  # each part stands before the one that uses it
 		self.assertNotIn(-1, places)
 

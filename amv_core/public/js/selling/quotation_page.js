@@ -1,6 +1,6 @@
 // 0.6.0: our way of making a quotation, on ERPNext's own Quotation: its products, the steps to add one, the discount, the totals and the
 // finished quotation while it is made. Everything is kept in ERPNext's own fields; those are folded away below and open with one click.
-// Parts: product_rows.js (rows as products), product_steps.js (the steps), print_sheet.js (the printed page). Fields: amv_selling/quotation.py.
+// Parts: product_rows.js (rows as products), product_steps.js (the steps), print_sheet.js (the printed page), versions.js (Revise and the list of versions). Fields: amv_selling/quotation.py.
 // the first ; is needed: Frappe joins the scripts of all apps, and the one before may end without it
 ;(() => {
 	const S = amv_core.selling;
@@ -16,6 +16,8 @@
 		@container (min-width: 1300px) { .amv-qp .cols.with-sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
 		.amv-qp h5 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
 		.amv-qp .part { margin-bottom: 26px; }
+		.amv-qp .versions:empty { display: none; }
+		.amv-qp .versions ul { margin: 4px 0 0; padding-left: 18px; }
 		.amv-qp .scroll { overflow-x: auto; }
 		.amv-qp table.list { width: 100%; min-width: 520px; border-collapse: collapse; }
 		.amv-qp .list th { font-weight: 400; font-size: 12px; color: var(--text-muted, #7c7c7c); padding: 0 6px 6px; text-align: right; }
@@ -47,6 +49,7 @@
 			this.unit = num(frm.doc.discount_amount) && !num(frm.doc.additional_discount_percentage) ? "₹" : "%";
 			const live = this.draft && frappe.model.can_print(null, frm);
 			this.root = $(`<div class="amv-qp"><style>${STYLE}</style><div class="cols ${live ? "with-sheet" : ""}"><div>
+				<div class="part versions"></div>
 				<div class="part"><h5>${__("Products")}</h5><div class="scroll products"></div></div>
 				${this.draft ? `<div class="part"><h5>${__("Add a product")}</h5><div class="steps-here"></div>
 					<a class="fold other" role="button" tabindex="0">${__("Add another item, for example delivery")}</a></div>

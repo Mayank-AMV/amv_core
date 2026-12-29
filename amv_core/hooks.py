@@ -46,7 +46,7 @@ app_license = "mit"
 # every module's scripts in a folder of its own; js/ai_approvals is shared
 doctype_js = {
 	"Customer": "public/js/selling/customer.js",  # 0.6.0: Approve / Reject
-	"Quotation": [f"public/js/selling/{x}.js" for x in ("product_rows", "product_steps", "print_sheet", "quotation_page", "preview")],  # 0.6.0: our quotation page; the tab Preview
+	"Quotation": [f"public/js/selling/{x}.js" for x in ("product_rows", "product_steps", "print_sheet", "quotation_page", "versions", "preview")],  # 0.6.0: our quotation page; the tab Preview
 }
 _approval_lists = ["public/js/ai_approvals/keep_plain.js", "public/js/selling/approval_lists.js"]
 doctype_list_js = {
@@ -59,6 +59,7 @@ doctype_list_js = {
 # Approvals: what waits for the owner stands in each module's own folder; amv_ai_approvals draws it
 jinja = {"methods": [  # for the print layout Lantav Quotation
 	"amv_core.amv_selling.quotation_rows.amv_quotation_products",
+	"amv_core.amv_selling.versions.amv_quotation_version",
 	"amv_core.amv_selling.print_files.amv_picture",
 	"amv_core.amv_selling.print_files.amv_print_font",
 ]}
