@@ -35,6 +35,8 @@ class TestVersions(UnitTestCase):
 		self.assertEqual(amv_quotation_version(old), 1)
 		out = about(self.first)
 		self.assertEqual((out["why"], out["may"], len(out["all"])), ("", True, 1))
+		text = lambda name: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", frappe.get_print(QUOTATION, name, print_format=FORMAT)))
+		self.assertNotIn("Version", text(self.first))  # now: ERPNext does not print it once it is closed
 		second = frappe.get_doc(QUOTATION, revise(self.first))
 		self.assertEqual((second.name, second.docstatus, second.amended_from), (f"{self.first}-1", 0, self.first))
 		self.assertEqual(frappe.db.get_value(QUOTATION, self.first, "docstatus"), 2)
@@ -48,9 +50,7 @@ class TestVersions(UnitTestCase):
 		third = frappe.get_doc(QUOTATION, revise(second.name))
 		self.assertEqual((third.name, amv_quotation_version(third)), (f"{self.first}-2", 3))
 		self.assertEqual([x["name"] for x in about(self.first)["all"]], [self.first, second.name, third.name])
-		text = lambda name: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", frappe.get_print(QUOTATION, name, print_format=FORMAT)))
 		self.assertIn("Version 3", text(third.name))
-		self.assertNotIn("Version 1", text(self.first))
 
 	def test_a_price_that_changed_is_told(self):
 		second = frappe.get_doc(QUOTATION, revise(self.first))
