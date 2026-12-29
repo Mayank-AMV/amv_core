@@ -3,6 +3,7 @@
 // the first ; is needed: Frappe joins the scripts of all apps, and the one before may end without it
 ;(() => {
 	const METHOD = "amv_core.amv_selling.options.";
+	const ESTIMATE = "Lantav Estimate";
 	const esc = (v) => frappe.utils.escape_html(String(v ?? ""));
 	const money = (v) => (Number(v) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 	const post = (what, args, message) => frappe.call({ method: METHOD + what, args, freeze: true, freeze_message: message }).then((r) => r.message);
@@ -44,6 +45,7 @@
 			else if (!me.docstatus) acts.push(["back", __("Take back the choice"), "btn-default"]);
 		}
 		const filled = (frm.doc.items || []).some((r) => r.item_code);
+		if (all.length > 1 && me && !some && frappe.model.can_print(null, frm)) acts.push(["estimate", __("Estimate with all options"), "btn-default"]);
 		if (filled && frm.doc.docstatus === 0 && !fresh && !some && out.may_add) acts.push(["copy", __("Copy as a new option"), "btn-default"], ["empty", __("Add an empty option"), "btn-default"]);
 		const cards = all.length > 1 || fresh ? `<h5>${__("Options for this customer")}</h5><div class="cards">${all.map((x) => card(frm, x, some)).join("")}
 			${fresh ? `<div class="card-of here" aria-current="true"><b>${__("New option")}</b><div class="text-muted small">${__("not saved yet")}</div></div>` : ""}</div>` : "";
@@ -52,7 +54,7 @@
 		if (place.amv_html === html) return;
 		place.amv_html = html;
 		place.innerHTML = html && `<style>${STYLE}</style><div class="part">${html}</div>`;
-		const does = { choose: () => choose(frm, some), back: () => mark(frm, 0), copy: () => add(frm, 1), empty: () => add(frm, 0) };
+		const does = { choose: () => choose(frm, some), back: () => mark(frm, 0), estimate: () => estimate(frm), copy: () => add(frm, 1), empty: () => add(frm, 0) };
 		place.querySelectorAll("[data-act]").forEach((el) => el.addEventListener("click", async () => {
 			el.disabled = true; // one press, one option
 			try {
@@ -84,6 +86,23 @@
 		frm.amv_revised = name; // versions.js: opens on the tab Details
 		await frappe.set_route("Form", "Quotation", name);
 		frappe.model.remove_from_locals("Quotation", from); // read again when it is opened: it now carries the mark
+	}
+
+	// one paper with all options, to give before the choice; the layout: amv_selling/print_format/lantav_estimate
+	async function estimate(frm) {
+		if (!(await saved(frm))) return;
+		const name = frm.docname;
+		const args = { doc: "Quotation", name, print_format: ESTIMATE, no_letterhead: 0 };
+		const out = (await frappe.call({ method: "frappe.www.printview.get_html_and_style", args, freeze: true, freeze_message: __("Making the estimate") })).message;
+		const pdf = new URLSearchParams({ doctype: "Quotation", name, format: ESTIMATE, no_letterhead: 0 });
+		const dialog = new frappe.ui.Dialog({
+			title: __("Estimate with all options"),
+			size: "extra-large",
+			primary_action_label: __("Get PDF"),
+			primary_action: () => window.open(frappe.urllib.get_full_url(`/api/method/frappe.utils.print_format.download_pdf?${pdf}`)),
+		});
+		dialog.$body.append(amv_core.selling.print_sheet(out));
+		dialog.show();
 	}
 
 	async function mark(frm, yes) {

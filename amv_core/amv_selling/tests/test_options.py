@@ -55,6 +55,23 @@ class TestOptions(UnitTestCase):
 		self.assertEqual([x[2] for x in self.seen()], [1, 0])
 		self.assertRaises(frappe.ValidationError, self.order, third)
 
+	def test_the_estimate_has_every_option_and_no_discount(self):
+		from frappe.www.printview import get_html_and_style
+
+		from amv_core.amv_selling.estimate import amv_estimate_options
+
+		second = add(self.first)["name"]
+		frappe.db.set_value(QUOTATION, second, "lantav_design", "Only for us")
+		doc = frappe.get_doc(QUOTATION, second)
+		options = amv_estimate_options(doc)
+		self.assertEqual([o.number for o in options], [1, 2])
+		self.assertGreater(options[1].pay, doc.rounded_total)  # the copy carries 5% discount, which the estimate leaves out
+		html = get_html_and_style(doc=QUOTATION, name=second, print_format="Lantav Estimate", no_letterhead=0)["html"]
+		for words in ("Option 1", "Option 2", "not an offer", frappe.utils.fmt_money(options[1].pay, precision=2, format="#,##,###.##")):
+			self.assertIn(words, html)
+		for words in ("Only for us", second, "Discount"):
+			self.assertNotIn(words, frappe.utils.strip_html(html))
+
 	def test_a_form_cannot_choose(self):
 		add(self.first)
 		doc = frappe.get_doc(QUOTATION, self.first)

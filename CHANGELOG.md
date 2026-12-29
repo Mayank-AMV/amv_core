@@ -37,6 +37,9 @@ modules use live in a shared module. One version number for the whole app (the G
 - **Options**: several quotations for one customer side by side at the top of the page, each with its total: Copy as a new option, or Add an empty
   option. **Customer chose this option** marks one; only that one can be submitted and ordered, the others stay as not chosen. The choice can be
   changed until an order exists. Each option is a Quotation of its own (three new hidden fields hold them together).
+- **Estimate with all options**: one paper with every option, its products, GST and total, to give before the customer chooses (print format
+  **Lantav Estimate**). It says "an estimate, not an offer" and shows no discount, quotation number or design name. The quotation and the estimate
+  share one file for logo, contacts, icons and styles (`amv_selling/print_parts.html`).
 - **Make sales order** on the approved quotation: ERPNext's own function, with the same products, prices and discount. The rows of the order have the
   same marks, so a product and its parts stay together there too. Only the chosen option is accepted.
 - **Rounding off**: totals in whole rupees as ERPNext rounds them, with a line Round off, on the page and on the print.

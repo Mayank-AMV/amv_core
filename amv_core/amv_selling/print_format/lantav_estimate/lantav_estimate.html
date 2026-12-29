@@ -1,0 +1,76 @@
+{#- The estimate: all options of a customer on one paper, before one is chosen (amv_selling/estimate.py; Lantav 11 CRM Rule Book F5).
+    Each option has its products, GST and total; no discount, no quotation number and no design name. The look comes from print_parts.html,
+    the same as the quotation. The name of the option stands in the table's head, so it is repeated when an option runs over a page. -#}
+{%- import "amv_core/amv_selling/print_parts.html" as parts -%}
+{%- set money, plain = parts.money, parts.plain -%}
+{{ parts.styles() }}
+<style>
+	.lq .goods.option { margin-bottom: 26px; }
+	.lq .goods.option th.no { font-size: 13px; color: #262626; font-family: LantavPrintStrong, Inter, "Segoe UI", Arial, "Liberation Sans", sans-serif; border: 0; padding: 0 0 8px; }
+	.lq .goods.option .f td { padding-top: 0; padding-bottom: 6px; }
+	.lq .goods.option .t td { padding-top: 11px; }
+	.lq .goods.option .s td { padding-top: 3px; }
+	.lq .glance { border-top: 1px solid #262626; page-break-inside: avoid; }
+	.lq .glance td { padding: 7px 4px; border: 0; border-bottom: 1px solid #e6e6e6; }
+	.lq .glance .a { font-family: LantavPrintStrong, Inter, "Segoe UI", Arial, "Liberation Sans", sans-serif; }
+</style>
+<div class="lq">
+	{%- set firm = frappe.db.get_value("Company", doc.company, ["company_logo", "phone_no", "email", "lantav_whatsapp", "lantav_instagram", "gstin"], as_dict=True) or {} %}
+	{%- set gstin = doc.company_gstin or firm.gstin %}
+	{%- set place = frappe.db.get_value("Address", doc.company_address, ["address_line1", "address_line2", "city", "state", "pincode"], as_dict=True) if doc.company_address else None %}
+	{% if no_letterhead %}
+	{% elif firm.company_logo %}{{ parts.top(firm, doc.company) }}
+	{% elif letter_head %}<div class="letter-head">{{ letter_head }}</div>{% endif %}
+	<table class="who"><tr>
+		<td>{{ (doc.customer_name or doc.party_name) | e }}
+			{%- if doc.address_display %}<div class="grey">{{ doc.address_display }}</div>{% endif %}
+			{%- if doc.contact_mobile %}<div class="grey">{{ doc.contact_mobile }}</div>{% endif %}</td>
+		<td class="right"><div>Estimate</div>
+			<div><span class="grey">Date</span> {{ frappe.utils.formatdate(frappe.utils.nowdate(), "d MMM yyyy") }}</div></td>
+	</tr></table>
+	{%- set options = amv_estimate_options(doc) %}
+	{%- for o in options %}
+	<table class="goods option">
+		<colgroup>{% for x in [4, 49, 16, 9, 22] %}<col style="width:{{ x }}%">{% endfor %}</colgroup>
+		<thead>
+			{%- if o.number %}<tr><th class="l no" colspan="5">Option {{ o.number }}</th></tr>{% endif %}
+			<tr><th class="l">#</th><th class="l">Product</th><th class="l br">Brand</th><th>Qty</th><th>Price</th></tr></thead>
+		<tbody>
+		{%- for p in o.products %}
+			<tr><td class="l m">{{ p.no }}</td>
+				<td class="l"><table class="inner"><tr>
+					<td>{{ p.name | e }}
+						{%- for x in p.small if x %}<span class="small">{{ x | e }}</span>{% endfor %}
+						{%- for x in p.lines if x.level == "section" %}<span class="small">{{ plain(x.qty) }} x {{ x.text | e }}</span>{% endfor %}
+						{%- if (p.single and p.single.provisional) or p.lines | selectattr("provisional") | list %}<span class="small">price and availability to be confirmed</span>{% endif %}</td>
+					{%- for x in p.pictures %}<td class="pic"><img src="{{ amv_picture(x) }}" alt=""></td>{% endfor %}
+				</tr></table></td>
+				<td class="l br">{% if p.logo %}<img class="logo" src="{{ amv_picture(p.logo) }}" alt="{{ p.brand }}">{% else %}{{ p.brand or "" }}{% endif %}
+					{%- if p.division %}<span class="small">{{ parts.divisions.get(p.division | lower, p.division) }}</span>{% endif %}</td>
+				<td>{{ plain(p.whole.qty) }}</td>
+				{%- if p.whole.priced %}<td>{{ money(p.whole.before) }}{% if p.whole.unpriced %}<span class="small">+ {{ p.whole.unpriced }} price to be confirmed</span>{% endif %}</td>
+				{%- else %}<td class="m">Price and availability to be confirmed</td>{% endif %}</tr>
+		{%- endfor %}
+			<tr class="t f"><td></td><td class="l">Price before GST</td><td></td><td></td><td>{{ money(o.net) }}</td></tr>
+			<tr class="f"><td></td><td class="l m">GST{% if o.percent %} {{ plain(o.percent) }}%{% endif %}</td><td></td><td></td><td class="m">{{ money(o.gst) }}</td></tr>
+		{%- if o.other %}
+			<tr class="f"><td></td><td class="l m">Other charges</td><td></td><td></td><td class="m">{{ money(o.other) }}</td></tr>
+		{%- endif %}
+		{%- if o.round | abs > 0.004 %}
+			<tr class="f"><td></td><td class="l m">Round off</td><td></td><td></td><td class="m">{{ "-" if o.round < 0 else "+" }}{{ money(o.round | abs) }}</td></tr>
+		{%- endif %}
+			<tr class="s"><td></td><td class="l a">Total with GST</td><td></td><td></td><td class="a">{{ money(o.pay) }}{% if o.unpriced %}<span class="small">+ {{ o.unpriced }} price to be confirmed</span>{% endif %}</td></tr>
+		</tbody>
+	</table>
+	{%- endfor %}
+	{%- if options | length > 1 %}
+	<table class="glance">
+		{%- for o in options %}
+		<tr><td>Option {{ o.number }}</td><td class="grey">{{ o.products | length }} product{% if o.products | length != 1 %}s{% endif %}</td><td class="right a">{{ money(o.pay) }}{% if o.unpriced %}<span class="small">+ {{ o.unpriced }} price to be confirmed</span>{% endif %}</td></tr>
+		{%- endfor %}
+	</table>
+	{%- endif %}
+	<div class="terms grey">This is an estimate, not an offer. You will receive a quotation {% if options | length > 1 %}for the option you choose{% else %}once you decide{% endif %}.</div>
+	{% if firm.company_logo and not no_letterhead %}{{ parts.foot(doc.company, gstin, place) }}
+	{% elif footer and not no_letterhead %}<div class="letter-head-footer">{{ footer }}</div>{% endif %}
+</div>

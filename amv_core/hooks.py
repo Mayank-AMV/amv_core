@@ -57,9 +57,10 @@ doctype_list_js = {
 }
 
 # Approvals: what waits for the owner stands in each module's own folder; amv_ai_approvals draws it
-jinja = {"methods": [  # for the print layout Lantav Quotation
+jinja = {"methods": [  # for the print layouts Lantav Quotation and Lantav Estimate
 	"amv_core.amv_selling.quotation_rows.amv_quotation_products",
 	"amv_core.amv_selling.versions.amv_quotation_version",
+	"amv_core.amv_selling.estimate.amv_estimate_options",
 	"amv_core.amv_selling.print_files.amv_picture",
 	"amv_core.amv_selling.print_files.amv_print_font",
 ]}
