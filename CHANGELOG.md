@@ -25,6 +25,8 @@ modules use live in a shared module. One version number for the whole app (the G
 - **Discount**: none, on the whole quotation (percent or rupees), or per product (percent). A new kind replaces the old one, it is always taken off
   before GST, and saving refuses two at once. The print shows it only when one is given: a column Disc for discounts per product, and for both kinds
   the price before discount and the discount above the total.
+- The tab Details uses the whole width of the screen: the customer block is one row, the finished quotation stands beside the products (below them on
+  a small screen).
 - ERPNext's own fields and rows hold everything and are folded away under the page; one click shows them. New field **Design** (not printed).
 - Each part stays an item of its own. The rows of one product carry a mark (new read-only fields on the quotation's rows, block "Put together
   on the quotation page"), and the print layout shows them as one: one number, the full name, the parts or sections under it, a Product total.

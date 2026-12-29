@@ -5,7 +5,7 @@
 ;(() => {
 	const S = amv_core.selling;
 	const SECTION = "lantav_page_section";
-	const OWN_FIELDS = ["naming_series", "quotation_to", "is_export_with_gst", "order_type", "company"];
+	const OWN_FIELDS = ["naming_series", "quotation_to", "is_export_with_gst", "order_type", "company", "amended_from"];
 	const esc = (v) => frappe.utils.escape_html(String(v ?? ""));
 	const num = (v) => Number(v) || 0;
 	const money = (v) => num(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -13,7 +13,7 @@
 	const STYLE = `
 		.amv-qp { container-type: inline-size; }
 		.amv-qp .cols { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); }
-		@container (min-width: 1300px) { .amv-qp .cols.with-sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
+		@container (min-width: 1200px) { .amv-qp .cols.with-sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
 		.amv-qp h5 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
 		.amv-qp .part { margin-bottom: 26px; }
 		.amv-qp .versions:empty { display: none; }
@@ -34,10 +34,16 @@
 		.amv-qp .sums > div { display: flex; justify-content: space-between; padding: 3px 0; }
 		.amv-qp .sums .total { font-size: 16px; font-weight: 600; border-top: 1px solid var(--border-color, #e2e6e9); margin-top: 4px; padding-top: 8px; }
 		.amv-qp .sheet { border: 1px solid var(--border-color, #e2e6e9); border-radius: 8px; background: #fff; overflow: hidden; }
+		.amv-qp .sheet:empty { display: none; }
 		.amv-qp .sheet.old { opacity: 0.45; }
+		.amv-qp .cols:not(.with-sheet) { max-width: 870px; }
 		.amv-qp a.fold { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 		.amv-qp a.own { display: inline-block; margin-top: 16px; }
-		.amv-own-folded .amv-own { display: none !important; }`;
+		.amv-own-folded .amv-own { display: none !important; }
+		/* the whole width of the screen, only for this tab; and ERPNext's customer block as one row of fields */
+		.amv-wide { --page-max-width: none; }
+		.amv-head > .section-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); column-gap: 20px; padding-left: 15px; padding-right: 15px; }
+		.amv-head .form-column:not(.hide-control), .amv-head .form-column:not(.hide-control) > form { display: contents; }`;
 
 	class QuotationPage {
 		constructor(frm) {
@@ -126,7 +132,8 @@
 			for (const section of frm.layout.sections)
 				if (section.df.fieldname !== "customer_section" && section.df.fieldname !== SECTION && $(section.wrapper).parent().is(tab)) $(section.wrapper).addClass("amv-own");
 			for (const f of OWN_FIELDS) $(frm.fields_dict[f]?.wrapper).addClass("amv-own");
-			tab.toggleClass("amv-own-folded", !open);
+			$(frm.fields_dict.party_name?.wrapper).closest(".form-section").addClass("amv-head");
+			tab.addClass("amv-wide").toggleClass("amv-own-folded", !open);
 			this.at(".own").textContent = open ? __("Hide ERPNext's own fields and rows") : __("Show ERPNext's own fields and rows");
 		}
 
