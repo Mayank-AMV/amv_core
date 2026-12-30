@@ -2,6 +2,8 @@
 
 arrange_rows works without a database; amv_quotation_products (named in hooks.py for print formats) reads what it needs."""
 
+import re
+
 import frappe
 
 from amv_core.amv_selling.parts_rules import only_reference, size_words, without_colour
@@ -86,7 +88,10 @@ def arrange_rows(rows, info):
 			colour = info.get(first.get("item_code"), {}).get("lantav_colour")
 			short = without_colour(name, colour)
 			line = _line(name, group, first.get("qty"), info, "product")
-			products.append({**product, "name": short, "small": [x for x in (colour if short != name else "", _size(info.get(first.get("item_code"), {}))) if x], "single": line, "lines": [], "whole": line})
+			own = [colour if short != name else "", _size(info.get(first.get("item_code"), {}))]
+			if first.get("lantav_set") and said:  # one piece of a range: its lines were made when it was chosen
+				own = said if any(re.search(r"\dW\b", x) for x in said) else [*said, own[1]]
+			products.append({**product, "name": short, "small": [x for x in own if x], "single": line, "lines": [], "whole": line})
 			continue
 		lines = []
 		for section in _groups(group, "lantav_section") if first.get("lantav_section") else [group]:

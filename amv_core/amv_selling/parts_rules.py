@@ -291,9 +291,22 @@ def section_labels(recs):
 def section_name(rows, recs):
 	"""(name of a section with its size, sure)."""
 	words, tops = _words(rows, recs), _tops(rows, recs)
-	name = (words.get("section") or recs[rows[0][0]]["name"]) + (" with top unit" if tops else "")
+	own = words.get("section") or words.get("short") or recs[rows[0][0]]["name"]  # the name of the whole stands above: the short name is enough
+	name = own[:1].upper() + own[1:] + (" with top unit" if tops else "")
 	size = _size(words.get("w"), words.get("d"), _height(words, tops))
 	return (f"{name}, {size}" if size else name), bool(words.get("section")) or len(rows) == 1
+
+
+def own_colour(rows, recs, colour):
+	"""The colour of a section of one row, when the colour line of the whole does not say it (a side panel, a table between two seats); else ""."""
+	if len(rows) != 1:
+		return ""
+	rec = recs[rows[0][0]]
+	words = rec.get("words") or {}
+	word = next((words[k] for k in ("colour", "body", "doors") if words.get(k)), "")
+	if not word:
+		return "" if rec.get("colour") == colour else rec.get("colour") or ""
+	return "" if {word, f"{word} body", f"{word} doors"} & set((colour or "").split(", ")) else word
 
 
 def part_name(rec, section, recs, colour="", titled=False):
@@ -315,10 +328,14 @@ def _size(w, d, h):
 	return f"{width} x {d:g}D, {h:g}H" if d and h else f"{width} x {d:g}D" if d else width
 
 
+def _place(section, recs):
+	"""0 = first in the run, 2 = last, 1 = between."""
+	return {"left": 0, "right": 2}.get(_words(section[0], recs).get("end"), 1)
+
+
 def _in_order(sections, recs):
 	"""The sections of the full name from left to right, without what is never named."""
-	place = {"left": 0, "right": 2}
-	return sorted((s for s in sections if not _words(s[0], recs).get("extra")), key=lambda s: place.get(_words(s[0], recs).get("end"), 1))
+	return sorted((s for s in sections if not _words(s[0], recs).get("extra")), key=lambda s: _place(s, recs))
 
 
 def _joined_seats(sections, recs):
@@ -371,6 +388,8 @@ def in_row_order(sections, recs, side=""):
 		body = body[::-1] if side == "right" else body
 	elif seats:
 		body.sort(key=lambda s: (-1 if side == "left" else 1) if _words(s[0], recs).get("sided") else 0)
+	else:
+		body.sort(key=lambda s: _place(s, recs))
 	return [*body, *rest]
 
 
@@ -391,7 +410,8 @@ def _run_name(product, sections, recs):
 	seats = [s for s in shown if not _words(s[0], recs).get("arm")]
 	floor = [s for s in seats if not _words(s[0], recs).get("on_top")]
 	on_top = [s for s in seats if _words(s[0], recs).get("on_top")] if floor else []
-	# top units: said of the whole only when every section has one, else of the section that has it
+	# top units inside a section: said of the whole only when every section has one, else of the section that has it. Different top units
+	# that are sections of their own are only called "top units": their rows say which
 	inside = sum(qty for rows, qty in floor if _tops(rows, recs))
 	count, tops = sum(qty for _rows, qty in floor), inside + sum(qty for _rows, qty in on_top)
 	every = bool(tops) and tops >= count and (inside == count or not inside)
@@ -404,6 +424,7 @@ def _run_name(product, sections, recs):
 	if named:
 		name += f" ({' + '.join(named)})"
 	tail = [f"top unit{'s' if tops > 1 else ''}"] if every else _counted([(short_of(rows), qty) for rows, qty in on_top])
+	tail = ["top units"] if len(tail) > 1 else tail
 	if arms and seats:
 		sides = {a["arm"] for a in arms}
 		tail += list(dict.fromkeys(a["arm_name"] for a in arms if a.get("arm_name"))) or ["armrests" if len(sides) > 1 else f"{arms[0]['arm']} armrest"]

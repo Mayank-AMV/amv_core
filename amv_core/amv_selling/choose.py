@@ -210,6 +210,8 @@ def put_together(sections, qty, modular, own_name="", side=""):
 	single = not modular and len(placed[0][0]) == 1
 	for n, (section, section_qty) in enumerate(placed, 1):
 		title, title_sure = rules.section_name(section, recs) if modular and not alone else ("", True)
+		colour = rules.own_colour(section, recs, info[0] if info else "") if title and len(placed) > 1 else ""
+		title += f" ({colour})" if colour else ""
 		sure = sure and title_sure
 		for i, role in section:
 			row = {"item_code": recs[i]["item"], "qty": qty * (section_qty if modular else 1)}

@@ -117,8 +117,23 @@ class TestNames(unittest.TestCase):
 		self.assertEqual(rules.configuration("Sample wardrobe", [(inside, 1)], RECS)[0], "Sample wardrobe (2-door) with top unit")
 		self.assertEqual(rules.configuration("Sample wardrobe", [(inside, 1), (inside, 1)], RECS)[0], "Sample wardrobe (2 x 2-door) with top units")
 		self.assertEqual(rules.configuration("Sample wardrobe", [(low, 3), (alone, 2)], RECS)[0], "Sample wardrobe (3 x 2-door) with 2 x top unit")
+		wide = {**RECS, "TOP2": {**RECS["TOP"], "id": "TOP2", "words": {**RECS["TOP"]["words"], "w": 45, "short": "top unit 45W"}}}
+		self.assertEqual(rules.configuration("Sample wardrobe", [(low, 3), (alone, 1), ([("TOP2", rules.MAIN)], 1)], wide)[0], "Sample wardrobe (3 x 2-door) with top units")  # the rows say which
 		self.assertEqual(rules.configuration("Sample wardrobe", [(low, 2), (alone, 2)], RECS)[0], "Sample wardrobe (2 x 2-door) with top units")
 		self.assertEqual(rules.configuration("Sample wardrobe", [(alone, 1)], RECS)[:2], ("Sample wardrobe (top unit)", ["90W x 60D, 60H"]))
+
+	def test_ends_colours_and_short_names_of_rows(self):
+		def piece(id_, own, **words):
+			return {"id": id_, "name": f"Sample sofa {id_} ({own})", "product": "Sample", "variant": "", "colour": own, "words": words}
+
+		recs = {r["id"]: r for r in (piece("R", "Fabric Red", short="3 seater RH", colour="Red fabric", end="right", w=170, d=77), piece("L", "Fabric Red", short="3 seater LH", colour="Red fabric", end="left"),
+			piece("T", "Brown", section="Corner table", short="corner table"), piece("P", "Oak", section="Side panel", extra=True), piece("B", "White", section="Open unit", body="White"))}
+		one = lambda n: ([(n, rules.MAIN)], 1)
+		self.assertEqual([s[0][0][0] for s in rules.in_row_order([one("P"), one("R"), one("T"), one("L")], recs)], ["L", "T", "R", "P"])  # as in the name, panels last
+		self.assertEqual([rules.section_name(one(n)[0], recs)[0] for n in "RT"], ["3 seater RH, 170W x 77D", "Corner table"])
+		self.assertEqual([rules.own_colour(one(n)[0], recs, "Red fabric") for n in "RTP"], ["", "Brown", "Oak"])
+		self.assertEqual([rules.own_colour(one(n)[0], recs, "Oak doors, White body") for n in "BP"], ["", "Oak"])
+		self.assertEqual(rules.own_colour([("B", rules.MAIN), ("P", "Part")], recs, ""), "")  # its parts say it
 
 	def test_a_run_of_pieces(self):
 		def piece(id_, short="", **words):
@@ -245,6 +260,9 @@ class TestPrintedRows(unittest.TestCase):
 		rows[0]["item_name"] = "Sofa (Red)"
 		out = arrange_rows(rows, {"SOFA": {"lantav_id": "SOFA", "lantav_colour": "Red"}})
 		self.assertEqual((out[0]["name"], out[0]["small"], out[1]["small"]), ("Sofa", ["Red"], ["200W"]))
+		seat = lambda said: arrange_rows([row("SEAT", 100, **{"lantav_set": "s", "lantav_set_name": "Sofa (1 seater)", "lantav_set_info": said, "lantav_set_qty": 1})],
+			{"SEAT": {"lantav_colour": "Fabric Red", "size": "81 x 77 x 73.5"}})[0]["small"]
+		self.assertEqual((seat("Red fabric\n81W x 77D, 73.5H"), seat("Red fabric"), seat("")), (["Red fabric", "81W x 77D, 73.5H"],) * 2 + (["81W x 77D, 73.5H"],))
 		self.assertEqual([p["no"] for p in out], [1, 2, 3])
 		self.assertEqual(out[0]["single"]["code"], "code to be confirmed")
 		self.assertEqual((out[1]["whole"]["rate"], out[1]["whole"]["qty"], out[1]["whole"]["amount"]), (1050, 2, 2100))
