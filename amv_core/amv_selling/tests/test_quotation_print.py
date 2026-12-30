@@ -9,6 +9,7 @@ from amv_core.amv_ai_approvals.areas import all_areas
 from amv_core.amv_selling.print_files import amv_print_font
 from amv_core.amv_selling.quotation_print import CHOICE, CONTACTS, ERPNEXT_FORMAT, FORMAT, PREVIEW, QUOTATION
 from amv_core.amv_selling.quotation_rows import amv_quotation_products
+from amv_core.amv_selling.tests.samples import quotations_without_discount
 
 SCRIPT = "public/js/ai_approvals/keep_plain.js"
 
@@ -44,7 +45,8 @@ class TestQuotationLayout(UnitTestCase):
 		doc = frappe.get_doc(QUOTATION, name)
 		html = frappe.get_print(QUOTATION, name, print_format=FORMAT)
 		text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
-		self.assertIn("# Product Brand Rate Qty Price GST GST amt Amount", text)
+		discount = "Disc " if any(row.discount_amount > 0 for row in doc.items) else ""  # its column stands only when a product has one
+		self.assertIn(f"# Product Brand Rate Qty {discount}Price GST GST amt Amount", text)
 		for product in amv_quotation_products(doc):  # parts stand under their short name, not the item's own
 			for words in [product.name, *(line.text for line in product.lines)]:
 				self.assertIn(frappe.utils.escape_html(words), html)
@@ -95,9 +97,9 @@ class TestQuotationPage(UnitTestCase):
 	def test_the_finished_quotation_before_it_is_saved(self):
 		from amv_core.amv_selling.live_quotation import sheet
 
-		name = frappe.db.get_value(QUOTATION, {"docstatus": ["<", 2], "discount_amount": 0}, "name", order_by="creation desc")
+		name = next(iter(quotations_without_discount(1)), None)
 		if not name:
-			self.skipTest("no quotation on this site yet")
+			self.skipTest("no quotation without a discount on this site yet")
 		doc = frappe.copy_doc(frappe.get_doc(QUOTATION, name))
 		doc.update({"name": "new-quotation-test", "valid_till": None, "docstatus": 0})  # a copy made in a test keeps the docstatus
 		count = frappe.db.count(QUOTATION)

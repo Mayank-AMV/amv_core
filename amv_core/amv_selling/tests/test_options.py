@@ -9,6 +9,7 @@ from frappe.utils import add_days, nowdate
 from amv_core.amv_products import order_stop
 from amv_core.amv_selling.options import about, add, choose
 from amv_core.amv_selling.quotation_print import QUOTATION
+from amv_core.amv_selling.tests.samples import quotations_without_discount
 from amv_core.amv_selling.versions import copy_of, revise
 
 POINT = "amv_test_options"
@@ -17,7 +18,7 @@ ORDER = "Sales Order"
 
 class TestOptions(UnitTestCase):
 	def setUp(self):
-		names = frappe.get_all(QUOTATION, filters={"docstatus": ["<", 2], "discount_amount": 0}, pluck="name", order_by="creation desc", limit_page_length=20)
+		names = quotations_without_discount()
 		# one that may become an order: nothing on it waits for a code or price
 		name = next((n for n in names if not order_stop.open_lines(frappe.get_doc(QUOTATION, n), selling=True)), None)
 		if not name:
