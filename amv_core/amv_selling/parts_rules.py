@@ -33,8 +33,10 @@ def is_blocked(rec):
 
 
 def is_loose(rec):
-	"""A part that nothing starts with: a gas lift, a set of doors. An accessory may also be sold alone."""
-	return is_part(rec) and not is_accessory(rec) and not (rec.get("needs") or rec.get("goes_with"))
+	"""A part that nothing starts with: a gas lift, a set of doors, and one the feed marks as standing only inside another (word "inside"), also when it
+	brings a part of its own. An accessory may also be sold alone."""
+	inside = (rec.get("words") or {}).get("inside")
+	return is_part(rec) and not is_accessory(rec) and bool(inside or not (rec.get("needs") or rec.get("goes_with")))
 
 
 def plain_variant(rec):
@@ -191,7 +193,7 @@ def set_name(rows, recs):
 	if extras:
 		known = [(a.get("words") or {}).get("with") for a in extras]
 		sure = sure and all(known)
-		name += " with " + _joined([k or plain_variant(a).lower() for k, a in zip(known, extras)])
+		name += (" and " if " with " in name else " with ") + _joined([k or plain_variant(a).lower() for k, a in zip(known, extras)])
 	return name, sure
 
 

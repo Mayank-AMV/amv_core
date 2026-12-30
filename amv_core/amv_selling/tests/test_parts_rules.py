@@ -60,6 +60,8 @@ class TestWhatFits(unittest.TestCase):
 			ids("L1")
 		self.assertEqual(ids("L1", alone=True), ["L1"])  # as a section of a modular product
 		self.assertEqual(ids("DRAWER"), ["DRAWER"])  # an accessory may be sold alone
+		bar = rec("BAR", "Length bar", "part: length bar", goes_with="LEGS")
+		self.assertEqual((rules.is_loose(bar), rules.is_loose({**bar, "words": {"inside": True}})), (False, True))
 
 	def test_an_accessory_stands_last(self):
 		self.assertEqual(rules.arrange(["BED", "DRAWER", "L1"], RECS, [RECS["DRAWER"]]), [("BED", "Main"), ("L1", "Part"), ("DRAWER", "Accessory")])
@@ -76,7 +78,7 @@ class TestNames(unittest.TestCase):
 	def test_full_name(self):
 		self.assertEqual(self.name("BED", "L1"), ("Sample bed with lift-up storage", True))
 		self.assertEqual(self.name("HEAD", "BASE", "L1", "TAIL"), ('Sample 72" bed with lift-up storage', True))
-		self.assertEqual(self.name("BED", "L1", "DRAWER")[0], "Sample bed with lift-up storage with under drawer")
+		self.assertEqual(self.name("BED", "L1", "DRAWER")[0], "Sample bed with lift-up storage and under drawer")
 
 	def test_without_words_the_name_asks_for_a_look(self):
 		self.assertEqual(self.name("B2", "D2"), ("2-door body (Oak) + 2-door doors (White)", False))
