@@ -1,6 +1,7 @@
 """The quotation layout and the lists behind the approvals pages, on this site (only read)."""
 
 import re
+from html import unescape
 
 import frappe
 from frappe.tests import UnitTestCase
@@ -49,7 +50,7 @@ class TestQuotationLayout(UnitTestCase):
 		self.assertIn(f"# Product Brand Rate Qty {discount}Price GST GST amt Amount", text)
 		for product in amv_quotation_products(doc):  # parts stand under their short name, not the item's own
 			for words in [product.name, *(line.text for line in product.lines)]:
-				self.assertIn(frappe.utils.escape_html(words), html)
+				self.assertIn(words, unescape(html))  # an inch mark can be written in more than one way
 		for row in doc.items:
 			self.assertTrue(row.item_code in html or "code to be confirmed" in html, row.item_code)
 		self.assertIn(frappe.utils.fmt_money(doc.grand_total, precision=2, format="#,##,###.##"), text)
