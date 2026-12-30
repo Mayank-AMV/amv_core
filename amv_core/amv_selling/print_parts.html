@@ -15,7 +15,7 @@
 {%- set divisions = {"home furniture": "Home Furniture", "home storage": "Home Storage", "mattress and accessories": "Mattress & Accessories"} -%}
 {#- the pictures of a product; a star where the picture is not exactly what the customer gets, explained once at the end -#}
 {%- macro pictures(p) -%}{% for x in p.pictures %}<td class="pic"><img src="{{ amv_picture(x) }}" alt="">{% if p.reference and loop.last %}<span class="star">*</span>{% endif %}</td>{% endfor %}{%- endmacro -%}
-{%- macro reference(products) -%}{% if products | selectattr("reference") | list %}<div class="reference">* Image only for reference</div>{% endif %}{%- endmacro -%}
+{%- macro reference(products) -%}{% if products | selectattr("reference") | list %}<div class="reference">* Images only for reference</div>{% endif %}{%- endmacro -%}
 {%- macro styles() -%}
 <style>
 	{{ amv_print_font() }}

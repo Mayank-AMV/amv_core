@@ -40,8 +40,13 @@ def _line(text, rows, qty, info, level):
 		"charged": sum((r.get(f"{t}_amount") or 0) for r in rows for t in GST),
 		"percent": rates.pop() if len(rates) == 1 else None, "unpriced": open_, "priced": open_ < len(rows),
 		"code": _code(rows[0], info) if len(rows) == 1 else "",
-		"provisional": len(rows) == 1 and bool(rows[0].get("rate")) and info.get(rows[0].get("item_code"), {}).get("lantav_price_status") == "Provisional",
+		"provisional": len(rows) == 1 and bool(rows[0].get("rate")) and _to_confirm(info.get(rows[0].get("item_code"), {})),
 	}
+
+
+def _to_confirm(item):
+	"""It has a price, but the price is provisional or the brand's code is missing or not sure: the print says so."""
+	return item.get("lantav_price_status") == "Provisional" or item.get("lantav_supply_status") in ("Ask Interio", "Doubt")
 
 
 def _code(row, info):
@@ -58,14 +63,17 @@ def _groups(rows, key):
 
 
 def arrange_rows(rows, info):
-	"""info = {item code: {lantav_id, lantav_division, lantav_price_status, lantav_colour, note}} -> the products, each with its lines."""
+	"""info = {item code: {lantav_id, lantav_division, lantav_price_status, lantav_supply_status, lantav_colour, note}} -> the products, each with its lines."""
 	products = []
 	for no, group in enumerate(_groups(rows, "lantav_set"), 1):
 		first = group[0]
 		shown = [r for r in group if r is first or r.get("lantav_role") == ACCESSORY]
 		pictures = [first.get("lantav_set_picture")] if first.get("lantav_set_picture") else [r.get("image") for r in shown]
+		said = [x for x in (first.get("lantav_set_info") or "").split("\n") if x]
+		if not any(pictures):
+			said = [x.removeprefix("* ") for x in said]  # "* ...": what the picture shows but the price leaves out; no picture, no star
 		product = {"no": no, "pictures": [p for p in pictures if p], "brand": first.get("brand"),
-		           "reference": any(pictures) and bool(first.get("lantav_set_reference") if first.get("lantav_set") else any(only_reference({"note": info.get(r.get("item_code"), {}).get("note")}) for r in shown)),
+		           "reference": any(pictures) and bool(any(x.startswith("* ") for x in said) or first.get("lantav_set_reference") if first.get("lantav_set") else any(only_reference({"note": info.get(r.get("item_code"), {}).get("note")}) for r in shown)),
 		           "division": info.get(first.get("item_code"), {}).get("lantav_division") or ""}
 		if not first.get("lantav_set") or len(group) == 1:
 			name = first.get("lantav_set_name") if first.get("lantav_set") else first.get("item_name")
@@ -84,7 +92,7 @@ def arrange_rows(rows, info):
 				if len(section) == 1:
 					continue
 			lines += [_line(r.get("lantav_part_name") or r.get("item_name"), [r], r.get("qty"), info, "code" if titled else "part") for r in section]
-		products.append({**product, "name": first.get("lantav_set_name"), "small": (first.get("lantav_set_info") or "").split("\n"), "single": None,
+		products.append({**product, "name": first.get("lantav_set_name"), "small": said, "single": None,
 		                 "lines": lines, "whole": _line("Product total", group, first.get("lantav_set_qty") or 1, info, "whole")})
 	return products
 
@@ -94,7 +102,7 @@ def amv_quotation_products(doc):
 
 	codes = [r.item_code for r in doc.items if r.item_code]
 	found = frappe.get_all("Item", filters={"name": ("in", codes or [""])}, limit_page_length=0,
-	                       fields=["name", "lantav_id", "lantav_division", "lantav_price_status", "lantav_colour"])
+	                       fields=["name", "lantav_id", "lantav_division", "lantav_price_status", "lantav_supply_status", "lantav_colour"])
 	info = {i.name: i for i in found}
 	for p in frappe.get_all(PRODUCT, filters={"item": ("in", codes or [""])}, fields=["item", "lantav_note"], limit_page_length=0):
 		if p.item in info:

@@ -169,7 +169,8 @@ def without_colour(name, colour):
 def _filled(text, rows, recs):
 	"""A pattern of the feed with the words of the chosen parts in its places; "" when a word is missing."""
 	try:
-		return (text or "").format_map(_Open(words_of(rows, recs)))
+		full = (text or "").format_map(_Open(words_of(rows, recs)))
+		return re.sub(r"\bwith (\w+) (\w+) and \1 ", r"with \1 \2 and ", full)  # "with black shelf and black metal legs": one colour is said once
 	except (KeyError, ValueError, IndexError):
 		return ""
 

@@ -259,6 +259,22 @@ class TestPrintedRows(unittest.TestCase):
 		self.assertFalse(arrange_rows([row("BED", 1)], {"BED": {"note": "picture shows another colour"}})[0]["reference"])  # no picture, no star
 		self.assertEqual([rules.only_reference(r) for r in ({"words": {"look": "{top} top"}}, {"note": ""}, {})], [True, False, False])
 
+	def test_one_colour_is_said_once(self):
+		name = lambda shelf, legs: rules.set_name([("TOP", "Main"), ("BAR", rules.CHOSEN)], {
+			"TOP": rec("TOP", "Sample top", "part: top", quote_name=f"Sample table with {shelf} shelf and {{legs}} metal legs"), "BAR": rec("BAR", "Sample bar", "part: bar", words={"legs": legs})})[0]
+		self.assertEqual((name("black", "black"), name("black", "brown")), ("Sample table with black shelf and metal legs", "Sample table with black shelf and brown metal legs"))
+
+	def test_an_unsure_code_is_said_beside_its_price(self):
+		said = lambda rate=100, **item: arrange_rows([{**row("BED", 1), "rate": rate}], {"BED": item})[0]["single"]["provisional"]
+		self.assertEqual([said(lantav_supply_status=s) for s in ("Orderable", "Doubt", "Ask Interio")], [False, True, True])
+		self.assertTrue(said(lantav_supply_status="Orderable", lantav_price_status="Provisional"))
+		self.assertFalse(said(rate=0, lantav_supply_status="Doubt"))  # without a price the figures say it already
+
+	def test_a_remark_stands_at_the_star(self):
+		shown = lambda image: arrange_rows([row("BED", 1, image=image, lantav_set="a", lantav_set_info="Oak\n* Tables not included"), row("L1", 1, lantav_set="a")], {})[0]
+		self.assertEqual([shown("1.png")[k] for k in ("small", "reference")], [["Oak", "* Tables not included"], True])
+		self.assertEqual([shown("")[k] for k in ("small", "reference")], [["Oak", "Tables not included"], False])  # no picture, no star
+
 	def test_pictures(self):
 		bed = {"lantav_set": "a", "lantav_set_name": "Bed", "lantav_set_qty": 1}
 		rows = [row("BED", 1, image="1.png", **bed), row("LIFT", 1, image="2.png", lantav_role="Part", **bed), row("BOX", 1, image="3.png", lantav_role="Accessory", **bed)]

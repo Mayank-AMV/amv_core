@@ -44,7 +44,7 @@
 					<td>{{ p.name | e }}
 						{%- for x in p.small if x %}<span class="small">{{ x | e }}</span>{% endfor %}
 						{%- if p.single %}<span class="small">{{ p.single.code }}</span>{% endif %}
-						{%- if p.single and p.single.provisional %}<span class="small">price and availability to be confirmed</span>{% endif %}</td>
+						{%- if p.single and p.single.provisional %}<span class="small">Price and availability to be confirmed</span>{% endif %}</td>
 					{{- parts.pictures(p) }}
 				</tr></table></td>
 				<td class="l br">{% if p.logo %}<img class="logo" src="{{ amv_picture(p.logo) }}" alt="{{ p.brand }}">{% else %}{{ p.brand or "" }}{% endif %}

@@ -35,7 +35,7 @@ modules use live in a shared module. One version number for the whole app (the G
 - **AMV Product** keeps what fits together, the note and the words for the full name (block "Put together on the quotation"); they come from the
   feed files through the new door `feed.receive_fits` (role Price Feed).
 - **Colour** stands on a small line of its own under the name, for every product on the print, the estimate and the preview; then the size.
-- **Pictures**: a small star where the picture is not exactly the product, explained once at the end: "* Image only for reference".
+- **Pictures**: a small star where the picture is not exactly the product, explained once at the end: "* Images only for reference".
 - **Full names**: the pattern of each name and every product word come from the feed; the app only puts them together: the words of the chosen parts, what stands
   on top, armrests, the colour when it is the same all over, and the size of the whole (width by width round a corner, left out when a part of it is not known).
 - **Sections**: the page lists the sections of a range by name and size, then single pieces, then spare parts. Seats joined to one sofa get one name, their rows stand from left
