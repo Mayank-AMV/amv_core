@@ -63,7 +63,7 @@
 						{%- for x in p.small if x %}<span class="small">{{ x | e }}</span>{% endfor %}
 						{%- for x in p.lines if x.level == "section" %}<span class="small">{{ plain(x.qty) }} x {{ x.text | e }}</span>{% endfor %}
 						{%- if (p.single and p.single.provisional) or p.lines | selectattr("provisional") | list %}<span class="small">price and availability to be confirmed</span>{% endif %}</td>
-					{%- for x in p.pictures %}<td class="pic"><img src="{{ amv_picture(x) }}" alt=""></td>{% endfor %}
+					{{- parts.pictures(p) }}
 				</tr></table></td>
 				<td class="l br">{% if p.logo %}<img class="logo" src="{{ amv_picture(p.logo) }}" alt="{{ p.brand }}">{% else %}{{ p.brand or "" }}{% endif %}
 					{%- if p.division %}<span class="small">{{ parts.divisions.get(p.division | lower, p.division) }}</span>{% endif %}</td>
@@ -90,6 +90,8 @@
 		{%- endfor %}
 	</table>
 	{%- endif %}
+	{%- set every = [] %}{% for o in options %}{% set _ = every.extend(o.products) %}{% endfor %}
+	{{ parts.reference(every) }}
 	<div class="terms grey">This is an estimate, not an offer. You will receive a quotation {% if options | length > 1 %}for the option you choose{% else %}once you decide{% endif %}.</div>
 	{% if firm.company_logo and not no_letterhead %}{{ parts.foot(doc.company, gstin, place) }}
 	{% elif footer and not no_letterhead %}<div class="letter-head-footer">{{ footer }}</div>{% endif %}

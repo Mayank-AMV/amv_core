@@ -182,13 +182,13 @@ class TestNames(unittest.TestCase):
 			sec("LEFT", "RIGHT"), sec("JOIN"))
 		show = lambda *s, side="": rules.configuration("S", rules.in_row_order(list(s), recs, side), recs, side)[:2]
 		self.assertEqual(show(join, arms, xl, long, side="right"), ("2 seater XL Sample sofa + long seat (back 3 with armrest 5)",
-			["Red", "351.5W x 153.5D, 79.5H", "long seat on the right, seen from the front"]))
+			["Red", "351.5W x 153.5D, 79.5H", "Long seat on the right"]))
 		self.assertEqual(show(three, stool, arms), ("3 seater Sample sofa + stool (back 3 with armrest 5)", ["Red", "252W x 144D, 79.5H"]))  # in front: it adds depth
 		self.assertEqual(show(three, corner, two, arms, side="left"), ("5 seater L-shaped Sample sofa with corner (back 3 with armrest 5)",
-			["Red", "305.5W x 240.5D, 79.5H", "3 seater on the left, seen from the front"]))
-		self.assertEqual(show(two, corner, three, arms, side="right")[1][1:], ["305.5W x 240.5D, 79.5H", "3 seater on the right, seen from the front"])  # the long side leads
+			["Red", "305.5W x 240.5D, 79.5H", "3 seater on the left"]))
+		self.assertEqual(show(two, corner, three, arms, side="right")[1][1:], ["305.5W x 240.5D, 79.5H", "3 seater on the right"])  # the long side leads
 		self.assertEqual(show(three, corner, xl, arms)[0], "5 seater large L-shaped Sample sofa with corner (back 3 with armrest 5)")
-		self.assertEqual(show(three, long)[1][-1], "long seat: left or right side to be confirmed")
+		self.assertEqual(show(three, long)[1][-1], "Long seat: left or right to be confirmed")
 		self.assertEqual(show(three, corner, sec("TWO", "B4"), arms)[0], "5 seater L-shaped Sample sofa with corner (armrest 5)")  # two backs: the rows say which
 		order = lambda *s, side="": [r[0][0][0] for r in rules.in_row_order(list(s), recs, side)]
 		self.assertEqual(order(join, arms, long, three, side="right"), ["THREE", "LONG", "LEFT", "JOIN"])
@@ -248,6 +248,16 @@ class TestPrintedRows(unittest.TestCase):
 		self.assertEqual((out[2]["lines"][0]["rate"], out[2]["lines"][0]["unpriced"]), (500, 1))
 		self.assertEqual(out[2]["lines"][3]["code"], "SHELF")  # a section of one code carries it itself
 		self.assertAlmostEqual(sum(p["whole"]["total"] for p in out), sum(r["amount"] for r in rows) * 1.18)
+
+	def test_a_star_where_the_picture_is_only_for_reference(self):
+		one = lambda note="", **more: arrange_rows([row("BED", 1, image="1.png", **more)], {"BED": {"note": note}})[0]["reference"]
+		self.assertEqual((one(), one("picture shows another colour"), one("size to be confirmed")), (False, True, False))
+		self.assertTrue(one(lantav_set="a", lantav_set_reference=1))
+		self.assertFalse(one("picture shows it with the drawer", lantav_set="a"))  # put together: decided when it was added, the photo may show just this
+		joined = [("B2", "Main"), ("D2", "Part")]
+		self.assertEqual(rules.set_look(joined, RECS), "")
+		self.assertFalse(arrange_rows([row("BED", 1)], {"BED": {"note": "picture shows another colour"}})[0]["reference"])  # no picture, no star
+		self.assertEqual([rules.only_reference(r) for r in ({"words": {"look": "{top} top"}}, {"note": ""}, {})], [True, False, False])
 
 	def test_pictures(self):
 		bed = {"lantav_set": "a", "lantav_set_name": "Bed", "lantav_set_qty": 1}

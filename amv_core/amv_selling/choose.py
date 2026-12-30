@@ -200,13 +200,12 @@ def put_together(sections, qty, modular, own_name="", side=""):
 	if modular:
 		placed = rules.in_row_order(placed, recs, side)
 		full, info, sure = rules.configuration(recs[placed[0][0][0][0]]["product"], placed, recs, side)
-		if recs[placed[0][0][0][0]]["image"]:  # one photo stands for the whole range
-			info.append("picture shows the range, colours and sections as listed")
 	else:
 		full, sure = rules.set_name(placed[0][0], recs)
 		info = rules.set_info(placed[0][0], recs)
 	picture = "" if modular else rules.set_picture(placed[0][0], recs)
 	alone = bool(modular and rules.single_name(placed, recs))  # one product: no rows for sections
+	reference = not picture and bool(modular or any(rules.only_reference(recs[i]) for i, role in placed[0][0] if role != rules.CHOSEN))  # one photo stands for a whole range; the photo of just this combination is exact
 	key, rows = frappe.generate_hash(length=8), []
 	single = not modular and len(placed[0][0]) == 1
 	for n, (section, section_qty) in enumerate(placed, 1):
@@ -216,7 +215,7 @@ def put_together(sections, qty, modular, own_name="", side=""):
 			row = {"item_code": recs[i]["item"], "qty": qty * (section_qty if modular else 1)}
 			if not single:
 				row.update({"lantav_set": key, "lantav_set_name": own_name or full, "lantav_set_info": "\n".join(info), "lantav_set_qty": qty,
-				            "lantav_set_picture": picture,
+				            "lantav_set_picture": picture, "lantav_set_reference": int(reference),
 				            "lantav_role": role, "lantav_part_name": rules.part_name(recs[i], section, recs, info[0] if modular and info else "", bool(title)), "lantav_section": f"{key}-{n}" if modular else "", "lantav_section_name": title,
 				            "lantav_section_qty": section_qty if modular else 0})
 			rows.append(row)

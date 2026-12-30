@@ -40,6 +40,7 @@ def set_fields():
 		("lantav_set_qty", "Quantity of the full product", "Float", {}),
 		("lantav_section_qty", "Quantity of the section", "Float", {}),
 		("lantav_set_picture", "Picture of the full product", "Small Text", {"hidden": 1}),
+		("lantav_set_reference", "Picture only for reference", "Check", {"hidden": 1}),
 		("lantav_set", "Product mark", "Data", {"hidden": 1}),
 		("lantav_section", "Section mark", "Data", {"hidden": 1}),
 	]

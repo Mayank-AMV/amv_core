@@ -13,6 +13,9 @@
 {#- a code to scan, drawn by India Compliance's own function; without it the words alone -#}
 {%- macro scan(link, sign, words) -%}<td class="scan">{% if get_qr_code is defined %}<img src="data:image/png;base64,{{ get_qr_code(link, scale=8) }}" alt="">{% endif %}<div>{{ icon(sign, 10) }} {{ words }}</div></td>{%- endmacro -%}
 {%- set divisions = {"home furniture": "Home Furniture", "home storage": "Home Storage", "mattress and accessories": "Mattress & Accessories"} -%}
+{#- the pictures of a product; a star where the picture is not exactly what the customer gets, explained once at the end -#}
+{%- macro pictures(p) -%}{% for x in p.pictures %}<td class="pic"><img src="{{ amv_picture(x) }}" alt="">{% if p.reference and loop.last %}<span class="star">*</span>{% endif %}</td>{% endfor %}{%- endmacro -%}
+{%- macro reference(products) -%}{% if products | selectattr("reference") | list %}<div class="reference">* Image only for reference</div>{% endif %}{%- endmacro -%}
 {%- macro styles() -%}
 <style>
 	{{ amv_print_font() }}
@@ -30,7 +33,9 @@
 	.lq .goods .br { padding-left: 10px; }
 	.lq .small { display: block; font-family: LantavPrint, Inter, "Segoe UI", Arial, "Liberation Sans", sans-serif; font-size: 8.5px; color: #8a8a8a; margin-top: 2px; font-weight: 400; }
 	.lq .goods .inner td { padding: 0; text-align: left; }
-	.lq .goods .inner td.pic { width: 46px; text-align: right; }
+	.lq .goods .inner td.pic { width: 46px; text-align: right; white-space: nowrap; position: relative; }
+	.lq .goods .inner .star { position: absolute; top: -3px; right: -6px; font-size: 10px; line-height: 1; color: #8a8a8a; }
+	.lq .reference { margin-top: 16px; font-size: 8px; color: #8a8a8a; }
 	.lq .goods .inner td.pic img { width: auto !important; max-width: 40px; max-height: 40px; }
 	.lq .goods td img.logo { width: auto !important; max-width: 46px; max-height: 24px; display: block; }
 	.lq .goods .hd td { padding-bottom: 4px; }

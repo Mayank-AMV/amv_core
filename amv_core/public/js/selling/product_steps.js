@@ -302,7 +302,7 @@
 			// a chaise or the long side of an L stands left or right: asked before it can be added
 			const side = this.chosen.querySelector(".side");
 			side.hidden = !result.side;
-			side.querySelector("label").textContent = __("{0}, seen from the front", [result.side || ""]);
+			side.querySelector("label").textContent = __("{0}, seen from the front", [(result.side || "").replace(/^./, (c) => c.toUpperCase())]);
 			this.chosen.querySelector(".name").value = result.name;
 			this.chosen.querySelector(".hint").textContent = [...result.info, result.sure ? "" : __("Please check the name")].filter(Boolean).join(" · ");
 			this.ready(!result.side || !!this.side);

@@ -182,6 +182,8 @@ def set_look(rows, recs):
 		return _filled(look, rows, recs)
 	if _is_run(rows, recs):
 		return colours([row for row in rows if row[1] != ACCESSORY], recs)
+	if not main.get("quote_name") and any(role == CHOSEN and not (recs[i].get("words") or {}).get("with") for i, role in rows):
+		return ""  # the names of the parts joined: each says its colour itself
 	return main.get("colour") or "" if main.get("quote_name") or without_colour(main["name"], main.get("colour")) != main["name"] else ""
 
 
@@ -222,6 +224,11 @@ def _is_run(rows, recs):
 
 def _run(rows):
 	return [([(i, role)], 1) for i, role in rows if role != ACCESSORY]
+
+def only_reference(rec):
+	"""The picture is not exactly what the customer gets: the feed's note says so, or the look follows from the parts chosen."""
+	return "picture shows" in (rec.get("note") or "") or bool((rec.get("words") or {}).get("look"))
+
 
 def set_picture(rows, recs):
 	"""The one picture that shows the product WITH its only accessory (the feed's words say so: "shows_all"), else "" - then the
@@ -432,7 +439,7 @@ def configuration(product, sections, recs, side=""):
 	"""(full name, small lines, sure) of a modular product. sections = [(rows, qty)]; side = left / right, where side_of names something."""
 	every, one = [row for rows, _qty in _in_order(sections, recs) for row in rows], single_name(sections, recs)
 	what = side_of(sections, recs)
-	where = f"{what} on the {side}, seen from the front" if what and side else f"{what}: left or right side to be confirmed" if what else ""
+	where = f"{what[:1].upper()}{what[1:]}{f' on the {side}' if side else ': left or right to be confirmed'}" if what else ""
 	colour = colours(every, recs) or (" + ".join(dict.fromkeys(_values(every, recs, "colour"))) if one else "")  # one product says both its colours
 	sure = all(w.get("short") or w.get("extra") for w in (_words(rows, recs) for rows, _qty in sections))
 	return one or joined_name(sections, recs) or _run_name(product, sections, recs), [x for x in (colour, _overall(sections, recs), where) if x], sure

@@ -45,7 +45,7 @@
 						{%- for x in p.small if x %}<span class="small">{{ x | e }}</span>{% endfor %}
 						{%- if p.single %}<span class="small">{{ p.single.code }}</span>{% endif %}
 						{%- if p.single and p.single.provisional %}<span class="small">price and availability to be confirmed</span>{% endif %}</td>
-					{%- for x in p.pictures %}<td class="pic"><img src="{{ amv_picture(x) }}" alt=""></td>{% endfor %}
+					{{- parts.pictures(p) }}
 				</tr></table></td>
 				<td class="l br">{% if p.logo %}<img class="logo" src="{{ amv_picture(p.logo) }}" alt="{{ p.brand }}">{% else %}{{ p.brand or "" }}{% endif %}
 					{%- if p.division %}<span class="small">{{ parts.divisions.get(p.division | lower, p.division) }}</span>{% endif %}</td>
@@ -81,6 +81,7 @@
 		{%- endif %}
 		</tbody>
 	</table>
+	{{ parts.reference(products) }}
 	{% if doc.terms %}<div class="terms grey">{{ doc.terms }}</div>{% endif %}
 	{% if firm.company_logo and not no_letterhead %}{{ parts.foot(doc.company, gstin, place) }}
 	{% elif footer and not no_letterhead %}<div class="letter-head-footer">{{ footer }}</div>{% endif %}
