@@ -227,6 +227,7 @@ def set_picture(rows, recs):
 # ---------- a run of sections: the words come from the feed ----------
 #   range = what the whole is called · section = its row · short = its place in the full name · w, d, h = its size (cm)
 #   on_top = stands on another section · wall = hangs, so the height of the whole is not known · corner = the run turns here
+#   aw = width of an armrest, added to the width of the whole; whole_d = depth of the finished piece, when it is more than the seat's
 #   alone = a piece with both its arms: stands beside the others, not joined, so there is no size of the whole
 #   end = left / right: first or last in the run · arm = left / right armrest, arm_name = its design · extra = never in the name
 
@@ -236,7 +237,18 @@ def _tops(rows, recs):
 
 
 def _words(rows, recs):
-	return recs[rows[0][0]].get("words") or {}
+	"""The words of a section: its main part's; a part may turn it into another one (word "turns": its name and place in the full name)."""
+	words = recs[rows[0][0]].get("words") or {}
+	turns = next(iter(_values(rows[1:], recs, "turns")), None)
+	return {**words, "short": turns, "section": turns} if turns else words
+
+
+def single_name(sections, recs):
+	"""One seat and nothing beside it but its armrests is one product, not a run of sections: its own name from the feed (word "single"), else ""."""
+	seats = [s for s in sections if not _words(s[0], recs).get("arm")]
+	if len(seats) != 1 or seats[0][1] != 1 or any(qty != 1 for _rows, qty in sections):
+		return ""
+	return _filled(_words(seats[0][0], recs).get("single"), [*seats[0][0], *(row for rows, _qty in sections for row in rows if row not in seats[0][0])], recs)
 
 
 def section_name(rows, recs):
@@ -256,7 +268,7 @@ def _size(w, d, h):
 	if not w:
 		return ""
 	width = w if isinstance(w, str) else f"{w:g}W"
-	return f"{width} x {d:g}D, {h:g}H" if d and h else width
+	return f"{width} x {d:g}D, {h:g}H" if d and h else f"{width} x {d:g}D" if d else width
 
 
 def _in_order(sections, recs):
@@ -304,6 +316,8 @@ def _run_name(product, sections, recs):
 def _overall(sections, recs):
 	"""The size of the whole: total width, largest depth and height; round a corner the widths one by one. "" when a part of it is not known."""
 	shown = [(_words(rows, recs), _tops(rows, recs), qty) for rows, qty in _in_order(sections, recs)]
+	arms = [(rows, qty) for rows, qty in sections if _words(rows, recs).get("arm") and _values(rows, recs, "aw")]
+	shown = [x for x in shown if not (x[0].get("arm") and x[0].get("aw"))]
 	floor = [x for x in shown if not x[0].get("on_top")]
 	on_top = [w for w, _t, _q in shown if w.get("on_top")] if floor else []
 	stands = floor or shown
@@ -312,14 +326,15 @@ def _overall(sections, recs):
 	if any(w.get("corner") for w, _t, _q in stands):
 		width = " + ".join(f"{'corner ' if w.get('corner') else ''}{w['w']:g}W" for w, _t, qty in stands for _n in range(int(qty)))
 	else:
-		width = sum(w["w"] * qty for w, _t, qty in stands)
-	deep = max(w["d"] for w, _t, _q in stands) if all(w.get("d") for w, _t, _q in stands) else 0
+		width = sum(w["w"] * qty for w, _t, qty in stands) + sum(sum(_values(rows, recs, "aw")) * qty for rows, qty in arms)
+	deep = max(w.get("whole_d") or w["d"] for w, _t, _q in stands) if all(w.get("d") for w, _t, _q in stands) else 0
 	high = max(_height(w, t) for w, t, _q in stands) if all(w.get("h") for w, _t, _q in stands) and all(w.get("h") for w in on_top) else 0
 	return _size(width, deep, high and high + max((w["h"] for w in on_top), default=0))
 
 
 def configuration(product, sections, recs):
 	"""(full name, small lines, sure) of a modular product. sections = [(rows, qty)]."""
-	colour = colours([row for rows, _qty in _in_order(sections, recs) for row in rows], recs)
+	every, one = [row for rows, _qty in _in_order(sections, recs) for row in rows], single_name(sections, recs)
+	colour = colours(every, recs) or (" + ".join(dict.fromkeys(_values(every, recs, "colour"))) if one else "")  # one product says both its colours
 	sure = all(w.get("short") or w.get("extra") for w in (_words(rows, recs) for rows, _qty in sections))
-	return _run_name(product, sections, recs), [x for x in (colour, _overall(sections, recs)) if x], sure
+	return one or _run_name(product, sections, recs), [x for x in (colour, _overall(sections, recs)) if x], sure

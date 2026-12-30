@@ -27,7 +27,7 @@
 			const amount = rows.reduce((sum, r) => sum + num(r.amount), 0);
 			const sections = [...new Set(rows.map((r) => r.lantav_section || ""))];
 			let lines = [];
-			if (sections[0]) lines = sections.map((s) => rows.filter((r) => r.lantav_section === s)).map((g) => line(g[0].lantav_section_name, g));
+			if (sections[0] && first.lantav_section_name) lines = sections.map((s) => rows.filter((r) => r.lantav_section === s)).map((g) => line(g[0].lantav_section_name, g));
 			else if (rows.length > 1) lines = rows.map((r) => line(r.lantav_part_name || r.item_name, [r]));
 			return {
 				key, rows, lines, before, amount,

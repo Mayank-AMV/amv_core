@@ -75,12 +75,13 @@ def arrange_rows(rows, info):
 		lines = []
 		for section in _groups(group, "lantav_section") if first.get("lantav_section") else [group]:
 			head = section[0]
-			if head.get("lantav_section"):
+			titled = head.get("lantav_section") and head.get("lantav_section_name")  # a product of one section has no row for it
+			if titled:
 				qty = (head.get("lantav_set_qty") or 1) * (head.get("lantav_section_qty") or 1)
 				lines.append(_line(head.get("lantav_section_name"), section, qty, info, "section"))
 				if len(section) == 1:
 					continue
-			lines += [_line(r.get("lantav_part_name") or r.get("item_name"), [r], r.get("qty"), info, "code" if head.get("lantav_section") else "part") for r in section]
+			lines += [_line(r.get("lantav_part_name") or r.get("item_name"), [r], r.get("qty"), info, "code" if titled else "part") for r in section]
 		products.append({**product, "name": first.get("lantav_set_name"), "small": (first.get("lantav_set_info") or "").split("\n"), "single": None,
 		                 "lines": lines, "whole": _line("Product total", group, first.get("lantav_set_qty") or 1, info, "whole")})
 	return products

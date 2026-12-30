@@ -139,6 +139,32 @@ class TestNames(unittest.TestCase):
 		self.assertEqual(show("SEAT", "LEFT")[0], "Sample sofa (2 seater LH + 3 seater)")  # two colours: each row shows its own
 		self.assertEqual(rules.configuration("Sample", [([("SEAT", "Main")], 1), ([("PANEL", "Main")], 1)], recs), ("Sample sofa (3 seater)", ["Beige leather", "160W x 85D, 88H"], True))
 
+	def test_one_seat_with_its_armrests_is_one_product(self):
+		def part(id_, **words):
+			return {"id": id_, "name": id_, "product": "Sample", "variant": "part: " + id_, "words": words}
+
+		recs = {r["id"]: r for r in (
+			part("FRAME", short="3 seater", section="3 seater", single="{seats} sofa ({back} with {armrest})", range="Sample sofa", colour="Red", w=197, d=78.5, h=79.5, whole_d=81.5),
+			part("BACK", back="plain back", seats="3 seater", colour="Red"), part("WIDE", back="back 2", seats="2 seater XL", turns="2 seater XL", colour="Red"),
+			part("LEFT", arm="left", arm_name="Armrest 1", armrest="armrest 1", aw=18.5, short="left", colour="Red"), part("RIGHT", arm="right", aw=18.5, armrest="armrest 1", colour="Red"))}
+
+		def rows(*names):
+			return [(n, "Part" if k else "Main") for k, n in enumerate(names)]
+
+		arms = (rows("LEFT", "RIGHT"), 1)
+		self.assertEqual(rules.configuration("S", [(rows("FRAME", "BACK"), 1), arms], recs), ("3 seater sofa (plain back with armrest 1)", ["Red", "234W x 81.5D, 79.5H"], True))
+		self.assertEqual(rules.configuration("S", [(rows("FRAME", "WIDE"), 1), arms], recs)[0], "2 seater XL sofa (back 2 with armrest 1)")
+		self.assertEqual(rules.configuration("S", [(rows("FRAME", "BACK"), 1)], recs)[0], "Sample sofa (3 seater)")  # no armrest chosen: the usual name
+		self.assertEqual(rules.configuration("S", [(rows("FRAME", "WIDE"), 1), (rows("FRAME", "BACK"), 1), arms], recs)[0], "Sample sofa (2 seater XL + 3 seater) with Armrest 1")
+		self.assertEqual(rules.section_name(rows("FRAME", "WIDE"), recs)[0], "2 seater XL, 197W x 78.5D, 79.5H")
+		stool = {"STOOL": part("STOOL", single="Sample stool", short="stool", colour="Red leather"), "SEAT": part("SEAT", colour="Blue fabric")}
+		self.assertEqual(rules.configuration("S", [(rows("STOOL", "SEAT"), 1)], stool), ("Sample stool", ["Red leather + Blue fabric"], True))
+
+	def test_a_product_of_one_section_has_no_row_for_it(self):
+		one = {"lantav_set": "a", "lantav_set_name": "Sofa", "lantav_set_qty": 1, "lantav_section_name": "", "lantav_section_qty": 1}
+		out = arrange_rows([row("FRAME", 100, lantav_section="a-1", **one), row("BACK", 10, lantav_section="a-1", **one), row("LEFT", 5, lantav_section="a-2", **one)], {})
+		self.assertEqual(([x["level"] for x in out[0]["lines"]], out[0]["whole"]["amount"]), (["part"] * 3, 115))
+
 	def test_words_of_a_part_that_is_not_an_accessory(self):
 		recs = {**RECS, "B2": {**RECS["B2"], "quote_name": "Sample wardrobe", "words": {"look": "{doors}"}}, "MIRROR": rec("MIRROR", "Mirror (wave)", words={"with": "wave mirror"}),
 		        "D2": {**RECS["D2"], "words": {"doors": "White", "size": "90 x 60 x 200"}}}

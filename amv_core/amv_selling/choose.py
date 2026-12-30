@@ -202,17 +202,18 @@ def put_together(sections, qty, modular, own_name=""):
 		full, sure = rules.set_name(placed[0][0], recs)
 		info = rules.set_info(placed[0][0], recs)
 	picture = "" if modular else rules.set_picture(placed[0][0], recs)
+	alone = bool(modular and rules.single_name(placed, recs))  # one product: no rows for sections, and what has the colour of the whole does not repeat it
 	key, rows = frappe.generate_hash(length=8), []
 	single = not modular and len(placed[0][0]) == 1
 	for n, (section, section_qty) in enumerate(placed, 1):
-		title, title_sure = rules.section_name(section, recs) if modular else ("", True)
+		title, title_sure = rules.section_name(section, recs) if modular and not alone else ("", True)
 		sure = sure and title_sure
 		for i, role in section:
 			row = {"item_code": recs[i]["item"], "qty": qty * (section_qty if modular else 1)}
 			if not single:
 				row.update({"lantav_set": key, "lantav_set_name": own_name or full, "lantav_set_info": "\n".join(info), "lantav_set_qty": qty,
 				            "lantav_set_picture": picture,
-				            "lantav_role": role, "lantav_part_name": recs[i]["words"].get("part") or "", "lantav_section": f"{key}-{n}" if modular else "", "lantav_section_name": title,
+				            "lantav_role": role, "lantav_part_name": rules.without_colour(recs[i]["words"].get("part"), info[0] if alone and info else ""), "lantav_section": f"{key}-{n}" if modular else "", "lantav_section_name": title,
 				            "lantav_section_qty": section_qty if modular else 0})
 			rows.append(row)
 	return {"name": own_name or full, "sure": sure or bool(own_name), "info": info, "rows": rows}
