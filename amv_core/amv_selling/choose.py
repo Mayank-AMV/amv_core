@@ -151,7 +151,7 @@ def options(name, modular=0):
 	recs.update({a["id"]: a for a in extras})
 	on = _on_sale(recs)
 	prices = price_rows([recs[i]["item"] for i in on])
-	out = {}
+	out, labels = {}, rules.section_labels(recs) if cint(modular) else {}
 	for i in on:
 		rec = recs[i]
 		steps = []
@@ -161,7 +161,8 @@ def options(name, modular=0):
 			steps.append({"required": step["required"], "label": rules.label(known) if known else "", "missing": len(step["options"]) - len(here),
 			              "options": [{"id": o["id"], "text": rules.option_text(o, known)} for o in here]})
 		out[i] = {"name": rec["name"], "variant": rules.plain_variant(rec), "colour": rec["colour"], "steps": steps, "image": rec["image"],
-		          "price": current_price(prices.get((rec["item"], "basic"), []), today()), "loose": rules.is_loose(rec)}
+		          "price": current_price(prices.get((rec["item"], "basic"), []), today()), "loose": rules.is_loose(rec),
+		          "group": labels.get(i, ("", ""))[0], "label": labels.get(i, ("", ""))[1]}
 	return {"name": name, "modular": cint(modular), "recs": out,
 	        "start": sorted((i for i in start if i in on and not rules.is_blocked(recs[i])), key=lambda i: recs[i]["name"])}
 
@@ -174,16 +175,17 @@ def _sections(sections):
 
 
 @frappe.whitelist()
-def build(sections, qty=1, modular=0, name=None):
-	"""The rows for the quotation. sections = [{"ids": [main, part, ...], "qty": 1}]; a product that is not modular has one."""
+def build(sections, qty=1, modular=0, name=None, side=None):
+	"""The rows for the quotation. sections = [{"ids": [main, part, ...], "qty": 1}]; a product that is not modular has one. side = left or right, asked
+	when the answer names something under "side"."""
 	_may_quote()
 	try:
-		return put_together(sections, flt(qty) or 1, cint(modular), (name or "").strip())
+		return put_together(sections, flt(qty) or 1, cint(modular), (name or "").strip(), side if side in ("left", "right") else "")
 	except rules.NotPossible as e:
 		frappe.throw(str(e), title="Add a product")
 
 
-def put_together(sections, qty, modular, own_name=""):
+def put_together(sections, qty, modular, own_name="", side=""):
 	"""build for other code: says what is wrong with NotPossible."""
 	sections = _sections(sections)
 	recs = _read({"name": ("in", [i for ids, _q in sections for i in ids])})
@@ -194,15 +196,17 @@ def put_together(sections, qty, modular, own_name=""):
 	extras = [r for r in recs.values() if rules.is_accessory(r)]
 	recs = with_all_links(recs)  # so a refusal can name what is missing
 	placed = [(rules.arrange(ids, recs, extras, alone=bool(modular)), q) for ids, q in sections]
+	what_side = rules.side_of(placed, recs) if modular else ""
 	if modular:
-		full, info, sure = rules.configuration(recs[placed[0][0][0][0]]["product"], placed, recs)
+		placed = rules.in_row_order(placed, recs, side)
+		full, info, sure = rules.configuration(recs[placed[0][0][0][0]]["product"], placed, recs, side)
 		if recs[placed[0][0][0][0]]["image"]:  # one photo stands for the whole range
 			info.append("picture shows the range, colours and sections as listed")
 	else:
 		full, sure = rules.set_name(placed[0][0], recs)
 		info = rules.set_info(placed[0][0], recs)
 	picture = "" if modular else rules.set_picture(placed[0][0], recs)
-	alone = bool(modular and rules.single_name(placed, recs))  # one product: no rows for sections, and what has the colour of the whole does not repeat it
+	alone = bool(modular and rules.single_name(placed, recs))  # one product: no rows for sections
 	key, rows = frappe.generate_hash(length=8), []
 	single = not modular and len(placed[0][0]) == 1
 	for n, (section, section_qty) in enumerate(placed, 1):
@@ -213,7 +217,7 @@ def put_together(sections, qty, modular, own_name=""):
 			if not single:
 				row.update({"lantav_set": key, "lantav_set_name": own_name or full, "lantav_set_info": "\n".join(info), "lantav_set_qty": qty,
 				            "lantav_set_picture": picture,
-				            "lantav_role": role, "lantav_part_name": rules.without_colour(recs[i]["words"].get("part"), info[0] if alone and info else ""), "lantav_section": f"{key}-{n}" if modular else "", "lantav_section_name": title,
+				            "lantav_role": role, "lantav_part_name": rules.part_name(recs[i], section, recs, info[0] if modular and info else "", bool(title)), "lantav_section": f"{key}-{n}" if modular else "", "lantav_section_name": title,
 				            "lantav_section_qty": section_qty if modular else 0})
 			rows.append(row)
-	return {"name": own_name or full, "sure": sure or bool(own_name), "info": info, "rows": rows}
+	return {"name": own_name or full, "sure": sure or bool(own_name), "info": info, "rows": rows, "side": what_side}

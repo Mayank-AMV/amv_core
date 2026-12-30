@@ -160,6 +160,56 @@ class TestNames(unittest.TestCase):
 		stool = {"STOOL": part("STOOL", single="Sample stool", short="stool", colour="Red leather"), "SEAT": part("SEAT", colour="Blue fabric")}
 		self.assertEqual(rules.configuration("S", [(rows("STOOL", "SEAT"), 1)], stool), ("Sample stool", ["Red leather + Blue fabric"], True))
 
+	def test_joined_seats(self):
+		def part(id_, **words):
+			return {"id": id_, "name": id_, "product": "Sample", "variant": "part: " + id_, "words": words}
+
+		seat = {"noun": "Sample sofa", "colour": "Red", "d": 78.5, "h": 79.5, "whole_d": 81.5}
+		recs = {r["id"]: r for r in (
+			part("THREE", short="3 seater", w=197, **seat), part("TWO", short="2 seater", w=132, **seat),
+			part("B3", back="back 3", seats="3 seater", count=3), part("B2", back="back 3", seats="2 seater", count=2), part("B4", back="back 4", seats="2 seater", count=2),
+			part("XL", back="back 3", seats="2 seater XL", turns="2 seater XL", count=2, large=True),
+			part("LONG", short="long seat", add="long seat", sided=True, colour="Red", w=99.5, d=150.5, h=79.5, whole_d=153.5),
+			part("STOOL", short="stool", add="stool", front=True, colour="Red", w=67, d=62.5), part("CORNER", short="corner", corner=True, colour="Red", w=81, d=81,
+			l_name="{count} seater {large}L-shaped Sample sofa with corner"), part("PLAIN", back="plain back"),
+			part("LEFT", arm="left", arm_name="Armrest 5", armrest="armrest 5", aw=27.5, part="Armrest 5, left"), part("RIGHT", arm="right", aw=27.5, armrest="armrest 5", part="Armrest 5, right"),
+			part("JOIN", extra=True, section="Connector"))}
+
+		def sec(*names):
+			return [(n, "Part" if k else "Main") for k, n in enumerate(names)], 1
+
+		three, two, xl, long, stool, corner, arms, join = (sec("THREE", "B3"), sec("TWO", "B2"), sec("THREE", "XL"), sec("LONG", "B3"), sec("STOOL"), sec("CORNER", "PLAIN"),
+			sec("LEFT", "RIGHT"), sec("JOIN"))
+		show = lambda *s, side="": rules.configuration("S", rules.in_row_order(list(s), recs, side), recs, side)[:2]
+		self.assertEqual(show(join, arms, xl, long, side="right"), ("2 seater XL Sample sofa + long seat (back 3 with armrest 5)",
+			["Red", "351.5W x 153.5D, 79.5H", "long seat on the right, seen from the front"]))
+		self.assertEqual(show(three, stool, arms), ("3 seater Sample sofa + stool (back 3 with armrest 5)", ["Red", "252W x 144D, 79.5H"]))  # in front: it adds depth
+		self.assertEqual(show(three, corner, two, arms, side="left"), ("5 seater L-shaped Sample sofa with corner (back 3 with armrest 5)",
+			["Red", "305.5W x 240.5D, 79.5H", "3 seater on the left, seen from the front"]))
+		self.assertEqual(show(two, corner, three, arms, side="right")[1][1:], ["305.5W x 240.5D, 79.5H", "3 seater on the right, seen from the front"])  # the long side leads
+		self.assertEqual(show(three, corner, xl, arms)[0], "5 seater large L-shaped Sample sofa with corner (back 3 with armrest 5)")
+		self.assertEqual(show(three, long)[1][-1], "long seat: left or right side to be confirmed")
+		self.assertEqual(show(three, corner, sec("TWO", "B4"), arms)[0], "5 seater L-shaped Sample sofa with corner (armrest 5)")  # two backs: the rows say which
+		order = lambda *s, side="": [r[0][0][0] for r in rules.in_row_order(list(s), recs, side)]
+		self.assertEqual(order(join, arms, long, three, side="right"), ["THREE", "LONG", "LEFT", "JOIN"])
+		self.assertEqual(order(three, long, arms, side="left"), ["LONG", "THREE", "LEFT"])
+		self.assertEqual(order(three, two, corner, arms, side="right"), ["TWO", "CORNER", "THREE", "LEFT"])
+		self.assertEqual([rules.side_of(s, recs) for s in ([three, long], [three, corner, two], [three, stool], [three, corner, three], [arms])], ["long seat", "3 seater", "", "", ""])
+		self.assertEqual([rules.part_name(recs["LEFT"], arms[0], recs, titled=t) for t in (True, False)], ["Left", "Armrest 5, left"])
+	def test_the_list_of_sections(self):
+		def part(id_, variant, goes_with="", colour="", **words):
+			return {"id": id_, "name": id_, "product": "Sample", "variant": "part: " + variant, "colour": colour, "goes_with": goes_with, "words": words}
+
+		recs = {r["id"]: r for r in (
+			part("M", "unit main body, 90W", "D", "White", section="Door unit", w=90, part="Main body (White)"), part("A", "unit add-on body, 90W", "D", "White", section="Door unit", w=90, part="Add-on body (White)"),
+			part("S", "seat frame", "D", section="3 seater", w=197), part("D", "doors"), part("J", "connector", section="Connector", extra=True))}
+		self.assertEqual(rules.section_labels(recs), {"M": ("section", "Door unit, 90W · main body"), "A": ("section", "Door unit, 90W · add-on body"), "S": ("section", "3 seater, 197W"),
+			"D": ("spare", "doors"), "J": ("single", "Connector")})
+		backs = [part("P", "back plain", colour="Red", step="Backrest", part="Plain backrest (Red)"), part("X", "back XL", colour="Red + Blue", step="Backrest", part="Backrest 1 (Red + Blue)", turns="2 seater XL")]
+		self.assertEqual((rules.label(backs), [rules.option_text(b, backs) for b in backs]), ("Backrest", ["Plain backrest (Red)", "Backrest 1 (Red + Blue), 2 seater XL"]))
+		legs = [part("L1", "legs", colour="Black", step="Legs", part="Legs (Black)"), part("L2", "legs", colour="Chrome", step="Legs", part="Legs (Chrome)")]
+		self.assertEqual((rules.label(legs), rules.option_text(legs[0], legs)), ("Legs", "Black"))
+
 	def test_a_product_of_one_section_has_no_row_for_it(self):
 		one = {"lantav_set": "a", "lantav_set_name": "Sofa", "lantav_set_qty": 1, "lantav_section_name": "", "lantav_section_qty": 1}
 		out = arrange_rows([row("FRAME", 100, lantav_section="a-1", **one), row("BACK", 10, lantav_section="a-1", **one), row("LEFT", 5, lantav_section="a-2", **one)], {})

@@ -37,6 +37,8 @@ modules use live in a shared module. One version number for the whole app (the G
 - **Colour** stands on a small line of its own under the name, for every product on the print, the estimate and the preview; then the size.
 - **Full names**: the pattern of each name and every product word come from the feed; the app only puts them together: the words of the chosen parts, what stands
   on top, armrests, the colour when it is the same all over, and the size of the whole (width by width round a corner, left out when a part of it is not known).
+- **Sections**: the page lists the sections of a range by name and size, then single pieces, then spare parts. Seats joined to one sofa get one name, their rows stand from left
+  to right, and a piece that can stand left or right is asked for before it can be added.
 - **Options**: several quotations for one customer side by side at the top of the page, each with its total: Copy as a new option, or Add an empty
   option. **Customer chose this option** marks one; only that one can be submitted and ordered, the others stay as not chosen. The choice can be
   changed until an order exists. Each option is a Quotation of its own (three new hidden fields hold them together).

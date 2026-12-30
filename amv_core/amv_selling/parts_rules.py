@@ -57,7 +57,10 @@ def steps(rec, accessories=()):
 
 
 def label(options):
-	"""The heading of one choice: what all options have in common."""
+	"""The heading of one choice: the feed's word for it ("step"), else what all options have in common."""
+	said = {(o.get("words") or {}).get("step") for o in options}
+	if len(said) == 1 and None not in said:
+		return said.pop()
 	names = list(dict.fromkeys(plain_variant(o) for o in options))
 	if len(names) == 1:
 		return names[0]
@@ -69,7 +72,12 @@ def label(options):
 
 
 def option_text(option, options):
-	"""One option in its list: the colour when that is all that differs, else what it is."""
+	"""One option in its list: the colour when that is all that differs, else what it is (short, when the feed has a short name for all of them)."""
+	words = option.get("words") or {}
+	if all((o.get("words") or {}).get("step") and (o.get("words") or {}).get("part") for o in options):
+		parts = {without_colour(o["words"]["part"], o.get("colour")) for o in options}
+		text = option["colour"] if len(parts) == 1 and option.get("colour") else words["part"]
+		return f"{text}, {words['turns']}" if words.get("turns") else text
 	names = {plain_variant(o) for o in options}
 	return option.get("colour") if len(names) == 1 and option.get("colour") else option["name"]
 
@@ -228,6 +236,8 @@ def set_picture(rows, recs):
 #   range = what the whole is called · section = its row · short = its place in the full name · w, d, h = its size (cm)
 #   on_top = stands on another section · wall = hangs, so the height of the whole is not known · corner = the run turns here
 #   aw = width of an armrest, added to the width of the whole; whole_d = depth of the finished piece, when it is more than the seat's
+#   noun = what joined seats are called, seats / count / back / armrest = what the parts say in that name, add = its word after the plus (sided = it
+#   has a left or right side, front = it stands in front), l_name = the name of the L a corner makes, large = a long short side
 #   alone = a piece with both its arms: stands beside the others, not joined, so there is no size of the whole
 #   end = left / right: first or last in the run · arm = left / right armrest, arm_name = its design · extra = never in the name
 
@@ -251,6 +261,25 @@ def single_name(sections, recs):
 	return _filled(_words(seats[0][0], recs).get("single"), [*seats[0][0], *(row for rows, _qty in sections for row in rows if row not in seats[0][0])], recs)
 
 
+def section_labels(recs):
+	"""{id: (group, label)} for the list "Section": what may stand as a section, single pieces (panels, connectors), and the other parts as spare parts."""
+	out = {}
+	for i, rec in recs.items():
+		words = rec.get("words") or {}
+		group = "single" if words.get("extra") else "spare" if is_loose(rec) and not words.get("section") else "section"
+		out[i] = (group, section_name([(i, MAIN)], recs)[0] if group != "spare" and words.get("section") else plain_variant(rec) or rec["name"])
+	kinds = {}
+	for i, (group, text) in out.items():
+		kinds.setdefault((group, text), {}).setdefault(plain_variant(recs[i]), []).append(i)
+	for (group, text), variants in kinds.items():
+		if len(variants) > 1:  # a main and an add-on body of the same unit: the part tells them apart
+			for ids in variants.values():
+				for i in ids:
+					part = without_colour((recs[i].get("words") or {}).get("part"), recs[i].get("colour"))
+					out[i] = (group, f"{text} · {part[:1].lower() + part[1:]}" if part else plain_variant(recs[i]))
+	return out
+
+
 def section_name(rows, recs):
 	"""(name of a section with its size, sure)."""
 	words, tops = _words(rows, recs), _tops(rows, recs)
@@ -258,6 +287,13 @@ def section_name(rows, recs):
 	size = _size(words.get("w"), words.get("d"), _height(words, tops))
 	return (f"{name}, {size}" if size else name), bool(words.get("section")) or len(rows) == 1
 
+
+def part_name(rec, section, recs, colour="", titled=False):
+	"""The short name of a part in its row: without the colour of the whole, and without what the row of its section says already ("Armrest 1, pair")."""
+	name = without_colour((rec.get("words") or {}).get("part"), colour)
+	said = f"{_words(section, recs).get('arm_name')}, "
+	rest = name.removeprefix(said) if titled else name
+	return rest[:1].upper() + rest[1:]
 
 def _height(words, tops):
 	return words["h"] + sum(t.get("h") or 0 for t in tops) if words.get("h") else 0
@@ -275,6 +311,59 @@ def _in_order(sections, recs):
 	"""The sections of the full name from left to right, without what is never named."""
 	place = {"left": 0, "right": 2}
 	return sorted((s for s in sections if not _words(s[0], recs).get("extra")), key=lambda s: place.get(_words(s[0], recs).get("end"), 1))
+
+
+def _joined_seats(sections, recs):
+	"""(seats, corner, added) of seats that make one piece of furniture (word "noun"); ([], None, []) for anything else."""
+	body = [s for s in sections if not (_words(s[0], recs).get("arm") or _words(s[0], recs).get("extra"))]
+	seats = [s for s in body if _words(s[0], recs).get("noun")]
+	corners = [s for s in body if _words(s[0], recs).get("l_name")]
+	added = [s for s in body if _words(s[0], recs).get("add")]
+	if not seats or len(corners) > 1 or len(seats) + len(corners) + len(added) != len(body):
+		return [], None, []
+	if corners:  # the long side of an L leads: in its size, and in what is said to stand left or right
+		seats.sort(key=lambda s: -sum(_values(s[0], recs, "count")[:1]))
+	return seats, corners[0] if corners else None, added
+
+
+def joined_name(sections, recs):
+	"""Seats joined to one piece of furniture: the seat first, what stands beside it after a plus, back and armrest in brackets; "" for anything else."""
+	seats, corner, added = _joined_seats(sections, recs)
+	if not seats:
+		return ""
+	rows = [row for section, _qty in sections for row in section]
+	if corner:
+		count = sum(sum(_values(s, recs, "count")[:1]) * qty for s, qty in seats)
+		large = "large " if any(_values(s, recs, "large") for s, _qty in seats) else ""
+		name = _words(corner[0], recs)["l_name"].format(count=f"{count:g}", large=large)
+	else:
+		name = " + ".join(_counted([(next(iter(_values(s, recs, "seats")), _words(s, recs).get("short")), qty) for s, qty in seats])) + " " + _words(seats[0][0], recs)["noun"]
+	name += "".join(f" + {x}" for x in _counted([(_words(s, recs)["add"], qty) for s, qty in added]))
+	backs = list(dict.fromkeys(b for s, _qty in [*seats, *added] for b in _values(s, recs, "back")))  # a corner has only the plain one and does not count
+	inside = [*(backs if len(backs) == 1 else []), *dict.fromkeys(_values(rows, recs, "armrest"))]
+	return f"{name} ({' with '.join(inside)})" if inside else name
+
+
+def side_of(sections, recs):
+	"""What has to be told left or right: the piece added at one end, or the first seat of an L; "" when both sides are alike."""
+	seats, corner, added = _joined_seats(sections, recs)
+	if corner:
+		names = [_words(s, recs).get("short") for s, _qty in seats]
+		return names[0] if len(set(names)) > 1 else ""
+	return next((_words(s, recs)["add"] for s, _qty in added if _words(s, recs).get("sided")), "") if seats else ""
+
+
+def in_row_order(sections, recs, side=""):
+	"""The rows as the furniture stands, from left to right; armrests, then connectors, panels and fillers last."""
+	rank = lambda s: 2 if _words(s[0], recs).get("extra") else 1 if _words(s[0], recs).get("arm") else 0
+	body, rest = [s for s in sections if not rank(s)], sorted((s for s in sections if rank(s)), key=rank)
+	seats, corner, _added = _joined_seats(sections, recs)
+	if corner:
+		body = [seats[0], corner, *seats[1:]]
+		body = body[::-1] if side == "right" else body
+	elif seats:
+		body.sort(key=lambda s: (-1 if side == "left" else 1) if _words(s[0], recs).get("sided") else 0)
+	return [*body, *rest]
 
 
 def _counted(shorts):
@@ -323,18 +412,27 @@ def _overall(sections, recs):
 	stands = floor or shown
 	if not stands or any(not w.get("w") for w, _t, _q in stands) or any(w.get("wall") for w in on_top) or (len(stands) > 1 and any(w.get("alone") for w, _t, _q in stands)):
 		return ""
+	wide = sum(sum(_values(rows, recs, "aw")) * qty for rows, qty in arms)
+	seats, corner, _added = _joined_seats(sections, recs)
+	if corner:  # an L: its two sides, each with the corner and one armrest
+		ends, high = [_words(s, recs) for s, qty in seats for _n in range(int(qty))], [_words(s, recs).get("h") for s, _qty in seats]
+		return _size(*(e["w"] + _words(corner[0], recs)["w"] + wide / 2 for e in ends), max(high)) if len(ends) == 2 and all(high) else ""
+	front = max((w["d"] for w, _t, _q in stands if w.get("front") and w.get("d")), default=0) if any(not w.get("front") for w, _t, _q in stands) else 0
+	stands = [x for x in stands if not (front and x[0].get("front"))]
 	if any(w.get("corner") for w, _t, _q in stands):
 		width = " + ".join(f"{'corner ' if w.get('corner') else ''}{w['w']:g}W" for w, _t, qty in stands for _n in range(int(qty)))
 	else:
-		width = sum(w["w"] * qty for w, _t, qty in stands) + sum(sum(_values(rows, recs, "aw")) * qty for rows, qty in arms)
-	deep = max(w.get("whole_d") or w["d"] for w, _t, _q in stands) if all(w.get("d") for w, _t, _q in stands) else 0
+		width = sum(w["w"] * qty for w, _t, qty in stands) + wide
+	deep = front + max(w.get("whole_d") or w["d"] for w, _t, _q in stands) if all(w.get("d") for w, _t, _q in stands) else 0
 	high = max(_height(w, t) for w, t, _q in stands) if all(w.get("h") for w, _t, _q in stands) and all(w.get("h") for w in on_top) else 0
 	return _size(width, deep, high and high + max((w["h"] for w in on_top), default=0))
 
 
-def configuration(product, sections, recs):
-	"""(full name, small lines, sure) of a modular product. sections = [(rows, qty)]."""
+def configuration(product, sections, recs, side=""):
+	"""(full name, small lines, sure) of a modular product. sections = [(rows, qty)]; side = left / right, where side_of names something."""
 	every, one = [row for rows, _qty in _in_order(sections, recs) for row in rows], single_name(sections, recs)
+	what = side_of(sections, recs)
+	where = f"{what} on the {side}, seen from the front" if what and side else f"{what}: left or right side to be confirmed" if what else ""
 	colour = colours(every, recs) or (" + ".join(dict.fromkeys(_values(every, recs, "colour"))) if one else "")  # one product says both its colours
 	sure = all(w.get("short") or w.get("extra") for w in (_words(rows, recs) for rows, _qty in sections))
-	return one or _run_name(product, sections, recs), [x for x in (colour, _overall(sections, recs)) if x], sure
+	return one or joined_name(sections, recs) or _run_name(product, sections, recs), [x for x in (colour, _overall(sections, recs), where) if x], sure

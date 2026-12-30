@@ -164,6 +164,7 @@
 				return;
 			}
 			this.qty = 1;
+			this.side = "";
 			this.sections = [this.section(data.modular ? "" : data.start[0])];
 			this.draw();
 		}
@@ -215,10 +216,13 @@
 			const steps = this.steps_of(section).map((s) => this.choice_html(s, n)).join("");
 			if (!this.data.modular) return `<div class="steps">${steps}</div>`;
 			const recs = this.data.recs;
-			const kinds = [...new Set(this.data.start.map((id) => recs[id].variant))];
-			const singles = [...new Set(Object.keys(recs).filter((id) => recs[id].loose).map((id) => recs[id].variant))].sort();
+			// the sections of the range, its single pieces, and last the other parts, as spare parts
+			const start = new Set(this.data.start);
+			const kinds = (group) => [...new Map(Object.keys(recs).filter((id) => recs[id].group === group && (group !== "section" || start.has(id)))
+				.map((id) => [recs[id].variant, recs[id].label])).entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }));
 			const kind = section.kind ?? recs[section.main]?.variant ?? "";
-			const list = (names) => names.map((k) => `<option ${k === kind ? "selected" : ""}>${esc(k)}</option>`).join("");
+			const list = (group) => kinds(group).map(([v, text]) => `<option value="${esc(v)}" ${v === kind ? "selected" : ""}>${esc(text)}</option>`).join("");
+			const more = (title, group) => (kinds(group).length ? `<optgroup label="${title}">${list(group)}</optgroup>` : "");
 			const same = kind ? Object.keys(recs).filter((id) => recs[id].variant === kind) : [];
 			return `<div class="sec"><div class="head"><b>${__("Section {0}", [n + 1])}</b>
 					<span>${section.main ? money(this.price_of(section)) : ""}</span>
@@ -226,8 +230,8 @@
 					${this.sections.length > 1 ? `<button class="btn btn-xs btn-default" data-remove="${n}">${__("Remove")}</button>` : ""}</div>
 				<div class="steps">
 					<div class="form-group"><label class="control-label reqd">${__("Section")}</label>
-						<select class="form-control" data-sec="${n}" data-kind="1"><option value="">${__("Choose")}</option>${list(kinds)}
-						${singles.length ? `<optgroup label="${__("Single parts")}">${list(singles)}</optgroup>` : ""}</select></div>
+						<select class="form-control" data-sec="${n}" data-kind="1"><option value="">${__("Choose")}</option>${list("section")}
+						${more(__("Single pieces"), "single")}${more(__("Spare parts"), "spare")}</select></div>
 					${kind ? `<div class="form-group"><label class="control-label reqd">${__("Colour")}</label>
 						<select class="form-control" data-sec="${n}" data-main="1"><option value="">${__("Choose")}</option>
 						${same.map((id) => `<option value="${esc(id)}" ${id === section.main ? "selected" : ""}>${esc(recs[id].colour || recs[id].name)} · ${money(recs[id].price)}</option>`).join("")}</select></div>` : ""}
@@ -239,6 +243,9 @@
 			this.chosen.innerHTML = `
 				${this.sections.map((s, n) => this.section_html(s, n)).join("")}
 				${this.data.modular ? `<button class="btn btn-sm btn-default more" style="margin-bottom:12px">${__("Add section")}</button>` : ""}
+				<div class="form-group side" hidden><label class="control-label reqd"></label>
+					<select class="form-control"><option value="">${__("Choose")}</option>${[["left", __("on the left")], ["right", __("on the right")]]
+						.map(([v, t]) => `<option value="${v}" ${v === this.side ? "selected" : ""}>${t}</option>`).join("")}</select></div>
 				<div class="form-group"><label class="control-label">${__("Quantity")}</label>
 					<input type="number" min="1" class="form-control qty all" value="${this.qty}"></div>
 				<div class="sum"><label class="control-label">${__("Name on the quotation")}</label>
@@ -273,6 +280,7 @@
 			on(".more", "click", again(() => this.sections.push(this.section(""))));
 			on(".all", "change", again((el) => (this.qty = Math.max(1, parseInt(el.value) || 1))));
 			on(".name", "input", (el) => (this.name = el.value));
+			on(".side select", "change", again((el) => (this.side = el.value)));
 		}
 
 		args(name) {
@@ -281,6 +289,7 @@
 				qty: this.qty,
 				modular: this.data.modular,
 				name: name || "",
+				side: this.side,
 			};
 		}
 
@@ -290,9 +299,13 @@
 			const asked = JSON.stringify(this.args());
 			const result = await ask("build", this.args());
 			if (!this.data || !this.complete() || asked !== JSON.stringify(this.args())) return; // the choice changed meanwhile
+			// a chaise or the long side of an L stands left or right: asked before it can be added
+			const side = this.chosen.querySelector(".side");
+			side.hidden = !result.side;
+			side.querySelector("label").textContent = __("{0}, seen from the front", [result.side || ""]);
 			this.chosen.querySelector(".name").value = result.name;
 			this.chosen.querySelector(".hint").textContent = [...result.info, result.sure ? "" : __("Please check the name")].filter(Boolean).join(" · ");
-			this.ready(true);
+			this.ready(!result.side || !!this.side);
 		}
 
 		async add() {
