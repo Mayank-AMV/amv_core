@@ -107,7 +107,10 @@ class TestNames(unittest.TestCase):
 		low = rules.arrange(["B2", "D2"], RECS, alone=True)
 		self.assertEqual(rules.section_name(inside, RECS), ("2-door wardrobe with top unit, 90W x 60D, 260H", True))
 		self.assertEqual(rules.configuration("Sample wardrobe", [(low, 1), (inside, 1)], RECS),
-		                 ("Sample wardrobe (2 x 2-door) with top unit", ["White doors, Oak body", "180W x 60D, 260H"], True))
+		                 ("Sample wardrobe (2-door + 2-door with top unit)", ["White doors, Oak body", "180W x 60D, 260H"], True))  # only one has it
+		self.assertEqual(rules.configuration("Sample wardrobe", [(inside, 1)], RECS)[0], "Sample wardrobe (2-door) with top unit")
+		self.assertEqual(rules.configuration("Sample wardrobe", [(inside, 1), (inside, 1)], RECS)[0], "Sample wardrobe (2 x 2-door) with top units")
+		self.assertEqual(rules.configuration("Sample wardrobe", [(low, 3), (alone, 2)], RECS)[0], "Sample wardrobe (3 x 2-door) with 2 x top unit")
 		self.assertEqual(rules.configuration("Sample wardrobe", [(low, 2), (alone, 2)], RECS)[0], "Sample wardrobe (2 x 2-door) with top units")
 		self.assertEqual(rules.configuration("Sample wardrobe", [(alone, 1)], RECS)[:2], ("Sample wardrobe (top unit)", ["90W x 60D, 60H"]))
 

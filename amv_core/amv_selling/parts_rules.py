@@ -263,23 +263,36 @@ def _in_order(sections, recs):
 	return sorted((s for s in sections if not _words(s[0], recs).get("extra")), key=lambda s: place.get(_words(s[0], recs).get("end"), 1))
 
 
+def _counted(shorts):
+	"""[(short name, how many)] -> the words; the same one again beside it is counted: "2 x 90W"."""
+	out = []
+	for short, qty in shorts:
+		if out and out[-1][0] == short:
+			out[-1][1] += qty
+		else:
+			out.append([short, qty])
+	return [f"{qty:g} x {short}" if qty > 1 else short for short, qty in out]
+
+
 def _run_name(product, sections, recs):
 	shown = _in_order(sections, recs)
 	arms = [_words(rows, recs) for rows, _qty in shown if _words(rows, recs).get("arm")]
 	seats = [s for s in shown if not _words(s[0], recs).get("arm")]
 	floor = [s for s in seats if not _words(s[0], recs).get("on_top")]
-	named = []  # [short name, how many]; the same one again beside it is counted
-	for rows, qty in floor or seats or shown:
-		short = _words(rows, recs).get("short") or plain_variant(recs[rows[0][0]])
-		if named and named[-1][0] == short:
-			named[-1][1] += qty
-		else:
-			named.append([short, qty])
+	on_top = [s for s in seats if _words(s[0], recs).get("on_top")] if floor else []
+	# top units: said of the whole only when every section has one, else of the section that has it
+	inside = sum(qty for rows, qty in floor if _tops(rows, recs))
+	count, tops = sum(qty for _rows, qty in floor), inside + sum(qty for _rows, qty in on_top)
+	every = bool(tops) and tops >= count and (inside == count or not inside)
+
+	def short_of(rows):
+		return _words(rows, recs).get("short") or plain_variant(recs[rows[0][0]])
+
+	named = _counted([(short_of(rows) + (" with top unit" if _tops(rows, recs) and not every else ""), qty) for rows, qty in floor or seats or shown])
 	name = next((_words(rows, recs)["range"] for rows, _qty in shown if _words(rows, recs).get("range")), product)
 	if named:
-		name += " (" + " + ".join(f"{qty:g} x {short}" if qty > 1 else short for short, qty in named) + ")"
-	tops = sum(qty * len(_tops(rows, recs)) for rows, qty in floor) + (sum(qty for rows, qty in seats if _words(rows, recs).get("on_top")) if floor else 0)
-	tail = [f"top unit{'s' if tops > 1 else ''}"] if tops else []
+		name += f" ({' + '.join(named)})"
+	tail = [f"top unit{'s' if tops > 1 else ''}"] if every else _counted([(short_of(rows), qty) for rows, qty in on_top])
 	if arms and seats:
 		sides = {a["arm"] for a in arms}
 		tail += list(dict.fromkeys(a["arm_name"] for a in arms if a.get("arm_name"))) or ["armrests" if len(sides) > 1 else f"{arms[0]['arm']} armrest"]
