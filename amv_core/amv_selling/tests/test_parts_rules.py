@@ -13,7 +13,7 @@ def rec(id_, name, variant="", **more):
 
 
 RECS = {r["id"]: r for r in (
-	rec("BED", "Sample bed (Oak)", "bed", needs="L1 / L2", size="200 x 150 x 90", quote_name="Sample bed (Oak) with lift-up storage",
+	rec("BED", "Sample bed (Oak)", "bed", needs="L1 / L2", size="200 x 150 x 90", colour="Oak", quote_name="Sample bed with lift-up storage",
 	    words={"note": "tables sold separately"}),
 	rec("L1", "Gas lift, 100 kg", "part: Gas lift, 100 kg"),
 	rec("L2", "Gas lift, 150 kg", "part: Gas lift, 150 kg"),
@@ -74,15 +74,15 @@ class TestNames(unittest.TestCase):
 		return rules.set_name(rules.arrange(list(names), RECS, [RECS["DRAWER"]]), RECS)
 
 	def test_full_name(self):
-		self.assertEqual(self.name("BED", "L1"), ("Sample bed (Oak) with lift-up storage", True))
+		self.assertEqual(self.name("BED", "L1"), ("Sample bed with lift-up storage", True))
 		self.assertEqual(self.name("HEAD", "BASE", "L1", "TAIL"), ('Sample 72" bed with lift-up storage', True))
-		self.assertEqual(self.name("BED", "L1", "DRAWER")[0], "Sample bed (Oak) with lift-up storage with under drawer")
+		self.assertEqual(self.name("BED", "L1", "DRAWER")[0], "Sample bed with lift-up storage with under drawer")
 
 	def test_without_words_the_name_asks_for_a_look(self):
 		self.assertEqual(self.name("B2", "D2"), ("2-door body (Oak) + 2-door doors (White)", False))
 
 	def test_small_lines(self):
-		self.assertEqual(rules.set_info(rules.arrange(["BED", "L1"], RECS), RECS), ["200W x 150D, 90H", "tables sold separately"])
+		self.assertEqual(rules.set_info(rules.arrange(["BED", "L1"], RECS), RECS), ["Oak", "200W x 150D, 90H", "tables sold separately"])
 		self.assertEqual(rules.size_words("W 25 x D 85"), "W 25 x D 85")
 
 	def test_one_picture_with_the_accessory(self):
@@ -97,9 +97,9 @@ class TestNames(unittest.TestCase):
 
 	def test_configuration(self):
 		one, grey, top = (rules.arrange(n, RECS, alone=True) for n in (["B2", "D2"], ["B2", "D2G"], ["TOP"]))
-		self.assertEqual(rules.configuration("Sample wardrobe", [(one, 2)], RECS), ("Sample wardrobe, 2 x 2-door (White doors, Oak body)", ["180W x 60D, 200H"], True))
-		self.assertEqual(rules.configuration("Sample wardrobe", [(one, 1), (grey, 1)], RECS)[0], "Sample wardrobe, 2-door + 2-door")
-		self.assertEqual(rules.configuration("Sample wardrobe", [(one, 1), (top, 1)], RECS)[1], ["90W x 60D, 260H"])
+		self.assertEqual(rules.configuration("Sample wardrobe", [(one, 2)], RECS), ("Sample wardrobe (2 x 2-door)", ["White doors, Oak body", "180W x 60D, 200H"], True))
+		self.assertEqual(rules.configuration("Sample wardrobe", [(one, 1), (grey, 1)], RECS)[:2], ("Sample wardrobe (2 x 2-door)", ["180W x 60D, 200H"]))  # two colours: the rows show them
+		self.assertEqual(rules.configuration("Sample wardrobe", [(one, 1), (top, 1)], RECS)[1], ["White doors, Oak body", "90W x 60D, 260H"])
 		self.assertEqual(rules.section_name(one, RECS), ("2-door wardrobe, 90W x 60D, 200H", True))
 
 	def test_top_units(self):
@@ -107,9 +107,9 @@ class TestNames(unittest.TestCase):
 		low = rules.arrange(["B2", "D2"], RECS, alone=True)
 		self.assertEqual(rules.section_name(inside, RECS), ("2-door wardrobe with top unit, 90W x 60D, 260H", True))
 		self.assertEqual(rules.configuration("Sample wardrobe", [(low, 1), (inside, 1)], RECS),
-		                 ("Sample wardrobe, 2-door + 2-door with top unit (White doors, Oak body)", ["180W x 60D, 260H"], True))
-		self.assertEqual(rules.configuration("Sample wardrobe", [(low, 2), (alone, 2)], RECS)[0], "Sample wardrobe, 2 x 2-door with top units (White doors, Oak body)")
-		self.assertEqual(rules.configuration("Sample wardrobe", [(alone, 1)], RECS)[:2], ("Sample wardrobe, top unit", ["90W x 60D, 60H"]))
+		                 ("Sample wardrobe (2 x 2-door) with top unit", ["White doors, Oak body", "180W x 60D, 260H"], True))
+		self.assertEqual(rules.configuration("Sample wardrobe", [(low, 2), (alone, 2)], RECS)[0], "Sample wardrobe (2 x 2-door) with top units")
+		self.assertEqual(rules.configuration("Sample wardrobe", [(alone, 1)], RECS)[:2], ("Sample wardrobe (top unit)", ["90W x 60D, 60H"]))
 
 	def test_a_run_of_pieces(self):
 		def piece(id_, short="", **words):
@@ -125,20 +125,20 @@ class TestNames(unittest.TestCase):
 			rows = [(n, "Part" if k else "Main") for k, n in enumerate(names)]
 			return rules.set_name(rows, recs)[0], rules.set_info(rows, recs)
 
-		self.assertEqual(show("RIGHT", "TABLE", "LEFT"), ("Sample sofa, 2 seater LH + corner table + 3 seater RH (Red fabric)", ["120W + corner 75W + 170W x 77D, 70H"]))
-		self.assertEqual(show("SEAT", "CUSHION"), ("Sample sofa, 3 seater + chaise (Beige leather + Blue fabric)", ["215W x 158D, 88H"]))
-		self.assertEqual(show("SEAT", "ARM-L", "ARM-R"), ("Sample sofa, 3 seater with armrests (Beige leather)", []))  # the armrests have no size
-		self.assertEqual(show("SEAT", "ARM-R")[0], "Sample sofa, 3 seater with right armrest (Beige leather)")
-		self.assertEqual(show("SEAT", "OWN")[0], "Sample sofa, 3 seater with Armrest 1 (Beige leather)")
-		self.assertEqual(show("WHOLE", "LEFT")[1], [])  # they stand side by side, not joined
-		self.assertEqual(show("SEAT", "LEFT")[0], "Sample sofa, 2 seater LH + 3 seater")  # two colours: each row shows its own
-		self.assertEqual(rules.configuration("Sample", [([("SEAT", "Main")], 1), ([("PANEL", "Main")], 1)], recs), ("Sample sofa, 3 seater (Beige leather)", ["160W x 85D, 88H"], True))
+		self.assertEqual(show("RIGHT", "TABLE", "LEFT"), ("Sample sofa (2 seater LH + corner table + 3 seater RH)", ["Red fabric", "120W + corner 75W + 170W x 77D, 70H"]))
+		self.assertEqual(show("SEAT", "CUSHION"), ("Sample sofa (3 seater + chaise)", ["Beige leather + Blue fabric", "215W x 158D, 88H"]))
+		self.assertEqual(show("SEAT", "ARM-L", "ARM-R"), ("Sample sofa (3 seater) with armrests", ["Beige leather"]))  # the armrests have no size
+		self.assertEqual(show("SEAT", "ARM-R")[0], "Sample sofa (3 seater) with right armrest")
+		self.assertEqual(show("SEAT", "OWN")[0], "Sample sofa (3 seater) with Armrest 1")
+		self.assertEqual(show("WHOLE", "LEFT")[1], ["Red fabric"])  # they stand side by side, not joined
+		self.assertEqual(show("SEAT", "LEFT")[0], "Sample sofa (2 seater LH + 3 seater)")  # two colours: each row shows its own
+		self.assertEqual(rules.configuration("Sample", [([("SEAT", "Main")], 1), ([("PANEL", "Main")], 1)], recs), ("Sample sofa (3 seater)", ["Beige leather", "160W x 85D, 88H"], True))
 
 	def test_words_of_a_part_that_is_not_an_accessory(self):
-		recs = {**RECS, "B2": {**RECS["B2"], "quote_name": "Sample wardrobe ({doors})"}, "MIRROR": rec("MIRROR", "Mirror (wave)", words={"with": "wave mirror"}),
+		recs = {**RECS, "B2": {**RECS["B2"], "quote_name": "Sample wardrobe", "words": {"look": "{doors}"}}, "MIRROR": rec("MIRROR", "Mirror (wave)", words={"with": "wave mirror"}),
 		        "D2": {**RECS["D2"], "words": {"doors": "White", "size": "90 x 60 x 200"}}}
 		rows = [("B2", "Main"), ("D2", "Part"), ("MIRROR", "Part")]
-		self.assertEqual((rules.set_name(rows, recs), rules.set_info(rows, recs)), (("Sample wardrobe (White) with wave mirror", True), ["90W x 60D, 200H"]))
+		self.assertEqual((rules.set_name(rows, recs), rules.set_info(rows, recs)), (("Sample wardrobe with wave mirror", True), ["White", "90W x 60D, 200H"]))
 	def test_headings(self):
 		self.assertEqual(rules.label([RECS["D2"], RECS["D2G"]]), "2-door doors")
 		self.assertEqual(rules.label([RECS["L1"], RECS["L2"]]), "Gas lift")
@@ -157,7 +157,9 @@ class TestPrintedRows(unittest.TestCase):
 		first = {**wardrobe, "lantav_section": "b-1", "lantav_section_name": "2-door", "lantav_section_qty": 2}
 		rows = [row("SOFA", 100), row("BED", 1000, 2, **bed), row("LIFT", 50, 2, **bed), row("BODY", 500, 2, **first), row("DOORS", 0, 2, **first),
 		        row("SHELF", 10, **{**wardrobe, "lantav_section": "b-2", "lantav_section_name": "Shelf", "lantav_section_qty": 1})]
-		out = arrange_rows(rows, {"SOFA": {"lantav_id": "SOFA"}})
+		rows[0]["item_name"] = "Sofa (Red)"
+		out = arrange_rows(rows, {"SOFA": {"lantav_id": "SOFA", "lantav_colour": "Red"}})
+		self.assertEqual((out[0]["name"], out[0]["small"], out[1]["small"]), ("Sofa", ["Red"], ["200W"]))
 		self.assertEqual([p["no"] for p in out], [1, 2, 3])
 		self.assertEqual(out[0]["single"]["code"], "code to be confirmed")
 		self.assertEqual((out[1]["whole"]["rate"], out[1]["whole"]["qty"], out[1]["whole"]["amount"]), (1050, 2, 2100))

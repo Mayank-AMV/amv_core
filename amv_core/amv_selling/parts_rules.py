@@ -142,7 +142,7 @@ def _one(values):
 
 
 def colours(rows, recs):
-	"""The colours for the name: only what is the same all over, else "" - then each row under the name shows its own."""
+	"""The colour of the whole: only what is the same all over, else "" - then each row under the name shows its own."""
 	doors, body, whole = (_one(_values(rows, recs, key)) for key in ("doors", "body", "colour"))
 	if "" in (doors, body):
 		return ""
@@ -151,22 +151,43 @@ def colours(rows, recs):
 	return doors or body or whole or ""
 
 
+def without_colour(name, colour):
+	"""The colour stands on a small line of its own under the name, so it leaves the end of the name."""
+	return (name or "").removesuffix(f" ({colour})") if colour else name or ""
+
+
+def _filled(text, rows, recs):
+	"""A pattern of the feed with the words of the chosen parts in its places; "" when a word is missing."""
+	try:
+		return (text or "").format_map(_Open(words_of(rows, recs)))
+	except (KeyError, ValueError, IndexError):
+		return ""
+
+
+def set_look(rows, recs):
+	"""The colour line under the full name: the feed's pattern (word "look"), the common colour of a run, else the product's own colour."""
+	main = recs[rows[0][0]]
+	look = (main.get("words") or {}).get("look")
+	if look:
+		return _filled(look, rows, recs)
+	if _is_run(rows, recs):
+		return colours([row for row in rows if row[1] != ACCESSORY], recs)
+	return main.get("colour") or "" if main.get("quote_name") or without_colour(main["name"], main.get("colour")) != main["name"] else ""
+
+
 def set_name(rows, recs):
-	"""(full name, sure) of one product with its parts and accessories. The name comes from the feed (quote_name, filled by the words of
+	"""(full name without its colour, sure) of one product with its parts and accessories. The name comes from the feed (quote_name, filled by the words of
 	the chosen parts); pieces that each have a short name make a run. Else: the names joined, and sure = False, so the window asks to look at it."""
 	main = recs[rows[0][0]]
 	extras = [recs[i] for i, role in rows if role == ACCESSORY or (role == CHOSEN and (recs[i].get("words") or {}).get("with"))]
 	parts = [recs[i] for i, role in rows[1:] if role == CHOSEN and recs[i] not in extras]
 	sure = True
-	try:
-		name = (main.get("quote_name") or "").format_map(_Open(words_of(rows, recs)))
-	except (KeyError, ValueError, IndexError):
-		name = ""
+	name = _filled(main.get("quote_name"), rows, recs)
 	if not name and _is_run(rows, recs):
 		name = _run_name(main["product"], _run(rows), recs)
 	if not name:
 		sure = not parts
-		name = " + ".join([main["name"], *(p["name"] for p in parts)])
+		name = " + ".join([main["name"], *(p["name"] for p in parts)]) if parts else without_colour(main["name"], main.get("colour"))
 	if extras:
 		known = [(a.get("words") or {}).get("with") for a in extras]
 		sure = sure and all(known)
@@ -175,11 +196,11 @@ def set_name(rows, recs):
 
 
 def set_info(rows, recs):
-	"""The small grey lines under the full name."""
+	"""The small grey lines under the full name: colour, size, note."""
 	main = recs[rows[0][0]]
-	lines = []
+	lines = [set_look(rows, recs)]
 	if len(rows) > 1:
-		lines = [_overall(_run(rows), recs) if _is_run(rows, recs) else size_words(words_of(rows, recs).get("size") or main.get("size"))]
+		lines += [_overall(_run(rows), recs) if _is_run(rows, recs) else size_words(words_of(rows, recs).get("size") or main.get("size"))]
 	return [x for x in (*lines, (main.get("words") or {}).get("note")) if x]
 
 
@@ -247,21 +268,22 @@ def _run_name(product, sections, recs):
 	arms = [_words(rows, recs) for rows, _qty in shown if _words(rows, recs).get("arm")]
 	seats = [s for s in shown if not _words(s[0], recs).get("arm")]
 	floor = [s for s in seats if not _words(s[0], recs).get("on_top")]
-	shorts = []
+	named = []  # [short name, how many]; the same one again beside it is counted
 	for rows, qty in floor or seats or shown:
-		short = (_words(rows, recs).get("short") or plain_variant(recs[rows[0][0]])) + (" with top unit" if _tops(rows, recs) else "")
-		shorts.append(f"{qty:g} x {short}" if qty > 1 else short)
+		short = _words(rows, recs).get("short") or plain_variant(recs[rows[0][0]])
+		if named and named[-1][0] == short:
+			named[-1][1] += qty
+		else:
+			named.append([short, qty])
 	name = next((_words(rows, recs)["range"] for rows, _qty in shown if _words(rows, recs).get("range")), product)
-	name += ", " + " + ".join(shorts) if shorts else ""
-	tops = sum(qty for rows, qty in seats if _words(rows, recs).get("on_top")) if floor else 0
+	if named:
+		name += " (" + " + ".join(f"{qty:g} x {short}" if qty > 1 else short for short, qty in named) + ")"
+	tops = sum(qty * len(_tops(rows, recs)) for rows, qty in floor) + (sum(qty for rows, qty in seats if _words(rows, recs).get("on_top")) if floor else 0)
 	tail = [f"top unit{'s' if tops > 1 else ''}"] if tops else []
 	if arms and seats:
 		sides = {a["arm"] for a in arms}
 		tail += list(dict.fromkeys(a["arm_name"] for a in arms if a.get("arm_name"))) or ["armrests" if len(sides) > 1 else f"{arms[0]['arm']} armrest"]
-	if tail:
-		name += " with " + _joined(tail)
-	colour = colours([row for rows, _qty in shown for row in rows], recs)
-	return f"{name} ({colour})" if colour else name
+	return name + (" with " + _joined(tail) if tail else "")
 
 
 def _overall(sections, recs):
@@ -283,6 +305,6 @@ def _overall(sections, recs):
 
 def configuration(product, sections, recs):
 	"""(full name, small lines, sure) of a modular product. sections = [(rows, qty)]."""
-	size = _overall(sections, recs)
+	colour = colours([row for rows, _qty in _in_order(sections, recs) for row in rows], recs)
 	sure = all(w.get("short") or w.get("extra") for w in (_words(rows, recs) for rows, _qty in sections))
-	return _run_name(product, sections, recs), [size] if size else [], sure
+	return _run_name(product, sections, recs), [x for x in (colour, _overall(sections, recs)) if x], sure

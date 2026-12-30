@@ -4,6 +4,8 @@ arrange_rows works without a database; amv_quotation_products (named in hooks.py
 
 import frappe
 
+from amv_core.amv_selling.parts_rules import without_colour
+
 ACCESSORY = "Accessory"
 GST = ("cgst", "sgst", "igst")
 
@@ -56,7 +58,7 @@ def _groups(rows, key):
 
 
 def arrange_rows(rows, info):
-	"""info = {item code: {lantav_id, lantav_division, lantav_price_status}} -> the products, each with its lines."""
+	"""info = {item code: {lantav_id, lantav_division, lantav_price_status, lantav_colour}} -> the products, each with its lines."""
 	products = []
 	for no, group in enumerate(_groups(rows, "lantav_set"), 1):
 		first = group[0]
@@ -65,8 +67,10 @@ def arrange_rows(rows, info):
 		           "division": info.get(first.get("item_code"), {}).get("lantav_division") or ""}
 		if not first.get("lantav_set") or len(group) == 1:
 			name = first.get("lantav_set_name") if first.get("lantav_set") else first.get("item_name")
+			colour = info.get(first.get("item_code"), {}).get("lantav_colour")
+			short = without_colour(name, colour)
 			line = _line(name, group, first.get("qty"), info, "product")
-			products.append({**product, "name": name, "small": [], "single": line, "lines": [], "whole": line})
+			products.append({**product, "name": short, "small": [colour] if short != name else [], "single": line, "lines": [], "whole": line})
 			continue
 		lines = []
 		for section in _groups(group, "lantav_section") if first.get("lantav_section") else [group]:
@@ -85,7 +89,7 @@ def arrange_rows(rows, info):
 def amv_quotation_products(doc):
 	codes = [r.item_code for r in doc.items if r.item_code]
 	found = frappe.get_all("Item", filters={"name": ("in", codes or [""])}, limit_page_length=0,
-	                       fields=["name", "lantav_id", "lantav_division", "lantav_price_status"])
+	                       fields=["name", "lantav_id", "lantav_division", "lantav_price_status", "lantav_colour"])
 	products = arrange_rows(doc.items, {i.name: i for i in found})
 	logos = {b: frappe.db.get_value("Brand", b, "image") for b in {p["brand"] for p in products if p["brand"]}}
 	return [frappe._dict({**p, "logo": logos.get(p["brand"]), "lines": [frappe._dict(x) for x in p["lines"]], "whole": frappe._dict(p["whole"]),

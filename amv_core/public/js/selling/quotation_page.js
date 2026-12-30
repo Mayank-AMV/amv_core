@@ -167,7 +167,7 @@
 			const span = (per ? 7 : 6) + (this.draft ? 1 : 0);
 			this.put(".products", all.length ? `<table class="list"><thead><tr><th class="l">#</th><th></th><th class="l">${__("Product")}</th><th>${__("Rate")}</th><th>${__("Qty")}</th>
 				${per ? `<th>${__("Disc %")}</th>` : ""}<th>${__("Price")}</th>${this.draft ? "<th></th>" : ""}</tr></thead><tbody>${all.map((p, n) => `
-				<tr class="head"><td class="l">${n + 1}</td><td>${p.picture ? `<img src="${esc(p.picture)}" alt="">` : ""}</td><td class="l">${esc(p.name)}</td>
+				<tr class="head"><td class="l">${n + 1}</td><td>${p.picture ? `<img src="${esc(p.picture)}" alt="">` : ""}</td><td class="l">${esc(p.name)}${p.small ? `<div class="text-muted" style="font-size: 12px">${esc(p.small)}</div>` : ""}</td>
 					<td>${p.open === p.rows.length ? "" : money(p.before / p.qty)}</td>
 					<td>${number("qty " + p.key, p.qty, __("Quantity of {0}", [p.name]), 'min="1" step="1"')}</td>
 					${per ? `<td>${number("disc " + p.key, p.percent || "", __("Discount on {0} in percent", [p.name]), 'min="0" max="100" step="0.5" placeholder="0"')}</td>` : ""}
