@@ -68,7 +68,7 @@
 				<td class="l br">{% if p.logo %}<img class="logo" src="{{ amv_picture(p.logo) }}" alt="{{ p.brand }}">{% else %}{{ p.brand or "" }}{% endif %}
 					{%- if p.division %}<span class="small">{{ parts.divisions.get(p.division | lower, p.division) }}</span>{% endif %}</td>
 				<td>{{ plain(p.whole.qty) }}</td>
-				{%- if p.whole.priced %}<td>{{ money(p.whole.before) }}{% if p.whole.unpriced %}<span class="small">+ {{ p.whole.unpriced }} price to be confirmed</span>{% endif %}</td>
+				{%- if p.whole.priced %}<td>{{ money(p.whole.before) }}{% if p.whole.unpriced %}<span class="small">{{ parts.open_prices(p.whole.unpriced) }}</span>{% endif %}</td>
 				{%- else %}<td class="m">Price and availability to be confirmed</td>{% endif %}</tr>
 		{%- endfor %}
 			<tr class="t f"><td></td><td class="l">Price before GST</td><td></td><td></td><td>{{ money(o.net) }}</td></tr>
@@ -79,14 +79,14 @@
 		{%- if o.round | abs > 0.004 %}
 			<tr class="f"><td></td><td class="l m">Round off</td><td></td><td></td><td class="m">{{ "-" if o.round < 0 else "+" }}{{ money(o.round | abs) }}</td></tr>
 		{%- endif %}
-			<tr class="s"><td></td><td class="l a">Total with GST</td><td></td><td></td><td class="a">{{ money(o.pay) }}{% if o.unpriced %}<span class="small">+ {{ o.unpriced }} price to be confirmed</span>{% endif %}</td></tr>
+			<tr class="s"><td></td><td class="l a">Total with GST</td><td></td><td></td><td class="a">{{ money(o.pay) }}{% if o.unpriced %}<span class="small">{{ parts.open_prices(o.unpriced) }}</span>{% endif %}</td></tr>
 		</tbody>
 	</table>
 	{%- endfor %}
 	{%- if options | length > 1 %}
 	<table class="glance">
 		{%- for o in options %}
-		<tr><td>Option {{ o.number }}{% if o.curation %}, {{ o.curation | e }}{% endif %}</td><td class="grey">{{ o.products | length }} product{% if o.products | length != 1 %}s{% endif %}</td><td class="right a">{{ money(o.pay) }}{% if o.unpriced %}<span class="small">+ {{ o.unpriced }} price to be confirmed</span>{% endif %}</td></tr>
+		<tr><td>Option {{ o.number }}{% if o.curation %}, {{ o.curation | e }}{% endif %}</td><td class="grey">{{ o.products | length }} product{% if o.products | length != 1 %}s{% endif %}</td><td class="right a">{{ money(o.pay) }}{% if o.unpriced %}<span class="small">{{ parts.open_prices(o.unpriced) }}</span>{% endif %}</td></tr>
 		{%- endfor %}
 	</table>
 	{%- endif %}

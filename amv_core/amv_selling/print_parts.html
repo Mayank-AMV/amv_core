@@ -12,6 +12,7 @@
 {%- macro icon(name, size) -%}<svg xmlns="http://www.w3.org/2000/svg" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="#1c1c1c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ icons[name] | safe }}</svg>{%- endmacro -%}
 {#- a code to scan, drawn by India Compliance's own function; without it the words alone -#}
 {%- macro scan(link, sign, words) -%}<td class="scan">{% if get_qr_code is defined %}<img src="data:image/png;base64,{{ get_qr_code(link, scale=8) }}" alt="">{% endif %}<div>{{ icon(sign, 10) }} {{ words }}</div></td>{%- endmacro -%}
+{%- macro open_prices(n) -%}+ {{ n }} price{{ "" if n == 1 else "s" }} to be confirmed{%- endmacro -%}
 {%- set divisions = {"home furniture": "Home Furniture", "home storage": "Home Storage", "mattress and accessories": "Mattress & Accessories"} -%}
 {#- the pictures of a product; a star where the picture is not exactly what the customer gets, explained once at the end -#}
 {%- macro pictures(p) -%}{% for x in p.pictures %}<td class="pic"><img src="{{ amv_picture(x) }}" alt="">{% if p.reference and loop.last %}<span class="star">*</span>{% endif %}</td>{% endfor %}{%- endmacro -%}
@@ -28,6 +29,8 @@
 	.lq .goods td { text-align: right; padding: 9px 4px; vertical-align: middle; border: 0; }
 	.lq .goods tr { page-break-inside: avoid; }
 	.lq .goods .l { text-align: left; }
+	.lq .goods .whole > td { padding: 0; } /* a product with its parts is one row, so no page break falls inside it */
+	.lq .goods .whole table { table-layout: fixed; }
 	.lq .goods .m { color: #8a8a8a; }
 	.lq .goods .a { font-family: LantavPrintStrong, Inter, "Segoe UI", Arial, "Liberation Sans", sans-serif; font-weight: normal; }
 	.lq .goods .br { padding-left: 10px; }

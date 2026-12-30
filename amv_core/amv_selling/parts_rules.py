@@ -117,7 +117,7 @@ def arrange(ids, recs, accessories=(), alone=False):
 
 def size_words(size):
 	"""'288.6 x 224.6 x 135.8' -> '288.6W x 224.6D, 135.8H'; anything else stays as it is."""
-	m = re.fullmatch(r"([\d.]+) x ([\d.]+) x ([\d.]+)", (size or "").strip())
+	m = re.fullmatch(r"([\d.]+) x ([\d.]+) x ([\d.]+(?: ?- ?[\d.]+)?)", (size or "").strip())  # a chair's height may be a range
 	return f"{m[1]}W x {m[2]}D, {m[3]}H" if m else (size or "")
 
 

@@ -10,6 +10,7 @@ modules use live in a shared module. One version number for the whole app (the G
   quantity, price, GST and amount. It is offered first on Quotation, in place of the format ERPNext sets by itself; another choice of the site stays. The logo is the picture on
   the Brand record. The top shows logo, phone and email (with small icons) from the Company record, or the site's letterhead when there is no
   logo; the firm's name, GSTIN and address stand small at the end. An item without a price says so and is counted under the total.
+- A product that stands alone prints its size too, when it is known (never an estimate). A product with up to 20 parts is kept together on one page.
 - The page carries its product pictures (small copies) and its font itself, so a PDF is complete also where the server cannot open its own web
   address (a login gate in front of it).
 - Quotation has a new tab, **Preview**, right after Details: the saved quotation in this layout, made by the same call as ERPNext's print

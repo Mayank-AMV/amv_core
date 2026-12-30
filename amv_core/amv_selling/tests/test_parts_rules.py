@@ -86,6 +86,10 @@ class TestNames(unittest.TestCase):
 	def test_small_lines(self):
 		self.assertEqual(rules.set_info(rules.arrange(["BED", "L1"], RECS), RECS), ["Oak", "200W x 150D, 90H", "tables sold separately"])
 		self.assertEqual(rules.size_words("W 25 x D 85"), "W 25 x D 85")
+		self.assertEqual(rules.size_words("76 x 76.3 x 101-112"), "76W x 76.3D, 101-112H")
+		alone = lambda **item: arrange_rows([row("BED", 1, item_name="Bed (Oak)")], {"BED": item})[0]["small"]
+		self.assertEqual(alone(lantav_colour="Oak", size="173.3 x 206 x 94.5"), ["Oak", "173.3W x 206D, 94.5H"])
+		self.assertEqual((alone(size="43 x 69"), alone(size=None), alone(size="W 11 x D 85 (our estimate)")), (["43 x 69"], [], []))
 
 	def test_one_picture_with_the_accessory(self):
 		bed, drawer = {"id": "BED", "image": "1.png"}, {"id": "DRAWER", "image": "2.png", "words": {"shows_all": True}}

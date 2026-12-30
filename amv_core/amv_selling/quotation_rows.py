@@ -4,7 +4,7 @@ arrange_rows works without a database; amv_quotation_products (named in hooks.py
 
 import frappe
 
-from amv_core.amv_selling.parts_rules import only_reference, without_colour
+from amv_core.amv_selling.parts_rules import only_reference, size_words, without_colour
 
 ACCESSORY = "Accessory"
 GST = ("cgst", "sgst", "igst")
@@ -54,6 +54,12 @@ def _code(row, info):
 	return "code to be confirmed" if info.get(code, {}).get("lantav_id") == code else code
 
 
+def _size(item):
+	"""The size of a product that stands alone, as we print it; our own estimate is never printed as a fact."""
+	size = item.get("size") or ""
+	return "" if "estimate" in size.lower() else size_words(size)
+
+
 def _groups(rows, key):
 	"""Rows with the same key together, in the order the keys first appear."""
 	out = {}
@@ -63,7 +69,7 @@ def _groups(rows, key):
 
 
 def arrange_rows(rows, info):
-	"""info = {item code: {lantav_id, lantav_division, lantav_price_status, lantav_supply_status, lantav_colour, note}} -> the products, each with its lines."""
+	"""info = {item code: {lantav_id, lantav_division, lantav_price_status, lantav_supply_status, lantav_colour, note, size}} -> the products, each with its lines."""
 	products = []
 	for no, group in enumerate(_groups(rows, "lantav_set"), 1):
 		first = group[0]
@@ -80,7 +86,7 @@ def arrange_rows(rows, info):
 			colour = info.get(first.get("item_code"), {}).get("lantav_colour")
 			short = without_colour(name, colour)
 			line = _line(name, group, first.get("qty"), info, "product")
-			products.append({**product, "name": short, "small": [colour] if short != name else [], "single": line, "lines": [], "whole": line})
+			products.append({**product, "name": short, "small": [x for x in (colour if short != name else "", _size(info.get(first.get("item_code"), {}))) if x], "single": line, "lines": [], "whole": line})
 			continue
 		lines = []
 		for section in _groups(group, "lantav_section") if first.get("lantav_section") else [group]:
@@ -104,9 +110,9 @@ def amv_quotation_products(doc):
 	found = frappe.get_all("Item", filters={"name": ("in", codes or [""])}, limit_page_length=0,
 	                       fields=["name", "lantav_id", "lantav_division", "lantav_price_status", "lantav_supply_status", "lantav_colour"])
 	info = {i.name: i for i in found}
-	for p in frappe.get_all(PRODUCT, filters={"item": ("in", codes or [""])}, fields=["item", "lantav_note"], limit_page_length=0):
+	for p in frappe.get_all(PRODUCT, filters={"item": ("in", codes or [""])}, fields=["item", "lantav_note", "lantav_size"], limit_page_length=0):
 		if p.item in info:
-			info[p.item]["note"] = p.lantav_note
+			info[p.item].update({"note": p.lantav_note, "size": p.lantav_size})
 	products = arrange_rows(doc.items, info)
 	logos = {b: frappe.db.get_value("Brand", b, "image") for b in {p["brand"] for p in products if p["brand"]}}
 	return [frappe._dict({**p, "logo": logos.get(p["brand"]), "lines": [frappe._dict(x) for x in p["lines"]], "whole": frappe._dict(p["whole"]),

@@ -2,15 +2,39 @@
     A product by itself is one row. One put together on the quotation page (amv_selling/quotation_rows.py) has one number and its full
     name, under it small and grey its colour and size, its parts small and grey under it - a modular one its sections, each with its parts - and a Product total. Rate = one piece before GST, Price = rate x qty less its discount, Amount = price + GST.
     A discount shows only when one is given: per product as a column, and either kind as two lines above the Total. Plain tables, so every PDF maker
-    draws it alike. The brand's logo is the picture on the Brand record; without one its name is printed.
+    draws it alike; a product with up to 20 parts is one row that holds a table of the same columns, because PDF makers keep a row on one page. The brand's logo is the picture on the Brand record; without one its name is printed.
     Top: logo, phone, email, and WhatsApp and Instagram to scan, all from the Company record; the firm's name, GSTIN and address stand
     small at the end. Without a logo: the site's letterhead. HSN is not printed (owner, 28 Dec 2026); it is on the invoice. -#}
 {%- import "amv_core/amv_selling/print_parts.html" as parts -%}
 {%- set money, plain = parts.money, parts.plain -%}
 {#- the six figures of one line; what has no price yet says so -#}
 {%- set per_product = namespace(on=False) -%}
-{%- macro figures(x, amount) -%}{% if x.priced %}<td>{{ money(x.rate) }}</td><td>{{ plain(x.qty) }}</td>{% if per_product.on %}<td class="m">{% if x.discount %}{{ plain(x.discount) }}%{% endif %}</td>{% endif %}<td>{{ money(x.amount) }}</td><td class="m">{% if x.percent is not none %}{{ plain(x.percent) }}%{% endif %}</td><td class="m">{{ money(x.gst) }}</td><td class="{{ amount }}">{{ money(x.total) }}{% if x.unpriced %}<span class="small">+ {{ x.unpriced }} price to be confirmed</span>{% endif %}</td>
+{%- macro figures(x, amount) -%}{% if x.priced %}<td>{{ money(x.rate) }}</td><td>{{ plain(x.qty) }}</td>{% if per_product.on %}<td class="m">{% if x.discount %}{{ plain(x.discount) }}%{% endif %}</td>{% endif %}<td>{{ money(x.amount) }}</td><td class="m">{% if x.percent is not none %}{{ plain(x.percent) }}%{% endif %}</td><td class="m">{{ money(x.gst) }}</td><td class="{{ amount }}">{{ money(x.total) }}{% if x.unpriced %}<span class="small">{{ parts.open_prices(x.unpriced) }}</span>{% endif %}</td>
 	{%- else %}<td></td><td>{{ plain(x.qty) }}</td><td colspan="{{ 5 if per_product.on else 4 }}" class="m">Price and availability to be confirmed</td>{% endif %}{%- endmacro -%}
+{%- macro columns() -%}<colgroup>{% for x in ([3, 28, 11.5, 10.5, 4.5, 5.5, 10.5, 4.5, 9.5, 12.5] if per_product.on else [3, 31, 13, 10.5, 4.5, 11, 4.5, 10, 12.5]) %}<col style="width:{{ x }}%">{% endfor %}</colgroup>{%- endmacro -%}
+{#- the rows of one product: itself, its parts, its total -#}
+{%- macro rows_of(p) %}
+			<tr{% if not p.single %} class="hd"{% endif %}>
+				<td class="l m">{{ p.no }}</td>
+				<td class="l"><table class="inner"><tr>
+					<td>{{ p.name | e }}
+						{%- for x in p.small if x %}<span class="small">{{ x | e }}</span>{% endfor %}
+						{%- if p.single %}<span class="small">{{ p.single.code }}</span>{% endif %}
+						{%- if p.single and p.single.provisional %}<span class="small">Price and availability to be confirmed</span>{% endif %}</td>
+					{{- parts.pictures(p) }}
+				</tr></table></td>
+				<td class="l br">{% if p.logo %}<img class="logo" src="{{ amv_picture(p.logo) }}" alt="{{ p.brand }}">{% else %}{{ p.brand or "" }}{% endif %}
+					{%- if p.division %}<span class="small">{{ parts.divisions.get(p.division | lower, p.division) }}</span>{% endif %}</td>
+				{%- if p.single %}{{ figures(p.single, "a") }}{% else %}<td colspan="{{ 7 if per_product.on else 6 }}"></td>{% endif %}
+			</tr>
+			{%- for x in p.lines %}
+			<tr class="pr {{ x.level }}"><td></td><td class="l" colspan="2"><div class="bar">{{ x.text | e }}{% if x.code %} · {{ x.code }}{% endif %}
+				{%- if x.provisional %}<br>price and availability to be confirmed{% endif %}</div></td>{{ figures(x, "a" if x.level == "section" else "") }}</tr>
+			{%- endfor %}
+			{%- if not p.single %}
+			<tr class="pt"><td></td><td class="l">{{ p.whole.text }}</td><td></td>{{ figures(p.whole, "a") }}</tr>
+			{%- endif %}
+{%- endmacro -%}
 {%- set sum = namespace(gst=0, unpriced=0, before=0, before_gst=0) -%}
 {{ parts.styles() }}
 <div class="lq">
@@ -33,31 +57,13 @@
 	{%- set products = amv_quotation_products(doc) %}
 	{%- if products | selectattr("whole.discount") | list %}{% set per_product.on = True %}{% endif %}
 	<table class="goods">
-		<colgroup>{% for x in ([3, 28, 11.5, 10.5, 4.5, 5.5, 10.5, 4.5, 9.5, 12.5] if per_product.on else [3, 31, 13, 10.5, 4.5, 11, 4.5, 10, 12.5]) %}<col style="width:{{ x }}%">{% endfor %}</colgroup>
+		{{ columns() }}
 		<thead><tr><th class="l">#</th><th class="l">Product</th><th class="l br">Brand</th><th>Rate</th><th>Qty</th>{% if per_product.on %}<th>Disc</th>{% endif %}<th>Price</th><th>GST</th><th>GST amt</th><th>Amount</th></tr></thead>
 		<tbody>
 		{%- for p in products %}
 			{%- set sum.gst = sum.gst + p.whole.charged %}{% set sum.unpriced = sum.unpriced + p.whole.unpriced %}{% set sum.before = sum.before + p.whole.before %}{% set sum.before_gst = sum.before_gst + p.whole.before_gst %}
-			<tr{% if not p.single %} class="hd"{% endif %}>
-				<td class="l m">{{ p.no }}</td>
-				<td class="l"><table class="inner"><tr>
-					<td>{{ p.name | e }}
-						{%- for x in p.small if x %}<span class="small">{{ x | e }}</span>{% endfor %}
-						{%- if p.single %}<span class="small">{{ p.single.code }}</span>{% endif %}
-						{%- if p.single and p.single.provisional %}<span class="small">Price and availability to be confirmed</span>{% endif %}</td>
-					{{- parts.pictures(p) }}
-				</tr></table></td>
-				<td class="l br">{% if p.logo %}<img class="logo" src="{{ amv_picture(p.logo) }}" alt="{{ p.brand }}">{% else %}{{ p.brand or "" }}{% endif %}
-					{%- if p.division %}<span class="small">{{ parts.divisions.get(p.division | lower, p.division) }}</span>{% endif %}</td>
-				{%- if p.single %}{{ figures(p.single, "a") }}{% else %}<td colspan="{{ 7 if per_product.on else 6 }}"></td>{% endif %}
-			</tr>
-			{%- for x in p.lines %}
-			<tr class="pr {{ x.level }}"><td></td><td class="l" colspan="2"><div class="bar">{{ x.text | e }}{% if x.code %} · {{ x.code }}{% endif %}
-				{%- if x.provisional %}<br>price and availability to be confirmed{% endif %}</div></td>{{ figures(x, "a" if x.level == "section" else "") }}</tr>
-			{%- endfor %}
-			{%- if not p.single %}
-			<tr class="pt"><td></td><td class="l">{{ p.whole.text }}</td><td></td>{{ figures(p.whole, "a") }}</tr>
-			{%- endif %}
+			{%- if p.single or p.lines | length > 20 %}{{ rows_of(p) }}
+			{%- else %}<tr class="whole"><td colspan="{{ 10 if per_product.on else 9 }}"><table>{{ columns() }}<tbody>{{ rows_of(p) }}</tbody></table></td></tr>{% endif %}
 		{%- endfor %}
 		{%- set discount = sum.before - (doc.net_total or 0) %}{% set blank = ("<td></td>" if per_product.on else "") | safe %}
 		{%- set other = (doc.total_taxes_and_charges or 0) - sum.gst %}
@@ -72,7 +78,7 @@
 		{%- endif %}
 		{#- ERPNext rounds to whole rupees; the two lines more show only when there is something to round -#}
 		{%- set pay = doc.rounded_total or doc.grand_total or 0 %}{% set round = pay - (doc.grand_total or 0) %}
-		{%- set open %}{% if sum.unpriced %}<span class="small">+ {{ sum.unpriced }} price to be confirmed</span>{% endif %}{% endset %}
+		{%- set open %}{% if sum.unpriced %}<span class="small">{{ parts.open_prices(sum.unpriced) }}</span>{% endif %}{% endset %}
 			<tr class="t"><td></td><td class="l">Total</td><td></td><td></td><td></td>{{ blank }}<td>{{ money(doc.net_total) }}</td><td></td><td class="m">{{ money(sum.gst) }}</td>
 				<td{% if round | abs <= 0.004 %} class="a"{% endif %}>{{ money(doc.grand_total) }}{% if round | abs <= 0.004 %}{{ open }}{% endif %}</td></tr>
 		{%- if round | abs > 0.004 %}
