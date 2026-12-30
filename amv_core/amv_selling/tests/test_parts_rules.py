@@ -102,6 +102,43 @@ class TestNames(unittest.TestCase):
 		self.assertEqual(rules.configuration("Sample wardrobe", [(one, 1), (top, 1)], RECS)[1], ["90W x 60D, 260H"])
 		self.assertEqual(rules.section_name(one, RECS), ("2-door wardrobe, 90W x 60D, 200H", True))
 
+	def test_top_units(self):
+		inside, alone = rules.arrange(["B2", "D2", "TOP"], RECS, alone=True), rules.arrange(["TOP"], RECS, alone=True)
+		low = rules.arrange(["B2", "D2"], RECS, alone=True)
+		self.assertEqual(rules.section_name(inside, RECS), ("2-door wardrobe with top unit, 90W x 60D, 260H", True))
+		self.assertEqual(rules.configuration("Sample wardrobe", [(low, 1), (inside, 1)], RECS),
+		                 ("Sample wardrobe, 2-door + 2-door with top unit (White doors, Oak body)", ["180W x 60D, 260H"], True))
+		self.assertEqual(rules.configuration("Sample wardrobe", [(low, 2), (alone, 2)], RECS)[0], "Sample wardrobe, 2 x 2-door with top units (White doors, Oak body)")
+		self.assertEqual(rules.configuration("Sample wardrobe", [(alone, 1)], RECS)[:2], ("Sample wardrobe, top unit", ["90W x 60D, 60H"]))
+
+	def test_a_run_of_pieces(self):
+		def piece(id_, short="", **words):
+			return {"id": id_, "name": id_, "product": "Sample", "variant": "", "words": {"short": short, "range": "Sample sofa", **words}}
+
+		recs = {r["id"]: r for r in (
+			piece("RIGHT", "3 seater RH", end="right", colour="Red fabric", w=170, d=77, h=70), piece("LEFT", "2 seater LH", end="left", colour="Red fabric", w=120, d=77, h=70),
+			piece("TABLE", "corner table", corner=True, w=75, d=75, h=50), piece("SEAT", "3 seater", colour="Beige leather", w=160, d=85, h=88),
+			piece("CUSHION", "chaise", colour="Beige leather + Blue fabric", w=55, d=158, h=88), piece("ARM-L", "left armrest", arm="left"),
+			piece("ARM-R", "right armrest", arm="right"), piece("OWN", "armrest", arm="left", arm_name="Armrest 1"), piece("PANEL", extra=True), piece("WHOLE", "1 seater", alone=True, w=80, d=77, h=70))}
+
+		def show(*names):
+			rows = [(n, "Part" if k else "Main") for k, n in enumerate(names)]
+			return rules.set_name(rows, recs)[0], rules.set_info(rows, recs)
+
+		self.assertEqual(show("RIGHT", "TABLE", "LEFT"), ("Sample sofa, 2 seater LH + corner table + 3 seater RH (Red fabric)", ["120W + corner 75W + 170W x 77D, 70H"]))
+		self.assertEqual(show("SEAT", "CUSHION"), ("Sample sofa, 3 seater + chaise (Beige leather + Blue fabric)", ["215W x 158D, 88H"]))
+		self.assertEqual(show("SEAT", "ARM-L", "ARM-R"), ("Sample sofa, 3 seater with armrests (Beige leather)", []))  # the armrests have no size
+		self.assertEqual(show("SEAT", "ARM-R")[0], "Sample sofa, 3 seater with right armrest (Beige leather)")
+		self.assertEqual(show("SEAT", "OWN")[0], "Sample sofa, 3 seater with Armrest 1 (Beige leather)")
+		self.assertEqual(show("WHOLE", "LEFT")[1], [])  # they stand side by side, not joined
+		self.assertEqual(show("SEAT", "LEFT")[0], "Sample sofa, 2 seater LH + 3 seater")  # two colours: each row shows its own
+		self.assertEqual(rules.configuration("Sample", [([("SEAT", "Main")], 1), ([("PANEL", "Main")], 1)], recs), ("Sample sofa, 3 seater (Beige leather)", ["160W x 85D, 88H"], True))
+
+	def test_words_of_a_part_that_is_not_an_accessory(self):
+		recs = {**RECS, "B2": {**RECS["B2"], "quote_name": "Sample wardrobe ({doors})"}, "MIRROR": rec("MIRROR", "Mirror (wave)", words={"with": "wave mirror"}),
+		        "D2": {**RECS["D2"], "words": {"doors": "White", "size": "90 x 60 x 200"}}}
+		rows = [("B2", "Main"), ("D2", "Part"), ("MIRROR", "Part")]
+		self.assertEqual((rules.set_name(rows, recs), rules.set_info(rows, recs)), (("Sample wardrobe (White) with wave mirror", True), ["90W x 60D, 200H"]))
 	def test_headings(self):
 		self.assertEqual(rules.label([RECS["D2"], RECS["D2G"]]), "2-door doors")
 		self.assertEqual(rules.label([RECS["L1"], RECS["L2"]]), "Gas lift")

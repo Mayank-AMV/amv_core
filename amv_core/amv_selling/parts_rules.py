@@ -129,17 +129,41 @@ class _Open(dict):
 		raise KeyError(key)
 
 
+def _values(rows, recs, key):
+	return [recs[i]["words"][key] for i, _role in rows if (recs[i].get("words") or {}).get(key)]
+
+
+def _one(values):
+	"""The value all share; of colours the one that holds the others ("A + B" holds A and B). "" = they differ, None = there is none."""
+	found = list(dict.fromkeys(values))
+	if not found:
+		return None
+	return next((c for c in found if all(o == c or o in c.split(" + ") for o in found)), "")
+
+
+def colours(rows, recs):
+	"""The colours for the name: only what is the same all over, else "" - then each row under the name shows its own."""
+	doors, body, whole = (_one(_values(rows, recs, key)) for key in ("doors", "body", "colour"))
+	if "" in (doors, body):
+		return ""
+	if doors and body and doors != body:
+		return f"{doors} doors, {body} body"
+	return doors or body or whole or ""
+
+
 def set_name(rows, recs):
 	"""(full name, sure) of one product with its parts and accessories. The name comes from the feed (quote_name, filled by the words of
-	the chosen parts). Without one: the names joined, and sure = False, so the window asks to look at it."""
+	the chosen parts); pieces that each have a short name make a run. Else: the names joined, and sure = False, so the window asks to look at it."""
 	main = recs[rows[0][0]]
-	parts = [recs[i] for i, role in rows[1:] if role == CHOSEN]
-	extras = [recs[i] for i, role in rows if role == ACCESSORY]
+	extras = [recs[i] for i, role in rows if role == ACCESSORY or (role == CHOSEN and (recs[i].get("words") or {}).get("with"))]
+	parts = [recs[i] for i, role in rows[1:] if role == CHOSEN and recs[i] not in extras]
 	sure = True
 	try:
 		name = (main.get("quote_name") or "").format_map(_Open(words_of(rows, recs)))
 	except (KeyError, ValueError, IndexError):
 		name = ""
+	if not name and _is_run(rows, recs):
+		name = _run_name(main["product"], _run(rows), recs)
 	if not name:
 		sure = not parts
 		name = " + ".join([main["name"], *(p["name"] for p in parts)])
@@ -153,9 +177,20 @@ def set_name(rows, recs):
 def set_info(rows, recs):
 	"""The small grey lines under the full name."""
 	main = recs[rows[0][0]]
-	lines = [size_words(main.get("size"))] if len(rows) > 1 else []
+	lines = []
+	if len(rows) > 1:
+		lines = [_overall(_run(rows), recs) if _is_run(rows, recs) else size_words(words_of(rows, recs).get("size") or main.get("size"))]
 	return [x for x in (*lines, (main.get("words") or {}).get("note")) if x]
 
+
+def _is_run(rows, recs):
+	"""Pieces that stand side by side and are sold one by one, such as a sofa: each is its own section of the name."""
+	pieces = [i for i, role in rows if role != ACCESSORY]
+	return len(pieces) > 1 and not recs[pieces[0]].get("quote_name") and all((recs[i].get("words") or {}).get("short") for i in pieces)
+
+
+def _run(rows):
+	return [([(i, role)], 1) for i, role in rows if role != ACCESSORY]
 
 def set_picture(rows, recs):
 	"""The one picture that shows the product WITH its only accessory (the feed's words say so: "shows_all"), else "" - then the
@@ -166,37 +201,88 @@ def set_picture(rows, recs):
 	return ""
 
 
+# ---------- a run of sections: the words come from the feed ----------
+#   range = what the whole is called · section = its row · short = its place in the full name · w, d, h = its size (cm)
+#   on_top = stands on another section · wall = hangs, so the height of the whole is not known · corner = the run turns here
+#   alone = a piece with both its arms: stands beside the others, not joined, so there is no size of the whole
+#   end = left / right: first or last in the run · arm = left / right armrest, arm_name = its design · extra = never in the name
+
+def _tops(rows, recs):
+	"""What stands on top inside a section."""
+	return [recs[i]["words"] for i, _role in rows[1:] if (recs[i].get("words") or {}).get("on_top")]
+
+
+def _words(rows, recs):
+	return recs[rows[0][0]].get("words") or {}
+
+
 def section_name(rows, recs):
 	"""(name of a section with its size, sure)."""
-	main = recs[rows[0][0]]
-	words = main.get("words") or {}
-	name = words.get("section") or main["name"]
-	size = _size(words)
+	words, tops = _words(rows, recs), _tops(rows, recs)
+	name = (words.get("section") or recs[rows[0][0]]["name"]) + (" with top unit" if tops else "")
+	size = _size(words.get("w"), words.get("d"), _height(words, tops))
 	return (f"{name}, {size}" if size else name), bool(words.get("section")) or len(rows) == 1
 
 
-def _size(words):
-	w, d, h = (words.get(k) for k in ("w", "d", "h"))
-	return f"{w:g}W x {d:g}D, {h:g}H" if w and d and h else ""
+def _height(words, tops):
+	return words["h"] + sum(t.get("h") or 0 for t in tops) if words.get("h") else 0
+
+
+def _size(w, d, h):
+	"""w = a number, or the widths of a run round a corner in words. What the brand does not print is left out."""
+	if not w:
+		return ""
+	width = w if isinstance(w, str) else f"{w:g}W"
+	return f"{width} x {d:g}D, {h:g}H" if d and h else width
+
+
+def _in_order(sections, recs):
+	"""The sections of the full name from left to right, without what is never named."""
+	place = {"left": 0, "right": 2}
+	return sorted((s for s in sections if not _words(s[0], recs).get("extra")), key=lambda s: place.get(_words(s[0], recs).get("end"), 1))
+
+
+def _run_name(product, sections, recs):
+	shown = _in_order(sections, recs)
+	arms = [_words(rows, recs) for rows, _qty in shown if _words(rows, recs).get("arm")]
+	seats = [s for s in shown if not _words(s[0], recs).get("arm")]
+	floor = [s for s in seats if not _words(s[0], recs).get("on_top")]
+	shorts = []
+	for rows, qty in floor or seats or shown:
+		short = (_words(rows, recs).get("short") or plain_variant(recs[rows[0][0]])) + (" with top unit" if _tops(rows, recs) else "")
+		shorts.append(f"{qty:g} x {short}" if qty > 1 else short)
+	name = next((_words(rows, recs)["range"] for rows, _qty in shown if _words(rows, recs).get("range")), product)
+	name += ", " + " + ".join(shorts) if shorts else ""
+	tops = sum(qty for rows, qty in seats if _words(rows, recs).get("on_top")) if floor else 0
+	tail = [f"top unit{'s' if tops > 1 else ''}"] if tops else []
+	if arms and seats:
+		sides = {a["arm"] for a in arms}
+		tail += list(dict.fromkeys(a["arm_name"] for a in arms if a.get("arm_name"))) or ["armrests" if len(sides) > 1 else f"{arms[0]['arm']} armrest"]
+	if tail:
+		name += " with " + _joined(tail)
+	colour = colours([row for rows, _qty in shown for row in rows], recs)
+	return f"{name} ({colour})" if colour else name
+
+
+def _overall(sections, recs):
+	"""The size of the whole: total width, largest depth and height; round a corner the widths one by one. "" when a part of it is not known."""
+	shown = [(_words(rows, recs), _tops(rows, recs), qty) for rows, qty in _in_order(sections, recs)]
+	floor = [x for x in shown if not x[0].get("on_top")]
+	on_top = [w for w, _t, _q in shown if w.get("on_top")] if floor else []
+	stands = floor or shown
+	if not stands or any(not w.get("w") for w, _t, _q in stands) or any(w.get("wall") for w in on_top) or (len(stands) > 1 and any(w.get("alone") for w, _t, _q in stands)):
+		return ""
+	if any(w.get("corner") for w, _t, _q in stands):
+		width = " + ".join(f"{'corner ' if w.get('corner') else ''}{w['w']:g}W" for w, _t, qty in stands for _n in range(int(qty)))
+	else:
+		width = sum(w["w"] * qty for w, _t, qty in stands)
+	deep = max(w["d"] for w, _t, _q in stands) if all(w.get("d") for w, _t, _q in stands) else 0
+	high = max(_height(w, t) for w, t, _q in stands) if all(w.get("h") for w, _t, _q in stands) and all(w.get("h") for w in on_top) else 0
+	return _size(width, deep, high and high + max((w["h"] for w in on_top), default=0))
 
 
 def configuration(product, sections, recs):
-	"""(full name, small lines, sure) of a modular product. sections = [(rows, qty)].
-	Colours are named when they are the same all over; the size when every section has one."""
-	mains = [(words_of(rows, recs), rows, qty) for rows, qty in sections]
-	shorts = []
-	for words, rows, qty in mains:
-		short = words.get("short") or plain_variant(recs[rows[0][0]])
-		shorts.append(f"{qty:g} x {short}" if qty > 1 else short)
-	name = f"{product}, " + " + ".join(shorts)
-	fronts = {w.get("doors") for w, _rows, _qty in mains}
-	bodies = {w.get("body") for w, _rows, _qty in mains}
-	if len(fronts) == 1 and len(bodies) == 1 and None not in (*fronts, *bodies):
-		name += f" ({fronts.pop()} doors, {bodies.pop()} body)"
-	own = [((recs[rows[0][0]].get("words") or {}), qty) for _w, rows, qty in mains]
-	info = []
-	if all(_size(w) for w, _qty in own) and any(not w.get("on_top") for w, _qty in own):
-		floor = [(w, q) for w, q in own if not w.get("on_top")]
-		top = max((w["h"] for w, _q in own if w.get("on_top")), default=0)
-		info = [_size({"w": sum(w["w"] * q for w, q in floor), "d": max(w["d"] for w, _q in own), "h": max(w["h"] for w, _q in floor) + top})]
-	return name, info, all(w.get("short") for w, _rows, _qty in mains)
+	"""(full name, small lines, sure) of a modular product. sections = [(rows, qty)]."""
+	size = _overall(sections, recs)
+	sure = all(w.get("short") or w.get("extra") for w in (_words(rows, recs) for rows, _qty in sections))
+	return _run_name(product, sections, recs), [size] if size else [], sure

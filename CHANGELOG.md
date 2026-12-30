@@ -34,6 +34,8 @@ modules use live in a shared module. One version number for the whole app (the G
   quantity and a code the brand has not confirmed are refused. A part without a price may be chosen.
 - **AMV Product** keeps what fits together, the note and the words for the full name (block "Put together on the quotation"); they come from the
   feed files through the new door `feed.receive_fits` (role Price Feed).
+- **Full names**: the pattern of each name and every product word come from the feed; the app only puts them together: the words of the chosen parts, what stands
+  on top, armrests, the colour when it is the same all over, and the size of the whole (width by width round a corner, left out when a part of it is not known).
 - **Options**: several quotations for one customer side by side at the top of the page, each with its total: Copy as a new option, or Add an empty
   option. **Customer chose this option** marks one; only that one can be submitted and ordered, the others stay as not chosen. The choice can be
   changed until an order exists. Each option is a Quotation of its own (three new hidden fields hold them together).
