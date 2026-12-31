@@ -73,6 +73,7 @@ class TestQuotationLayout(UnitTestCase):
 			self.assertIn(frappe.utils.fmt_money(doc.grand_total, precision=2, format="#,##,###.##"), own)
 			self.assertNotIn(frappe.utils.escape_html(doc.customer_name), re.sub(r"<(style|title).*?</\1>", "", brand, flags=re.S))  # the title is only the name of the browser tab, a PDF has none
 			asked = [x for x in remarks_of(frappe.as_json([r.item_code for r in doc.items])).values() if x["ask"]]
+			asked = asked or [p for p in amv_quotation_products(doc) if p.lines and p.no_picture]  # a product with parts is asked for its picture as a whole
 			self.assertEqual(bool(amv_brand_questions(doc)), bool(asked))
 			self.assertEqual("Please confirm" in brand, bool(asked))
 
@@ -108,7 +109,7 @@ class TestQuotationPage(UnitTestCase):
 		self.assertLess(at, names.index("items"))
 		self.assertLess(names.index("lantav_design"), at)
 		script = frappe.desk.form.meta.get_meta(QUOTATION, cached=False).get("__js") or ""
-		places = [script.find(words) for words in ("products_of(items)", "class ProductSteps", "print_sheet = (out)", "S.load_remarks = ", "class QuotationPage", "amv_options_asked", "amv_versions_asked", "lantav_preview_tab")]
+		places = [script.find(words) for words in ("products_of(items)", "class ProductSteps", "print_sheet = (out)", "S.load_remarks = ", "S.copy_buttons = ", "class QuotationPage", "amv_options_asked", "amv_versions_asked", "lantav_preview_tab")]
 		self.assertEqual(places, sorted(places))  # each part stands before the one that uses it
 		self.assertNotIn(-1, places)
 
@@ -134,6 +135,17 @@ class TestQuotationPage(UnitTestCase):
 		doc.items[0].update({"discount_percentage": 10, "price_list_rate": 1000, "discount_amount": 100, "rate": 900})
 		self.assertIn("Keep only one", sheet(frappe.as_json(doc.as_dict())).get("why") or "")
 		self.assertEqual(frappe.db.count(QUOTATION), count)  # nothing was saved
+
+	def test_the_other_two_copies_before_saving(self):
+		from amv_core.amv_selling.live_quotation import sheet
+
+		name = frappe.db.get_value(QUOTATION, {"docstatus": 0}, "name", order_by="creation desc")
+		if not name:
+			self.skipTest("no draft quotation on this site yet")
+		doc = frappe.as_json(frappe.get_doc(QUOTATION, name).as_dict())
+		self.assertIn("Our own copy, not for the customer", sheet(doc, "own").get("html") or "")
+		self.assertRegex(sheet(doc, "brand").get("html") or "", "Please confirm|Nothing is to be confirmed")
+		self.assertRaises(frappe.ValidationError, sheet, doc, "other")
 
 	def test_only_a_draft_quotation(self):
 		from amv_core.amv_selling.live_quotation import sheet

@@ -9,6 +9,7 @@ from amv_core.amv_products.missing import CODE, CODE_CHECK, COLOUR, HSN, OTHER, 
 
 PLAIN = {CODE: "What is the code?", CODE_CHECK: "Is this code right?", PRICE: "What is the price?", HSN: "What is the HSN code?",
          SIZE: "What is the size (W x D x H)?", PICTURE: "Please send a picture."}
+SEND_PICTURE = PLAIN[PICTURE]
 NOT_FINAL = "The price is not final"
 
 

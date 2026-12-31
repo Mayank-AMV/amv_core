@@ -1,6 +1,6 @@
 // 0.6.0: our way of making a quotation, on ERPNext's own Quotation: its products, the steps to add one, the discount, the totals and the
 // finished quotation while it is made. Everything is kept in ERPNext's own fields; those are folded away below and open with one click.
-// Parts: product_rows.js (rows as products), product_steps.js (the steps), print_sheet.js (the printed page), papers.js (Download, and the remarks only we see), options.js (options for one customer, the choice, the sales order), versions.js (Revise and the list of versions). Fields: amv_selling/quotation.py.
+// Parts: product_rows.js (rows as products), product_steps.js (the steps), print_sheet.js (the printed page), papers.js (the three copies, Download, and the remarks only we see), options.js (options for one customer, the choice, the sales order), versions.js (Revise and the list of versions). Fields: amv_selling/quotation.py.
 // the first ; is needed: Frappe joins the scripts of all apps, and the one before may end without it
 ;(() => {
 	const S = amv_core.selling;
@@ -63,7 +63,7 @@
 					<a class="fold other" role="button" tabindex="0">${__("Add another item, for example delivery")}</a></div>
 				<div class="part"><h5>${__("Discount")}</h5><div class="row-of discount"></div></div>` : ""}
 				<div class="part sums" aria-live="polite"></div></div>
-				${live ? `<div><h5>${__("Finished quotation")}</h5><div class="text-muted note" style="margin-bottom:8px"></div><div class="sheet"></div></div>` : ""}</div>
+				${live ? `<div><h5>${__("Finished quotation")}</h5><div class="row-of copies" style="margin-bottom:8px"></div><div class="text-muted note" style="margin-bottom:8px"></div><div class="sheet"></div></div>` : ""}</div>
 				<a class="fold own" role="button" tabindex="0"></a></div>`)[0];
 			frm.fields_dict.lantav_page.$wrapper.empty().append(this.root);
 			this.sheet = this.at(".sheet");
@@ -169,14 +169,16 @@
 			const per = this.kind === "product";
 			const number = (id, value, label, more) => (this.draft ? `<input class="form-control" type="number" data-id="${esc(id)}" value="${esc(value)}" aria-label="${esc(label)}" ${more}>` : esc(value));
 			const span = (per ? 7 : 6) + (this.draft ? 1 : 0);
-			const said = (codes) => S.remarks_of(codes).remarks.map((x) => `<div>&bull; ${esc(x)}</div>`).join("");
-			const open = all.some((p) => said(p.codes)); // only on this screen and on our own copy
+			const dot = (x) => `<div>&bull; ${esc(x)}</div>`;
+			const said = (codes) => S.remarks_of(codes).remarks.map(dot).join("");
+			const of_whole = (p) => (S.asks_picture(p) ? dot(S.SEND_PICTURE) : "");
+			const open = all.some((p) => said(p.codes) || of_whole(p)); // only on this screen and on our own copy
 			const beside = (text) => (open ? `<td class="l remarks">${text}</td>` : "");
 			// a section has more parts, so each question stands under the name of its part
 			const of_line = ({ parts }) => parts.map((x) => (said([x.code]) && parts.length > 1 ? `<div class="text-muted">${esc(x.name)}</div>` : "") + said([x.code])).join("");
 			this.put(".products", all.length ? `<table class="list"><thead><tr><th class="l">#</th><th></th><th class="l">${__("Product")}</th>${open ? `<th class="l">${__("Remarks")}</th>` : ""}<th>${__("Rate")}</th><th>${__("Qty")}</th>
 				${per ? `<th>${__("Disc %")}</th>` : ""}<th>${__("Price")}</th>${this.draft ? "<th></th>" : ""}</tr></thead><tbody>${all.map((p, n) => `
-				<tr class="head"><td class="l">${n + 1}</td><td>${p.picture ? `<img src="${esc(p.picture)}" alt="">` : ""}</td><td class="l name">${esc(p.name)}${p.small ? `<div class="text-muted" style="font-size: 12px">${esc(p.small)}</div>` : ""}</td>${beside(p.lines.length ? "" : said(p.codes))}
+				<tr class="head"><td class="l">${n + 1}</td><td>${p.picture ? `<img src="${esc(p.picture)}" alt="">` : ""}</td><td class="l name">${esc(p.name)}${p.small ? `<div class="text-muted" style="font-size: 12px">${esc(p.small)}</div>` : ""}</td>${beside(p.lines.length ? of_whole(p) : said(p.codes))}
 					<td>${p.open === p.rows.length ? "" : money(p.before / p.qty)}</td>
 					<td>${number("qty " + p.key, p.qty, __("Quantity of {0}", [p.name]), 'min="1" step="1"')}</td>
 					${per ? `<td>${number("disc " + p.key, p.percent || "", __("Discount on {0} in percent", [p.name]), 'min="0" max="100" step="0.5" placeholder="0"')}</td>` : ""}
@@ -246,7 +248,10 @@
 		live(products) {
 			if (!this.sheet) return;
 			const { doc } = this.frm;
+			const copy = S.copy_of(this.frm);
+			S.copy_buttons(this.frm, this.at(".copies"), () => this.draw());
 			const why = !doc.party_name ? __("It shows here once a customer and a product are chosen.") : !products.length ? __("It shows here once a product is added.") : "";
+			this.at(".copies").style.display = why ? "none" : "";
 			clearTimeout(this.timer);
 			if (why) {
 				this.shown = "";
@@ -256,7 +261,7 @@
 				return;
 			}
 			const about = ["party_name", "customer_name", "transaction_date", "valid_till", "company", "company_address", "customer_address", "address_display", "contact_mobile", "terms", "taxes_and_charges", "discount_amount", "additional_discount_percentage", "net_total", "grand_total", "rounded_total", "name"];
-			const state = JSON.stringify([about.map((k) => doc[k]), (doc.items || []).map((r) => [r.item_code, r.qty, r.rate, r.amount, r.discount_amount, r.lantav_set])]);
+			const state = JSON.stringify([copy.paper, about.map((k) => doc[k]), (doc.items || []).map((r) => [r.item_code, r.qty, r.rate, r.amount, r.discount_amount, r.lantav_set])]);
 			if (state === this.shown) {
 				if (this.good === state) {
 					this.sheet.classList.remove("old");
@@ -265,20 +270,22 @@
 				return;
 			}
 			this.sheet.classList.add("old");
-			this.timer = setTimeout(() => this.ask_sheet(state), 600);
+			const only_copy = this.shown && this.copy !== copy.paper; // a press on a button: nothing more is being typed
+			this.copy = copy.paper;
+			this.timer = setTimeout(() => this.ask_sheet(state, copy), only_copy ? 0 : 600);
 		}
 
 		saved_or_not() {
 			this.at(".note").textContent = this.frm.is_dirty() ? __("As on the screen, not saved yet.") : __("Saved.");
 		}
 
-		async ask_sheet(state) {
+		async ask_sheet(state, copy) {
 			if (this.frm.amv_page !== this || this.frm.docname !== this.name || this.frm.doc.docstatus !== 0) return; // saved or submitted meanwhile
 			const turn = (this.asked = (this.asked || 0) + 1);
 			this.shown = state;
 			let out;
 			try {
-				out = (await frappe.call({ method: "amv_core.amv_selling.live_quotation.sheet", args: { doc: this.frm.doc } })).message;
+				out = (await frappe.call({ method: "amv_core.amv_selling.live_quotation.sheet", args: { doc: this.frm.doc, paper: copy.paper } })).message;
 			} catch (e) {
 				out = { why: __("It could not be loaded. Save the quotation and open the tab Preview.") };
 			}
@@ -291,7 +298,7 @@
 			this.saved_or_not();
 			this.sheet.classList.remove("old");
 			this.sheet.style.minHeight = this.sheet.offsetHeight + "px";
-			$(this.sheet).empty().append(S.print_sheet(out));
+			$(this.sheet).empty().append(S.print_sheet(out, copy.wide));
 			setTimeout(() => (this.sheet.style.minHeight = ""), 500);
 		}
 	}

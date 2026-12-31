@@ -46,6 +46,16 @@ class TestPapers(unittest.TestCase):
 		half = {**INFO, "BODY": item("BODY"), "NEW": {**INFO["NEW"], "brief_name": "Brief"}}
 		self.assertEqual(came(half), [(True, [True, True]), (True, [True])])  # the feed tells of all parts together: the part it says nothing about stands in no paper
 
+	def test_a_product_without_a_picture_asks_for_it_once(self):
+		bed = lambda **more: arrange_rows([row(c, lantav_set="b", lantav_set_name="Bed", lantav_set_qty=1, **more) for c in ("BODY", "ARM")], INFO, ours=True)
+		known = {**INFO, "ARM": item("ARM", lantav_variant="part: arm", image=""), "BODY": item("BODY", lantav_variant="part: body", image="")}
+		(asked,), (ours,) = to_ask(bed(), known), with_remarks(bed(), known)
+		self.assertEqual((asked["asked"], [x["questions"] for x in asked["lines"]], ours["remarks"]), (["Please send a picture."], [[], []], ["Please send a picture."]))
+		self.assertEqual(to_ask(bed(image="a.png"), known), [])
+		alone = {**INFO, "SOFA": item("SOFA", image="")}
+		self.assertEqual([(p["asked"], p["single"]["questions"]) for p in to_ask(arrange_rows([row("SOFA")], alone, ours=True), alone)], [([], ["Please send a picture."])])
+		self.assertEqual([p["no_picture"] for p in arrange_rows([row("SOFA"), row("SOFA", image="a.png"), row("DELIVERY")], INFO)], [True, False, False])
+
 	def test_our_copy_tells_everything(self):
 		sofa, arm, new, other = with_remarks(arrange_rows([row("SOFA"), row("ARM"), row("NEW", 0), row("DELIVERY")], INFO, ours=True), INFO)
 		self.assertEqual((sofa["single"]["remarks"], sofa["single"]["hsn"], sofa["not_final"]), ([], "HSN 9403", False))

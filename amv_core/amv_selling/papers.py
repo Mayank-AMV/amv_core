@@ -7,7 +7,7 @@ import frappe
 from frappe.utils import today
 
 from amv_core.amv_products.missing import papers_came
-from amv_core.amv_products.questions import is_not_final, questions, remarks
+from amv_core.amv_products.questions import SEND_PICTURE, is_not_final, questions, remarks
 from amv_core.amv_selling.quotation_print import FORMAT, QUOTATION
 from amv_core.amv_selling.quotation_rows import arrange_rows, codes_of, dressed, read_info
 
@@ -26,6 +26,11 @@ def _facts(line, info):
 	return one if one.get("lantav_id") else {}
 
 
+def _of_the_whole(product, asked):
+	"""What is asked once for a product with parts: a part needs no picture of its own, the product does."""
+	return [SEND_PICTURE] if product["lines"] and product["no_picture"] and not any(SEND_PICTURE in x for x in asked) else []
+
+
 def with_remarks(products, info):
 	"""Our own copy: on each line its remarks, its HSN and, where the brand's code is missing, our own number."""
 	for p in products:
@@ -35,6 +40,7 @@ def with_remarks(products, info):
 			x.update({"remarks": remarks(one) if one else [], "hsn": f"HSN {hsn}{' (estimated)' if one.get('lantav_hsn_status') == 'Estimated' else ''}" if one else ""})
 			if one and not x["code"]:
 				x["code"] = f"No code, our number {one['lantav_id']}"
+		p["remarks"] = _of_the_whole(p, [x["remarks"] for x in _lines(p)])
 		p["not_final"] = any(is_not_final(info.get(i, {})) for x in _lines(p) for i in x["items"])
 	return products
 
@@ -52,14 +58,15 @@ def to_ask(products, info):
 		key = tuple(i for x in _lines(p) for i in x["items"])
 		facts = [_facts(x, info) for x in _lines(p)]
 		asked = [questions(one) if one else [] for one in facts]
-		if key in seen or not any(asked):
+		whole = _of_the_whole(p, asked)
+		if key in seen or not (any(asked) or whole):
 			continue
 		seen.add(key)
 		came = any(papers_came(one) for one in facts)  # the feed tells of all parts together, so a part it says nothing about stands in no paper
 		for x, one, ask in zip(_lines(p), facts, asked):
 			x.update({"questions": ask, "cpl": one.get("basic_rate"), "mrp": one.get("mrp_rate"), "listed": one.get("list_words") or "", "in_list": bool(one.get("list_name")),
 			          "known": bool(one), "came": came, "code": x["code"] or ("No code" if one else "")})
-		out.append({**p, "no": len(out) + 1, "came": came, **{name: _papers(facts, name) for name in ("list", "catalogue", "brief")}})
+		out.append({**p, "no": len(out) + 1, "asked": whole, "came": came, **{name: _papers(facts, name) for name in ("list", "catalogue", "brief")}})
 	return out
 
 

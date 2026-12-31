@@ -95,6 +95,8 @@ def arrange_rows(rows, info, ours=False):
 		if not any(pictures):
 			said = [x.removeprefix("* ") for x in said]  # "* ...": what the picture shows but the price leaves out; no picture, no star
 		product = {"no": no, "pictures": [p for p in pictures if p], "brand": first.get("brand"),
+		           # said on the paper; not of a row that is no product of ours, for example delivery
+		           "no_picture": not any(pictures) and bool(first.get("lantav_set") or info.get(first.get("item_code"), {}).get("lantav_id")),
 		           "reference": any(pictures) and bool(any(x.startswith("* ") for x in said) or first.get("lantav_set_reference") if first.get("lantav_set") else any(only_reference({"note": info.get(r.get("item_code"), {}).get("note")}) for r in shown)),
 		           "division": info.get(first.get("item_code"), {}).get("lantav_division") or ""}
 		if not first.get("lantav_set") or len(group) == 1:

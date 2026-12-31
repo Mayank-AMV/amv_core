@@ -35,6 +35,7 @@
 				name: first.lantav_set_name || first.item_name || first.item_code,
 				small: (first.lantav_set_info || "").split("\n").filter(Boolean).join(" · "), // colour, size, note
 				picture: first.lantav_set_picture || first.image || "",
+				no_picture: !!first.lantav_set && rows.length > 1 && !first.lantav_set_picture && !rows.some((r) => (r === first || r.lantav_role === "Accessory") && r.image),
 				qty: num(first.lantav_set ? first.lantav_set_qty : first.qty) || 1,
 				percent: before > amount ? Math.round((10000 * (before - amount)) / before) / 100 : 0,
 				open: rows.filter((r) => !num(r.rate)).length,

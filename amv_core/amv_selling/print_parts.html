@@ -17,7 +17,7 @@
 {#- the pictures of a product; a star where the picture is not exactly what the customer gets, explained once at the end -#}
 {%- macro picture(p, x, last) -%}<span class="img"><img src="{{ amv_picture(x) }}" alt="">{% if p.reference and last %}<span class="star">*</span>{% endif %}</span>{%- endmacro -%}
 {#- stacked: under each other, where the column is too narrow for the name and two pictures side by side -#}
-{%- macro pictures(p, stacked=False) -%}{% if stacked and p.pictures %}<td class="pic">{% for x in p.pictures %}<div>{{ picture(p, x, loop.last) }}</div>{% endfor %}</td>{% else %}{% for x in p.pictures %}<td class="pic">{{ picture(p, x, loop.last) }}</td>{% endfor %}{% endif %}{%- endmacro -%}
+{%- macro pictures(p, stacked=False) -%}{% if p.no_picture %}<td class="pic none">Image to follow</td>{% elif stacked and p.pictures %}<td class="pic">{% for x in p.pictures %}<div>{{ picture(p, x, loop.last) }}</div>{% endfor %}</td>{% else %}{% for x in p.pictures %}<td class="pic">{{ picture(p, x, loop.last) }}</td>{% endfor %}{% endif %}{%- endmacro -%}
 {%- macro reference(products) -%}{% if products | selectattr("reference") | list %}<div class="reference">* Images only for reference</div>{% endif %}{%- endmacro -%}
 {#- what is open, one line each with a big dot -#}
 {%- macro dots(lines) -%}{% for x in lines %}<div class="dot"><span>&bull;</span>{{ x | e }}</div>{% endfor %}{%- endmacro -%}
@@ -43,6 +43,7 @@
 	.lq .small { display: block; font-family: LantavPrint, Inter, "Segoe UI", Arial, "Liberation Sans", sans-serif; font-size: 8.5px; color: #8a8a8a; margin-top: 2px; font-weight: 400; }
 	.lq .goods .inner td { padding: 0; text-align: left; }
 	.lq .goods .inner td.pic { width: 46px; text-align: right; white-space: nowrap; position: relative; }
+	.lq .goods .inner td.pic.none { white-space: normal; font-size: 8px; line-height: 1.25; color: #8a8a8a; }
 	.lq .goods .inner .img { display: inline-block; position: relative; }
 	.lq .goods .inner .star { position: absolute; top: -5px; right: -7px; font-size: 10px; line-height: 1; color: #8a8a8a; }
 	.lq .reference { margin-top: 16px; font-size: 8px; color: #8a8a8a; }

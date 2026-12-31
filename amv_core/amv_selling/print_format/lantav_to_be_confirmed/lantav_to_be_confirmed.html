@@ -39,7 +39,7 @@
 				<td class="l w list">{{ listed(p.single) }}{% if p.single.in_list %}<span class="small">{{ p.list["names"][0] | e }}</span>{% endif %}</td>
 				{%- else %}<td></td><td></td><td class="l list">{% for n in p.list["names"] %}<span class="small">{{ n | e }}</span>{% endfor %}</td>{% endif %}
 				{{- paper(p.catalogue, "Not in catalogue" if p.came else "") }}{{ paper(p.brief, "No brief" if p.came else "") }}
-				<td class="l ask">{% if p.single %}{{ parts.dots(p.single.questions) }}{% endif %}</td></tr>
+				<td class="l ask">{{ parts.dots(p.single.questions if p.single else p.asked) }}</td></tr>
 			{%- for x in p.lines %}
 			<tr class="pr {{ x.level }}"><td></td><td class="l"><div class="bar">{{ x.text | e }}{% if x.code %} · {{ x.code }}{% endif %}</div></td>
 				{%- if x.known %}{{ price(x.cpl) }}{{ price(x.mrp) }}{% else %}<td></td><td></td>{% endif %}
