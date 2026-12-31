@@ -58,10 +58,15 @@ def lines_that_stop(rows, items, selling):
 	return out
 
 
+def papers_came(row):
+	"""True once the feed has told which papers the product stands in. Until then nobody may say that it is not in one of them."""
+	return any(row.get(f"{name}_name") for name in ("list", "catalogue", "brief"))
+
+
 def paper(row, name, no):
 	"""What the brand wrote in one of its papers, and which paper it is."""
 	words, title = row.get(f"{name}_words") or "", row.get(f"{name}_name") or ""
-	return f"{words} ({title})" if words and title else title or no
+	return f"{words} ({title})" if words and title else title or (no if papers_came(row) else "")
 
 
 def sheet(rows):

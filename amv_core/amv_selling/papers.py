@@ -6,6 +6,7 @@ with_remarks and to_ask work without a database; the functions below them are na
 import frappe
 from frappe.utils import today
 
+from amv_core.amv_products.missing import papers_came
 from amv_core.amv_products.questions import is_not_final, questions, remarks
 from amv_core.amv_selling.quotation_print import FORMAT, QUOTATION
 from amv_core.amv_selling.quotation_rows import arrange_rows, codes_of, dressed, read_info
@@ -56,8 +57,8 @@ def to_ask(products, info):
 		seen.add(key)
 		for x, one, ask in zip(_lines(p), facts, asked):
 			x.update({"questions": ask, "cpl": one.get("basic_rate"), "mrp": one.get("mrp_rate"), "listed": one.get("list_words") or "", "in_list": bool(one.get("list_name")),
-			          "known": bool(one), "code": x["code"] or ("No code" if one else "")})
-		out.append({**p, "no": len(out) + 1, **{name: _papers(facts, name) for name in ("list", "catalogue", "brief")}})
+			          "known": bool(one), "came": papers_came(one), "code": x["code"] or ("No code" if one else "")})
+		out.append({**p, "no": len(out) + 1, "came": all(papers_came(one) for one in facts if one), **{name: _papers(facts, name) for name in ("list", "catalogue", "brief")}})
 	return out
 
 

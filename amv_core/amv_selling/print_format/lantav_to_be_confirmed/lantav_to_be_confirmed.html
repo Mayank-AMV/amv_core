@@ -3,9 +3,9 @@
     Landscape: the page's size stands in the style, where Frappe's PDF maker reads it (a rule named exactly .print-format); @page is for the browser. -#}
 {%- import "amv_core/amv_selling/print_parts.html" as parts -%}
 {%- macro price(v) -%}<td{% if not v %} class="m"{% endif %}>{{ parts.money(v) if v else "-" }}</td>{%- endmacro -%}
-{#- what is written, and small under it which paper it is -#}
+{#- what is written, and small under it which paper it is; "Not in ..." only once the feed has told which papers the product stands in -#}
 {%- macro paper(x, no) -%}<td class="l w">{% if x.names %}{% for w in x.words %}<div>{{ w | e }}</div>{% endfor %}{% for n in x["names"] %}<span class="small">{{ n | e }}</span>{% endfor %}{% else %}<span class="m">{{ no }}</span>{% endif %}</td>{%- endmacro -%}
-{%- macro listed(x) -%}{% if x.known %}{% if x.in_list %}{{ x.listed | e }}{% else %}<span class="m">Not in price list</span>{% endif %}{% endif %}{%- endmacro -%}
+{%- macro listed(x) -%}{% if x.known %}{% if x.in_list %}{{ x.listed | e }}{% elif x.came %}<span class="m">Not in price list</span>{% endif %}{% endif %}{%- endmacro -%}
 {{ parts.styles() }}
 <style>
 	@page { size: A4 landscape; margin: 12mm; }
@@ -38,7 +38,7 @@
 				{%- if p.single %}{{ price(p.single.cpl) }}{{ price(p.single.mrp) }}
 				<td class="l w list">{{ listed(p.single) }}{% if p.single.in_list %}<span class="small">{{ p.list["names"][0] | e }}</span>{% endif %}</td>
 				{%- else %}<td></td><td></td><td class="l list">{% for n in p.list["names"] %}<span class="small">{{ n | e }}</span>{% endfor %}</td>{% endif %}
-				{{- paper(p.catalogue, "Not in catalogue") }}{{ paper(p.brief, "No brief") }}
+				{{- paper(p.catalogue, "Not in catalogue" if p.came else "") }}{{ paper(p.brief, "No brief" if p.came else "") }}
 				<td class="l ask">{% if p.single %}{{ parts.dots(p.single.questions) }}{% endif %}</td></tr>
 			{%- for x in p.lines %}
 			<tr class="pr {{ x.level }}"><td></td><td class="l"><div class="bar">{{ x.text | e }}{% if x.code %} · {{ x.code }}{% endif %}</div></td>

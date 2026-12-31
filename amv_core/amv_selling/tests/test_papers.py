@@ -40,6 +40,12 @@ class TestPapers(unittest.TestCase):
 		self.assertEqual((out[1]["single"]["code"], out[1]["single"]["in_list"], out[1]["single"]["questions"]), ("No code", False, ["What is the code?", "What is the price?"]))
 		self.assertEqual(to_ask(arrange_rows([row("SOFA")], INFO, ours=True), INFO), [])
 
+	def test_not_in_a_paper_is_said_only_when_the_papers_came(self):
+		came = lambda info: [(p["came"], [x["came"] for x in ([p["single"]] if p["single"] else p["lines"])]) for p in to_ask(arrange_rows([*WARDROBE, row("NEW", 0)], info, ours=True), info)]
+		self.assertEqual(came(INFO), [(True, [True, True]), (False, [False])])
+		half = {**INFO, "BODY": item("BODY"), "NEW": {**INFO["NEW"], "brief_name": "Brief"}}
+		self.assertEqual(came(half), [(False, [False, True]), (True, [True])])  # one part still open: nothing is said about the whole product
+
 	def test_our_copy_tells_everything(self):
 		sofa, arm, new, other = with_remarks(arrange_rows([row("SOFA"), row("ARM"), row("NEW", 0), row("DELIVERY")], INFO, ours=True), INFO)
 		self.assertEqual((sofa["single"]["remarks"], sofa["single"]["hsn"], sofa["not_final"]), ([], "HSN 9403", False))

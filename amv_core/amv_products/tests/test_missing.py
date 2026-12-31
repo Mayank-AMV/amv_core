@@ -35,6 +35,11 @@ class TestMissing(UnitTestCase):
 		                                             "Please confirm": "What is the code? What is the price?", "Price list": "Bench Oak 3str (Maker's price list, May 2026)",
 		                                             "Catalogue": "Maker's catalogue", "Brief": "No brief", "Note": ""})
 
+	def test_not_in_a_paper_is_said_only_when_the_papers_came(self):
+		papers = lambda **more: sheet([({**FULL, **more}, [])])[1][6:9]
+		self.assertEqual(papers(), ["", "", ""])
+		self.assertEqual(papers(brief_name="Brief"), ["Not in price list", "Not in catalogue", "Brief"])
+
 	def test_questions(self):
 		ask = lambda note="", **more: questions({**FULL, "lantav_note": note, **more})
 		self.assertEqual((ask(), ask("picture shows another colour")), ([], []))
