@@ -33,7 +33,8 @@
 	.lq .goods td { text-align: right; padding: 9px 4px; vertical-align: middle; border: 0; }
 	.lq .goods tr { page-break-inside: avoid; }
 	.lq .goods .l { text-align: left; }
-	.lq .goods .whole tr { page-break-inside: auto; } /* the product is kept together as a whole; asked for each inner row too, the PDF maker leaves gaps */
+	/* the product is kept together as a whole; asked for its inner rows too, as Frappe does for every box in a table, the PDF maker leaves gaps */
+	.lq .goods .whole tr, .lq .goods .whole table, .lq .goods .whole td, .lq .goods .whole td div { page-break-inside: auto !important; }
 	.lq .goods .whole > td { padding: 0; } /* a product with its parts is one row, so no page break falls inside it */
 	.lq .goods .whole table { table-layout: fixed; }
 	.lq .goods .end > td { text-align: left; } /* the totals, the notes and the firm's line */

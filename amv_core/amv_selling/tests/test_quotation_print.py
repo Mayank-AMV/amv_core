@@ -109,12 +109,13 @@ class TestQuotationPage(UnitTestCase):
 		self.assertLess(at, names.index("items"))
 		self.assertLess(names.index("lantav_design"), at)
 		script = frappe.desk.form.meta.get_meta(QUOTATION, cached=False).get("__js") or ""
-		places = [script.find(words) for words in ("products_of(items)", "class ProductSteps", "print_sheet = (out)", "S.load_remarks = ", "S.copy_buttons = ", "class QuotationPage", "amv_options_asked", "amv_versions_asked", "lantav_preview_tab")]
+		places = [script.find(words) for words in ("products_of(items)", "class ProductSteps", "print_sheet = (out", "S.load_remarks = ", "S.copy_buttons = ", "class QuotationPage", "amv_options_asked", "amv_versions_asked", "lantav_preview_tab")]
 		self.assertEqual(places, sorted(places))  # each part stands before the one that uses it
 		self.assertNotIn(-1, places)
 
 	def test_the_finished_quotation_before_it_is_saved(self):
 		from amv_core.amv_selling.live_quotation import sheet
+		from amv_core.amv_selling.quotation_rows import codes_of, held_rows, read_info
 
 		name = next(iter(quotations_without_discount(1)), None)
 		if not name:
@@ -130,7 +131,8 @@ class TestQuotationPage(UnitTestCase):
 		less = sheet(frappe.as_json(doc.as_dict()))
 		self.assertNotIn("why", less, less.get("why"))
 		self.assertIn("Discount 5%", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", less["html"])))
-		total = sum(row.qty * row.rate for row in doc.items)
+		held = {row.item_code for row in held_rows(doc.items, read_info(codes_of(doc)))}  # their price is not final, so the customer's total leaves them out
+		total = sum(row.qty * row.rate for row in doc.items if row.item_code not in held)
 		self.assertIn(frappe.utils.fmt_money(round(total * 0.95, 2), precision=2, format="#,##,###.##"), less["html"])
 		doc.items[0].update({"discount_percentage": 10, "price_list_rate": 1000, "discount_amount": 100, "rate": 900})
 		self.assertIn("Keep only one", sheet(frappe.as_json(doc.as_dict())).get("why") or "")
