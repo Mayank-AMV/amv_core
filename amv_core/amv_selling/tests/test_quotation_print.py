@@ -71,7 +71,7 @@ class TestQuotationLayout(UnitTestCase):
 			own, brand = (frappe.get_print(QUOTATION, name, print_format=PAPERS[p][0]) for p in ("own", "brand"))
 			self.assertIn("Our own copy, not for the customer", own)
 			self.assertIn(frappe.utils.fmt_money(doc.grand_total, precision=2, format="#,##,###.##"), own)
-			self.assertNotIn(frappe.utils.escape_html(doc.customer_name), re.sub(r"<style.*?</style>", "", brand, flags=re.S))
+			self.assertNotIn(frappe.utils.escape_html(doc.customer_name), re.sub(r"<(style|title).*?</\1>", "", brand, flags=re.S))  # the title is only the name of the browser tab, a PDF has none
 			asked = [x for x in remarks_of(frappe.as_json([r.item_code for r in doc.items])).values() if x["ask"]]
 			self.assertEqual(bool(amv_brand_questions(doc)), bool(asked))
 			self.assertEqual("Please confirm" in brand, bool(asked))
