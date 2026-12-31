@@ -9,7 +9,7 @@ from frappe.tests import UnitTestCase
 from amv_core.amv_ai_approvals.areas import all_areas
 from amv_core.amv_selling.print_files import amv_print_font
 from amv_core.amv_selling.quotation_print import CHOICE, CONTACTS, ERPNEXT_FORMAT, FORMAT, PREVIEW, QUOTATION
-from amv_core.amv_selling.quotation_rows import amv_quotation_products
+from amv_core.amv_selling.quotation_rows import amv_quotation_products, amv_quotation_totals
 from amv_core.amv_selling.tests.samples import quotations_without_discount
 
 SCRIPT = "public/js/ai_approvals/keep_plain.js"
@@ -51,13 +51,30 @@ class TestQuotationLayout(UnitTestCase):
 		for product in amv_quotation_products(doc):  # parts stand under their short name, not the item's own
 			for words in [product.name, *(line.text for line in product.lines)]:
 				self.assertIn(words, unescape(html))  # an inch mark can be written in more than one way
+		own = dict(frappe.get_all("Item", filters={"name": ("in", [row.item_code for row in doc.items])}, fields=["name", "lantav_id"], as_list=True))
 		for row in doc.items:
-			self.assertTrue(row.item_code in html or "code to be confirmed" in html, row.item_code)
-		self.assertIn(frappe.utils.fmt_money(doc.grand_total, precision=2, format="#,##,###.##"), text)
+			self.assertEqual(row.item_code in html, own.get(row.item_code) != row.item_code, row.item_code)  # our own number is not told
+		self.assertNotIn("code to be confirmed", html)
+		self.assertIn(frappe.utils.fmt_money(amv_quotation_totals(doc).grand, precision=2, format="#,##,###.##"), text)
 		self.assertNotIn('src="/files/', html)  # public pictures stand in the page: the PDF maker may not reach the site's own address
 		self.assertIn("font-family: \"LantavPrint\"", html)
 		fonts = amv_print_font()
 		self.assertIn(fonts, frappe.utils.scrub_urls(html))  # what Frappe does before a PDF leaves the font lines alone
+
+	def test_the_two_papers_that_are_not_for_the_customer(self):
+		from amv_core.amv_selling.papers import PAPERS, amv_brand_questions, remarks_of
+
+		for layout, _words in PAPERS.values():
+			self.assertEqual(frappe.db.get_value("Print Format", layout, ["doc_type", "standard", "disabled"]), (QUOTATION, "Yes", 0), layout)
+		for name in frappe.get_all(QUOTATION, filters={"docstatus": ("<", 2)}, pluck="name", order_by="creation desc", limit_page_length=5):
+			doc = frappe.get_doc(QUOTATION, name)
+			own, brand = (frappe.get_print(QUOTATION, name, print_format=PAPERS[p][0]) for p in ("own", "brand"))
+			self.assertIn("Our own copy, not for the customer", own)
+			self.assertIn(frappe.utils.fmt_money(doc.grand_total, precision=2, format="#,##,###.##"), own)
+			self.assertNotIn(frappe.utils.escape_html(doc.customer_name), re.sub(r"<style.*?</style>", "", brand, flags=re.S))
+			asked = [x for x in remarks_of(frappe.as_json([r.item_code for r in doc.items])).values() if x["ask"]]
+			self.assertEqual(bool(amv_brand_questions(doc)), bool(asked))
+			self.assertEqual("Please confirm" in brand, bool(asked))
 
 	def test_picture_goes_into_the_page_small(self):
 		import base64
@@ -91,7 +108,7 @@ class TestQuotationPage(UnitTestCase):
 		self.assertLess(at, names.index("items"))
 		self.assertLess(names.index("lantav_design"), at)
 		script = frappe.desk.form.meta.get_meta(QUOTATION, cached=False).get("__js") or ""
-		places = [script.find(words) for words in ("products_of(items)", "class ProductSteps", "print_sheet = (out)", "class QuotationPage", "amv_options_asked", "amv_versions_asked", "lantav_preview_tab")]
+		places = [script.find(words) for words in ("products_of(items)", "class ProductSteps", "print_sheet = (out)", "S.load_remarks = ", "class QuotationPage", "amv_options_asked", "amv_versions_asked", "lantav_preview_tab")]
 		self.assertEqual(places, sorted(places))  # each part stands before the one that uses it
 		self.assertNotIn(-1, places)
 

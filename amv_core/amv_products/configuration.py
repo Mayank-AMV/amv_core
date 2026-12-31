@@ -6,7 +6,7 @@ products together by them; the page Product configuration shows them, so a gap i
 from amv_core.amv_products.rules import FITS, line_state
 
 PART = "part: "  # a variant that is no product of its own starts with this
-BLOCKED = "not quoted until"  # the feed's note on a code the brand has not confirmed
+BLOCKED = "not quoted until"  # the feed's note on a product the brand has to confirm first: quoted without its price, never ordered
 WITH_PARTS, MODULAR, ACCESSORIES, PARTS, SINGLE = KINDS = ("Products with parts", "Modular products", "Accessories", "Parts", "Size or note only")
 MUST, MAY, BELONGS, USED = "Must have", "Can have", "Belongs to", "Chosen with"
 READY, NOT_READY = "Ready", "Needs a look"
@@ -37,7 +37,7 @@ def _kind(row, choices, used):
 def _reasons(row, choices, used, state):
 	out = []
 	if BLOCKED in (row.get("lantav_note") or ""):
-		out.append("Not quoted yet")
+		out.append("Quoted without a price")
 	if state[row["name"]] != "On":
 		out.append("Waits for approval" if state[row["name"]] == "Waiting" else "Switched off")
 	for what, ids in choices:

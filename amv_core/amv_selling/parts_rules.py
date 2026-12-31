@@ -29,6 +29,7 @@ def is_accessory(rec):
 
 
 def is_blocked(rec):
+	"""The brand has to confirm it first: it may stand on a quotation, there without its price, never on an order (amv_products/order_stop.py)."""
 	return BLOCKED in (rec.get("note") or "")
 
 
@@ -107,9 +108,6 @@ def arrange(ids, recs, accessories=(), alone=False):
 	follow(main)
 	if left:
 		raise NotPossible(f"{recs[left[0]]['name']} does not fit {main['name']}")
-	for i, _role in (*out, *extras):
-		if is_blocked(recs[i]):
-			raise NotPossible(f"{recs[i]['name']}: {recs[i]['note']}")
 	return out + extras
 
 
@@ -227,8 +225,9 @@ def _run(rows):
 	return [([(i, role)], 1) for i, role in rows if role != ACCESSORY]
 
 def only_reference(rec):
-	"""The picture is not exactly what the customer gets: the feed's note says so, or the look follows from the parts chosen."""
-	return "picture shows" in (rec.get("note") or "") or bool((rec.get("words") or {}).get("look"))
+	"""The picture is not exactly what the customer gets: the feed's note says so, its colour is still open, or the look follows from the parts chosen."""
+	note = rec.get("note") or ""
+	return "picture shows" in note or bool(re.search(r"colour( and \w+)? to be confirmed", note)) or bool((rec.get("words") or {}).get("look"))
 
 
 def set_picture(rows, recs):

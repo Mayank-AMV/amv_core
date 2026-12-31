@@ -36,7 +36,7 @@ class TestConfiguration(UnitTestCase):
 		self.assertEqual(lines(DRAWER)["DRAWER"]["reasons"], ["Its product is not approved"])
 		self.assertEqual(lines(LIFT_1)["LIFT-1"]["reasons"], ["No product here uses it"])
 		self.assertEqual(lines(LIFT_2)["LIFT-2"]["reasons"], ["Waits for approval"])
-		self.assertEqual(lines(product("TABLE", lantav_note="not quoted until Godrej confirms"))["TABLE"]["reasons"], ["Not quoted yet"])
+		self.assertEqual(lines(product("TABLE", lantav_note="not quoted until Godrej confirms"))["TABLE"]["reasons"], ["Quoted without a price"])
 		self.assertEqual(lines(product("OLD", "part: x", "Switched off", lantav_optional="BED"), BED, LIFT_1)["OLD"]["status"], "Needs a look")
 
 	def test_body_must_have_doors_but_a_seat_may_stand_alone(self):

@@ -46,7 +46,7 @@ app_license = "mit"
 # every module's scripts in a folder of its own; js/ai_approvals is shared
 doctype_js = {
 	"Customer": "public/js/selling/customer.js",  # 0.6.0: Approve / Reject
-	"Quotation": [f"public/js/selling/{x}.js" for x in ("product_rows", "product_steps", "print_sheet", "quotation_page", "curations", "options", "versions", "preview")],  # 0.6.0: our quotation page; the tab Preview
+	"Quotation": [f"public/js/selling/{x}.js" for x in ("product_rows", "product_steps", "print_sheet", "papers", "quotation_page", "curations", "options", "versions", "preview")],  # 0.6.0: our quotation page; the tab Preview
 }
 _approval_lists = ["public/js/ai_approvals/keep_plain.js", "public/js/selling/approval_lists.js"]
 doctype_list_js = {
@@ -57,8 +57,11 @@ doctype_list_js = {
 }
 
 # Approvals: what waits for the owner stands in each module's own folder; amv_ai_approvals draws it
-jinja = {"methods": [  # for the print layouts Lantav Quotation and Lantav Estimate
+jinja = {"methods": [  # for the print layouts Lantav Quotation, Our Copy, To Be Confirmed and Estimate
 	"amv_core.amv_selling.quotation_rows.amv_quotation_products",
+	"amv_core.amv_selling.quotation_rows.amv_quotation_totals",
+	"amv_core.amv_selling.papers.amv_own_products",
+	"amv_core.amv_selling.papers.amv_brand_questions",
 	"amv_core.amv_selling.versions.amv_quotation_version",
 	"amv_core.amv_selling.estimate.amv_estimate_options",
 	"amv_core.amv_selling.print_files.amv_picture",

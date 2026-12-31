@@ -1,4 +1,4 @@
-"""AMV Products - the two doors for products. Both only fill AMV Products; neither makes, enables or prices an ERPNext item.
+"""AMV Products - the doors for products. They only fill AMV Products; none makes, enables or prices an ERPNext item.
 
 From the PIM, by n8n (role "PIM Feed"), once per sellable line:
     POST /api/method/amv_core.amv_products.feed.start_run      {"expected": 8}            -> the run's name
@@ -8,6 +8,9 @@ Unit, HSN, prices and supply status, sent from the PC (role "Price Feed"), up to
     POST /api/method/amv_core.amv_products.feed.receive_facts  {"lines": [{...}, ...]}
 What fits together and the words for the full name on a quotation, from the same feed files (role "Price Feed"), up to 100 lines:
     POST /api/method/amv_core.amv_products.feed.receive_fits   {"lines": [{...}, ...]}
+
+Where a product stands in the brand's own papers, for our questions to it (role "Price Feed"), up to 100 lines:
+    POST /api/method/amv_core.amv_products.feed.receive_sources {"lines": [{...}, ...]}
 
 The one thing the PIM door changes in ERPNext: a corrected name, code, group or brand of an item that is on no document yet.
 The roles themselves have no right on any record: every change goes through the rules in rules.py. An error leaves nothing of its line.
@@ -29,6 +32,7 @@ from amv_core.amv_products.rules import (
 	clean_fits,
 	clean_picture,
 	clean_product,
+	clean_sources,
 	plan_facts,
 	plan_price,
 	plan_product,
@@ -86,6 +90,13 @@ def receive_fits(lines):
 	"""Labels only, no price and no approval: they count at once."""
 	frappe.only_for((PRICE_ROLE, "System Manager"))
 	return [_one_line(line, take_fits) for line in _lines(lines)]
+
+
+@frappe.whitelist(methods=["POST"])
+def receive_sources(lines):
+	"""Words only, no price and no approval: they count at once."""
+	frappe.only_for((PRICE_ROLE, "System Manager"))
+	return [_one_line(line, take_sources) for line in _lines(lines)]
 
 
 def _lines(lines):
@@ -221,7 +232,14 @@ def take_facts(payload):
 
 
 def take_fits(payload):
-	name, fields = clean_fits(payload)
+	return _take_words(*clean_fits(payload))
+
+
+def take_sources(payload):
+	return _take_words(*clean_sources(payload))
+
+
+def _take_words(name, fields):
 	doc = store.get(name)
 	changes = {k: v for k, v in fields.items() if (doc.get(k) or "") != v}
 	if changes:

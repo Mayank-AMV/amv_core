@@ -15,8 +15,10 @@
 {%- macro open_prices(n) -%}+ {{ n }} price{{ "" if n == 1 else "s" }} to be confirmed{%- endmacro -%}
 {%- set divisions = {"home furniture": "Home Furniture", "home storage": "Home Storage", "mattress and accessories": "Mattress & Accessories"} -%}
 {#- the pictures of a product; a star where the picture is not exactly what the customer gets, explained once at the end -#}
-{%- macro pictures(p) -%}{% for x in p.pictures %}<td class="pic"><img src="{{ amv_picture(x) }}" alt="">{% if p.reference and loop.last %}<span class="star">*</span>{% endif %}</td>{% endfor %}{%- endmacro -%}
+{%- macro pictures(p) -%}{% for x in p.pictures %}<td class="pic"><span class="img"><img src="{{ amv_picture(x) }}" alt="">{% if p.reference and loop.last %}<span class="star">*</span>{% endif %}</span></td>{% endfor %}{%- endmacro -%}
 {%- macro reference(products) -%}{% if products | selectattr("reference") | list %}<div class="reference">* Images only for reference</div>{% endif %}{%- endmacro -%}
+{#- what is open, one line each with a big dot -#}
+{%- macro dots(lines) -%}{% for x in lines %}<div class="dot"><span>&bull;</span>{{ x | e }}</div>{% endfor %}{%- endmacro -%}
 {%- macro styles() -%}
 <style>
 	{{ amv_print_font() }}
@@ -37,10 +39,14 @@
 	.lq .small { display: block; font-family: LantavPrint, Inter, "Segoe UI", Arial, "Liberation Sans", sans-serif; font-size: 8.5px; color: #8a8a8a; margin-top: 2px; font-weight: 400; }
 	.lq .goods .inner td { padding: 0; text-align: left; }
 	.lq .goods .inner td.pic { width: 46px; text-align: right; white-space: nowrap; position: relative; }
-	.lq .goods .inner .star { position: absolute; top: -3px; right: -6px; font-size: 10px; line-height: 1; color: #8a8a8a; }
+	.lq .goods .inner .img { display: inline-block; position: relative; }
+	.lq .goods .inner .star { position: absolute; top: -5px; right: -7px; font-size: 10px; line-height: 1; color: #8a8a8a; }
 	.lq .reference { margin-top: 16px; font-size: 8px; color: #8a8a8a; }
 	.lq .goods .inner td.pic img { width: auto !important; max-width: 40px; max-height: 40px; }
 	.lq .goods td img.logo { width: auto !important; max-width: 46px; max-height: 24px; display: block; }
+	.lq .dot { overflow-wrap: anywhere; word-wrap: break-word; position: relative; padding-left: 11px; margin: 1px 0; }
+	.lq .dot span { position: absolute; left: 0; top: -4px; font-size: 15px; }
+	.lq .goods .rm, .lq .goods .pr td.rm { font-size: 9px; color: #262626; }
 	.lq .goods .hd td { padding-bottom: 4px; }
 	.lq .goods .pr td { padding: 0 4px; color: #8a8a8a; font-size: 9px; }
 	.lq .goods .bar { border-left: 1px solid #d9d9d9; padding: 3px 0 3px 9px; }

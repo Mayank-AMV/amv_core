@@ -66,9 +66,8 @@ class TestWhatFits(unittest.TestCase):
 	def test_an_accessory_stands_last(self):
 		self.assertEqual(rules.arrange(["BED", "DRAWER", "L1"], RECS, [RECS["DRAWER"]]), [("BED", "Main"), ("L1", "Part"), ("DRAWER", "Accessory")])
 
-	def test_a_code_not_confirmed_is_refused(self):
-		with self.assertRaises(NotPossible):
-			ids("OLD")
+	def test_a_product_not_confirmed_may_be_quoted(self):
+		self.assertEqual(ids("OLD"), ["OLD"])  # its price stays off the customer's paper, and an order waits (order_stop.py)
 
 
 class TestNames(unittest.TestCase):
@@ -264,7 +263,7 @@ class TestPrintedRows(unittest.TestCase):
 			{"SEAT": {"lantav_colour": "Fabric Red", "size": "81 x 77 x 73.5"}})[0]["small"]
 		self.assertEqual((seat("Red fabric\n81W x 77D, 73.5H"), seat("Red fabric"), seat("")), (["Red fabric", "81W x 77D, 73.5H"],) * 2 + (["81W x 77D, 73.5H"],))
 		self.assertEqual([p["no"] for p in out], [1, 2, 3])
-		self.assertEqual(out[0]["single"]["code"], "code to be confirmed")
+		self.assertEqual((out[0]["single"]["code"], out[0]["single"]["items"]), ("", ["SOFA"]))  # our own number is not told to the customer
 		self.assertEqual((out[1]["whole"]["rate"], out[1]["whole"]["qty"], out[1]["whole"]["amount"]), (1050, 2, 2100))
 		self.assertEqual([x["level"] for x in out[2]["lines"]], ["section", "code", "code", "section"])
 		self.assertEqual((out[2]["lines"][0]["rate"], out[2]["lines"][0]["unpriced"]), (500, 1))
@@ -274,6 +273,7 @@ class TestPrintedRows(unittest.TestCase):
 	def test_a_star_where_the_picture_is_only_for_reference(self):
 		one = lambda note="", **more: arrange_rows([row("BED", 1, image="1.png", **more)], {"BED": {"note": note}})[0]["reference"]
 		self.assertEqual((one(), one("picture shows another colour"), one("size to be confirmed")), (False, True, False))
+		self.assertTrue(one('colour to be confirmed (price list: "Tr Pe")'))
 		self.assertTrue(one(lantav_set="a", lantav_set_reference=1))
 		self.assertFalse(one("picture shows it with the drawer", lantav_set="a"))  # put together: decided when it was added, the photo may show just this
 		joined = [("B2", "Main"), ("D2", "Part")]
@@ -296,6 +296,15 @@ class TestPrintedRows(unittest.TestCase):
 		shown = lambda image: arrange_rows([row("BED", 1, image=image, lantav_set="a", lantav_set_info="Oak\n* Tables not included"), row("L1", 1, lantav_set="a")], {})[0]
 		self.assertEqual([shown("1.png")[k] for k in ("small", "reference")], [["Oak", "* Tables not included"], True])
 		self.assertEqual([shown("")[k] for k in ("small", "reference")], [["Oak", "Tables not included"], False])  # no picture, no star
+
+	def test_a_price_that_is_not_final_stays_with_us(self):
+		rows = [row("BED", 100), {**row("OLD", 40, 2), "discount_amount": 5}]
+		info = {"OLD": {"lantav_id": "x", "note": "not quoted until the brand confirms: Are the arms included?"}}
+		theirs, ours = arrange_rows(rows, info), arrange_rows(rows, info, ours=True)
+		self.assertEqual([(p["whole"]["priced"], p["whole"]["total"]) for p in theirs], [(True, 118), (False, 0)])
+		self.assertEqual((theirs[1]["whole"]["before"], theirs[1]["whole"]["charged"], theirs[1]["whole"]["qty"]), (0, 0, 2))
+		self.assertEqual([p["whole"]["amount"] for p in ours], [100, 80])
+		self.assertEqual(rows[1]["rate"], 40)  # the quotation itself is not touched
 
 	def test_pictures(self):
 		bed = {"lantav_set": "a", "lantav_set_name": "Bed", "lantav_set_qty": 1}

@@ -7,13 +7,13 @@ from frappe.utils import cint, flt, rounded
 
 from amv_core.amv_selling.options import options_of
 from amv_core.amv_selling.quotation_print import QUOTATION
-from amv_core.amv_selling.quotation_rows import amv_quotation_products
+from amv_core.amv_selling.quotation_rows import amv_quotation_products, amv_quotation_totals
 
 
 def figures_of(quotation, products):
 	"""What this option costs without a discount."""
 	whole = [p.whole for p in products]
-	other = flt(quotation.total_taxes_and_charges) - sum(x.charged for x in whole)  # freight in the tax table; paise come from rounding the GST
+	other = amv_quotation_totals(quotation).gst - sum(x.charged for x in whole)  # freight in the tax table; paise come from rounding the GST
 	net, gst = sum(x.before for x in whole), sum(x.before_gst for x in whole)
 	total = flt(net + gst + (other if abs(other) >= 0.5 else 0), 2)
 	pay = rounded(total) if quotation.rounded_total else total

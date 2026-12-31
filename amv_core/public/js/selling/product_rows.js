@@ -11,7 +11,7 @@
 	};
 
 	// one line under the product: a section, or a part
-	const line = (name, rows) => ({ name, before: rows.reduce((sum, r) => sum + num(r.amount) + taken_off(r), 0), open: rows.some((r) => !num(r.rate)) });
+	const line = (name, rows) => ({ name, parts: rows.map((r) => ({ name: r.lantav_part_name || r.item_name, code: r.item_code })), before: rows.reduce((sum, r) => sum + num(r.amount) + taken_off(r), 0), open: rows.some((r) => !num(r.rate)) });
 
 	function products_of(items) {
 		const found = new Map();
@@ -31,6 +31,7 @@
 			else if (rows.length > 1) lines = rows.map((r) => line(r.lantav_part_name || r.item_name, [r]));
 			return {
 				key, rows, lines, before, amount,
+				codes: rows.map((r) => r.item_code),
 				name: first.lantav_set_name || first.item_name || first.item_code,
 				small: (first.lantav_set_info || "").split("\n").filter(Boolean).join(" · "), // colour, size, note
 				picture: first.lantav_set_picture || first.image || "",

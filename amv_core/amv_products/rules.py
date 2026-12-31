@@ -173,6 +173,26 @@ def clean_fits(payload):
 	return fields.pop("lantav_id"), fields
 
 
+# where a product stands in the brand's own papers, for our questions to it: what is written there, and which paper it is
+SOURCES = ("list_words", "list_name", "catalogue_words", "catalogue_name", "brief_words", "brief_name")
+
+
+def clean_sources(payload):
+	"""(own ID, fields). Every field may be empty; the words never stand without the name of their paper."""
+	if not isinstance(payload, dict) or set(payload) - {"lantav_id", *SOURCES}:
+		raise FeedError("sources: only lantav_id, " + ", ".join(SOURCES))
+	fields = {}
+	for key in ("lantav_id", *SOURCES):
+		value = payload.get(key) or ""
+		if not isinstance(value, str) or len(value) > 500:
+			raise FeedError(f"{key}: short text expected")
+		fields[key] = re.sub(r"\s+", " ", value).strip()
+	for key in ("list", "catalogue", "brief"):
+		if fields[f"{key}_words"] and not fields[f"{key}_name"]:
+			raise FeedError(f"{key}_words: the name of the paper is missing")
+	return fields.pop("lantav_id"), fields
+
+
 def _different(current, new, keys):
 	return {k: new[k] for k in keys if (current.get(k) or "") != new[k]}
 

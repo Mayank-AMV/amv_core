@@ -1,12 +1,14 @@
 """The rows of a quotation as they are printed: products put together on the quotation page stand as one, each with one number.
 
-arrange_rows works without a database; amv_quotation_products (named in hooks.py for print formats) reads what it needs."""
+arrange_rows works without a database; amv_quotation_products and amv_quotation_totals (named in hooks.py for print formats) read what they need.
+A product the brand has to confirm first stands on the customer's paper without its price, also not in the total; our own papers (ours=True) show it."""
 
 import re
 
 import frappe
+from frappe.utils import flt, rounded
 
-from amv_core.amv_selling.parts_rules import only_reference, size_words, without_colour
+from amv_core.amv_selling.parts_rules import is_blocked, only_reference, size_words, without_colour
 
 ACCESSORY = "Accessory"
 GST = ("cgst", "sgst", "igst")
@@ -28,6 +30,15 @@ def _gst(row):
 	return charged if net is None or abs(net - (row.get("amount") or 0)) < 0.005 else _gst_on(row.get("amount") or 0, row) or charged
 
 
+def held_rows(rows, info):
+	"""The rows whose price is not given to a customer yet."""
+	return [r for r in rows if is_blocked(info.get(r.get("item_code"), {}))]
+
+
+def _without_price(row):
+	return {**(row if isinstance(row, dict) else row.as_dict()), **dict.fromkeys(("rate", "amount", "net_amount", "discount_amount", *(f"{t}_amount" for t in GST)), 0)}
+
+
 def _line(text, rows, qty, info, level):
 	"""One printed line made of one or more rows of the quotation. qty = how many of the whole."""
 	amount = sum(r.get("amount") or 0 for r in rows)
@@ -41,7 +52,7 @@ def _line(text, rows, qty, info, level):
 		"before_gst": sum(_gst_on((r.get("amount") or 0) + _taken_off(r), r) if _taken_off(r) else _gst(r) for r in rows),
 		"charged": sum((r.get(f"{t}_amount") or 0) for r in rows for t in GST),
 		"percent": rates.pop() if len(rates) == 1 else None, "unpriced": open_, "priced": open_ < len(rows),
-		"code": _code(rows[0], info) if len(rows) == 1 else "",
+		"code": _code(rows[0], info) if len(rows) == 1 else "", "items": [r.get("item_code") for r in rows],
 		"provisional": len(rows) == 1 and bool(rows[0].get("rate")) and _to_confirm(info.get(rows[0].get("item_code"), {})),
 	}
 
@@ -52,8 +63,9 @@ def _to_confirm(item):
 
 
 def _code(row, info):
+	"""The brand's code; "" while there is none, our own number means nothing to the customer."""
 	code = row.get("item_code")
-	return "code to be confirmed" if info.get(code, {}).get("lantav_id") == code else code
+	return "" if info.get(code, {}).get("lantav_id") == code else code
 
 
 def _size(item):
@@ -70,8 +82,10 @@ def _groups(rows, key):
 	return list(out.values())
 
 
-def arrange_rows(rows, info):
+def arrange_rows(rows, info, ours=False):
 	"""info = {item code: {lantav_id, lantav_division, lantav_price_status, lantav_supply_status, lantav_colour, note, size}} -> the products, each with its lines."""
+	if not ours and (held := {id(r) for r in held_rows(rows, info)}):
+		rows = [_without_price(r) if id(r) in held else r for r in rows]
 	products = []
 	for no, group in enumerate(_groups(rows, "lantav_set"), 1):
 		first = group[0]
@@ -108,17 +122,42 @@ def arrange_rows(rows, info):
 	return products
 
 
-def amv_quotation_products(doc):
+def read_info(codes, more=()):
+	"""{item code: what arrange_rows needs}. more = further fields of the AMV Product; without one, {} stands for an item that did not come from the PIM."""
 	from amv_core.amv_products.store import PRODUCT  # here: arrange_rows above works without a database
 
-	codes = [r.item_code for r in doc.items if r.item_code]
 	found = frappe.get_all("Item", filters={"name": ("in", codes or [""])}, limit_page_length=0,
-	                       fields=["name", "lantav_id", "lantav_division", "lantav_price_status", "lantav_supply_status", "lantav_colour"])
+	                       fields=["name", "lantav_id", "lantav_division", "lantav_price_status", "lantav_supply_status", "lantav_colour", "gst_hsn_code", "lantav_hsn_status"])
 	info = {i.name: i for i in found}
-	for p in frappe.get_all(PRODUCT, filters={"item": ("in", codes or [""])}, fields=["item", "lantav_note", "lantav_size"], limit_page_length=0):
-		if p.item in info:
-			info[p.item].update({"note": p.lantav_note, "size": p.lantav_size})
-	products = arrange_rows(doc.items, info)
+	for p in frappe.get_all(PRODUCT, filters={"item": ("in", codes or [""])}, fields=["item", "lantav_note", "lantav_size", *more], limit_page_length=0):
+		if p.item in info:  # what the item says itself counts more than the last proposal
+			info[p.item] = frappe._dict({**p, **info[p.item], "note": p.lantav_note, "size": p.lantav_size})
+	return info
+
+
+def codes_of(doc):
+	return [r.item_code for r in doc.items if r.item_code]
+
+
+def amv_quotation_products(doc, ours=False, more=()):
+	info = read_info(codes_of(doc), more)
+	return dressed(arrange_rows(doc.items, info, ours), info)
+
+
+def amv_quotation_totals(doc, ours=False):
+	"""{net, gst, grand, pay} as they stand on the paper: ERPNext's own, for a customer less what has no final price yet."""
+	out = {"net": flt(doc.net_total), "gst": flt(doc.total_taxes_and_charges), "grand": flt(doc.grand_total), "pay": flt(doc.rounded_total) or flt(doc.grand_total)}
+	held = [] if ours else held_rows(doc.items, read_info(codes_of(doc)))
+	if held:
+		net = sum(flt(r.get("amount") if r.get("net_amount") is None else r.get("net_amount")) for r in held)
+		gst = sum(flt(r.get(f"{t}_amount")) for r in held for t in GST)
+		out = {"net": flt(out["net"] - net, 2), "gst": flt(out["gst"] - gst, 2), "grand": flt(out["grand"] - net - gst, 2)}
+		out["pay"] = rounded(out["grand"]) if flt(doc.rounded_total) else out["grand"]
+	return frappe._dict(out)
+
+
+def dressed(products, info):
+	"""With the brands' logos, and in the form the print layouts read."""
 	logos = {b: frappe.db.get_value("Brand", b, "image") for b in {p["brand"] for p in products if p["brand"]}}
 	return [frappe._dict({**p, "logo": logos.get(p["brand"]), "lines": [frappe._dict(x) for x in p["lines"]], "whole": frappe._dict(p["whole"]),
 	                      "single": frappe._dict(p["single"]) if p["single"] else None}) for p in products]

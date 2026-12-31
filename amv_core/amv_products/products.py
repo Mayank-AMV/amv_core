@@ -14,6 +14,7 @@ from frappe.utils.xlsxutils import build_xlsx_response
 
 from amv_core.amv_ai_approvals.ai_requests import ai_user
 from amv_core.amv_products import configuration, missing, notes, store
+from amv_core.amv_products.questions import questions, remarks
 from amv_core.amv_products.rules import (
 	APPROVAL_OFF,
 	APPROVAL_WAITING,
@@ -28,6 +29,7 @@ from amv_core.amv_products.rules import (
 	HSN_STATUSES,
 	PLACE,
 	PRICE_LISTS,
+	SOURCES,
 	FeedError,
 	browse,
 	check_price,
@@ -121,7 +123,7 @@ def _waiting(names=None):
 	filters = {"to_decide": 1}
 	if names is not None:
 		filters["name"] = ("in", names)
-	rows = _add_prices(_rows(filters))
+	rows = _add_prices(_rows(filters, more=("lantav_note",)))
 	for r in rows:
 		if r.item:  # what counts is what the item would get, not what it has
 			r.gst_hsn_code, r.basic, r.mrp = r.proposed_hsn or r.gst_hsn_code, r.basic_rate or r.basic, r.mrp_rate or r.mrp
@@ -131,7 +133,7 @@ def _waiting(names=None):
 		r.reasons = reasons_to_look(r, r.basic, r.mrp)
 		if r.gst and r.gst["reason"]:
 			r.reasons.append(r.gst["reason"])
-		r.decision = decision(r.reasons, r.change_waiting)
+		r.decision, r.remarks = decision(r.reasons, r.change_waiting), remarks(r)
 	return rows
 
 
@@ -194,7 +196,7 @@ def configuration_view(item_group=None, kind=None, status=None):
 
 def _open_rows(item_group=None, what=None):
 	"""[(product, what is missing)], approved or waiting; a switched-off one is not asked for."""
-	rows = [(r, missing.what_is_missing(r)) for r in _rows({"item_group": item_group} if item_group else None, more=FITS) if line_state(r) != "Off"]
+	rows = [(r, missing.what_is_missing(r)) for r in _rows({"item_group": item_group} if item_group else None, more=(*FITS, *SOURCES)) if line_state(r) != "Off"]
 	return [(r, m) for r, m in rows if m and (not what or what in m)]
 
 
@@ -204,7 +206,7 @@ def missing_view(item_group=None, what=None):
 	_owner_only()
 	rows, shown = _open_rows(item_group), _open_rows(item_group, what)
 	for r, _m in shown[:SHOW]:
-		r.state = line_state(r)
+		r.state, r.remarks = line_state(r), remarks(r)
 	return {"types": sorted(set(frappe.get_all(PRODUCT, pluck="item_group", limit_page_length=0))),
 	        "counts": {w: sum(w in m for _r, m in rows) for w in missing.WHAT}, "items": [{"row": r, "missing": m} for r, m in shown[:SHOW]], "total": len(shown)}
 
@@ -213,7 +215,7 @@ def missing_view(item_group=None, what=None):
 def missing_sheet(item_group=None, what=None):
 	"""The list as an Excel file, to ask the brand."""
 	_owner_only()
-	build_xlsx_response(missing.sheet(_open_rows(item_group, what)), "To be confirmed")
+	build_xlsx_response(missing.sheet([(r, questions(r)) for r, _m in _open_rows(item_group, what)]), "To be confirmed")
 
 
 @frappe.whitelist()

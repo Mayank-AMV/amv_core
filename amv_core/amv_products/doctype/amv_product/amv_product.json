@@ -2,7 +2,7 @@
  "actions": [],
  "autoname": "field:lantav_id",
  "creation": "2026-12-21 23:00:00.000000",
- "modified": "2026-12-28 17:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "description": "One sellable line from the PIM. It waits here, also without HSN or price; the ERPNext item is made when the owner approves.",
@@ -50,7 +50,15 @@
   "column_break_fits",
   "quote_name",
   "quote_words",
-  "lantav_note"
+  "lantav_note",
+  "sources_section",
+  "list_words",
+  "list_name",
+  "column_break_sources",
+  "catalogue_words",
+  "catalogue_name",
+  "brief_words",
+  "brief_name"
  ],
  "fields": [
   {
@@ -323,6 +331,51 @@
    "fieldname": "lantav_note",
    "fieldtype": "Small Text",
    "label": "Note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sources_section",
+   "fieldtype": "Section Break",
+   "label": "In the brand's papers"
+  },
+  {
+   "fieldname": "list_words",
+   "fieldtype": "Small Text",
+   "label": "Written in the price list",
+   "read_only": 1
+  },
+  {
+   "fieldname": "list_name",
+   "fieldtype": "Small Text",
+   "label": "Price list",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_sources",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "catalogue_words",
+   "fieldtype": "Small Text",
+   "label": "Written in the catalogue",
+   "read_only": 1
+  },
+  {
+   "fieldname": "catalogue_name",
+   "fieldtype": "Small Text",
+   "label": "Catalogue",
+   "read_only": 1
+  },
+  {
+   "fieldname": "brief_words",
+   "fieldtype": "Small Text",
+   "label": "Written in the brief",
+   "read_only": 1
+  },
+  {
+   "fieldname": "brief_name",
+   "fieldtype": "Small Text",
+   "label": "Brief",
    "read_only": 1
   }
  ],

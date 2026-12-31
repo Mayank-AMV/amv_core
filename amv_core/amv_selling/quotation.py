@@ -73,7 +73,7 @@ def keep_submitted(doc, method=None):
 
 
 def check_products(doc, method=None):
-	"""Refuses a compulsory part that is missing, a part that does not fit or stands alone, and a code the brand has not confirmed."""
+	"""Refuses a compulsory part that is missing and a part that does not fit or stands alone."""
 	rows = [r for r in doc.items if r.item_code]
 	recs = records_of({r.item_code for r in rows})
 	if not recs:

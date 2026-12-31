@@ -4,14 +4,20 @@
     A discount shows only when one is given: per product as a column, and either kind as two lines above the Total. Plain tables, so every PDF maker
     draws it alike; a product with up to 20 parts is one row that holds a table of the same columns, because PDF makers keep a row on one page. The brand's logo is the picture on the Brand record; without one its name is printed.
     Top: logo, phone, email, and WhatsApp and Instagram to scan, all from the Company record; the firm's name, GSTIN and address stand
-    small at the end. Without a logo: the site's letterhead. HSN is not printed (owner, 28 Dec 2026); it is on the invoice. -#}
+    small at the end. Without a logo: the site's letterhead. HSN is not printed (owner, 28 Dec 2026); it is on the invoice.
+    What is still open is not told here, only "Price and availability to be confirmed". The layout Lantav Our Copy is this one with ours = True: a Remarks
+    column, HSN, our own numbers, and the price of a product the brand has to confirm first (owner, 31 Dec 2026). -#}
+{%- set ours = ours is defined and ours -%}
 {%- import "amv_core/amv_selling/print_parts.html" as parts -%}
 {%- set money, plain = parts.money, parts.plain -%}
 {#- the six figures of one line; what has no price yet says so -#}
 {%- set per_product = namespace(on=False) -%}
 {%- macro figures(x, amount) -%}{% if x.priced %}<td>{{ money(x.rate) }}</td><td>{{ plain(x.qty) }}</td>{% if per_product.on %}<td class="m">{% if x.discount %}{{ plain(x.discount) }}%{% endif %}</td>{% endif %}<td>{{ money(x.amount) }}</td><td class="m">{% if x.percent is not none %}{{ plain(x.percent) }}%{% endif %}</td><td class="m">{{ money(x.gst) }}</td><td class="{{ amount }}">{{ money(x.total) }}{% if x.unpriced %}<span class="small">{{ parts.open_prices(x.unpriced) }}</span>{% endif %}</td>
 	{%- else %}<td></td><td>{{ plain(x.qty) }}</td><td colspan="{{ 5 if per_product.on else 4 }}" class="m">Price and availability to be confirmed</td>{% endif %}{%- endmacro -%}
-{%- macro columns() -%}<colgroup>{% for x in ([3, 28, 11.5, 10.5, 4.5, 5.5, 10.5, 4.5, 9.5, 12.5] if per_product.on else [3, 31, 13, 10.5, 4.5, 11, 4.5, 10, 12.5]) %}<col style="width:{{ x }}%">{% endfor %}</colgroup>{%- endmacro -%}
+{%- macro columns() -%}
+	{%- set widths = {"FF": [3, 31, 13, 10.5, 4.5, 11, 4.5, 10, 12.5], "TF": [3, 28, 11.5, 10.5, 4.5, 5.5, 10.5, 4.5, 9.5, 12.5],
+		"FT": [3, 23.5, 9, 18, 9.5, 4, 9.5, 4, 8.5, 11], "TT": [3, 20.5, 8.5, 16.5, 9.5, 4, 5, 9.5, 4, 8.5, 11]} -%}
+	<colgroup>{% for x in widths[("T" if per_product.on else "F") ~ ("T" if ours else "F")] %}<col style="width:{{ x }}%">{% endfor %}</colgroup>{%- endmacro -%}
 {#- the rows of one product: itself, its parts, its total -#}
 {%- macro rows_of(p) %}
 			<tr{% if not p.single %} class="hd"{% endif %}>
@@ -19,20 +25,22 @@
 				<td class="l"><table class="inner"><tr>
 					<td>{{ p.name | e }}
 						{%- for x in p.small if x %}<span class="small">{{ x | e }}</span>{% endfor %}
-						{%- if p.single %}<span class="small">{{ p.single.code }}</span>{% endif %}
+						{%- if p.single and p.single.code %}<span class="small">{{ p.single.code }}</span>{% endif %}
+						{%- if ours and p.single and p.single.hsn %}<span class="small">{{ p.single.hsn }}</span>{% endif %}
 						{%- if p.single and p.single.provisional %}<span class="small">Price and availability to be confirmed</span>{% endif %}</td>
 					{{- parts.pictures(p) }}
 				</tr></table></td>
 				<td class="l br">{% if p.logo %}<img class="logo" src="{{ amv_picture(p.logo) }}" alt="{{ p.brand }}">{% else %}{{ p.brand or "" }}{% endif %}
 					{%- if p.division %}<span class="small">{{ parts.divisions.get(p.division | lower, p.division) }}</span>{% endif %}</td>
+				{%- if ours %}<td class="l rm">{% if p.single %}{{ parts.dots(p.single.remarks) }}{% endif %}</td>{% endif %}
 				{%- if p.single %}{{ figures(p.single, "a") }}{% else %}<td colspan="{{ 7 if per_product.on else 6 }}"></td>{% endif %}
 			</tr>
 			{%- for x in p.lines %}
-			<tr class="pr {{ x.level }}"><td></td><td class="l" colspan="2"><div class="bar">{{ x.text | e }}{% if x.code %} · {{ x.code }}{% endif %}
-				{%- if x.provisional %}<br>price and availability to be confirmed{% endif %}</div></td>{{ figures(x, "a" if x.level == "section" else "") }}</tr>
+			<tr class="pr {{ x.level }}"><td></td><td class="l" colspan="2"><div class="bar">{{ x.text | e }}{% if x.code %} · {{ x.code }}{% endif %}{% if ours and x.hsn %} · {{ x.hsn }}{% endif %}
+				{%- if x.provisional %}<br>price and availability to be confirmed{% endif %}</div></td>{% if ours %}<td class="l rm">{{ parts.dots(x.remarks) }}</td>{% endif %}{{ figures(x, "a" if x.level == "section" else "") }}</tr>
 			{%- endfor %}
 			{%- if not p.single %}
-			<tr class="pt"><td></td><td class="l">{{ p.whole.text }}</td><td></td>{{ figures(p.whole, "a") }}</tr>
+			<tr class="pt"><td></td><td class="l">{{ p.whole.text }}</td><td></td>{% if ours %}<td></td>{% endif %}{{ figures(p.whole, "a") }}</tr>
 			{%- endif %}
 {%- endmacro -%}
 {%- set sum = namespace(gst=0, unpriced=0, before=0, before_gst=0) -%}
@@ -45,7 +53,7 @@
 	{% elif firm.company_logo %}{{ parts.top(firm, doc.company) }}
 	{% elif letter_head %}<div class="letter-head">{{ letter_head }}</div>{% endif %}
 	<table class="who"><tr>
-		<td>{{ (doc.customer_name or doc.party_name) | e }}
+		<td>{{ (doc.customer_name or doc.party_name) | e }}{% if ours %}<div class="grey">Our own copy, not for the customer</div>{% endif %}
 			{%- if doc.address_display %}<div class="grey">{{ doc.address_display }}</div>{% endif %}
 			{%- if doc.contact_mobile %}<div class="grey">{{ doc.contact_mobile }}</div>{% endif %}</td>
 		<td class="right"><div>Quotation <span class="grey">{% if not doc.get("__islocal") %}{{ doc.name }}{% endif %}</span></div>
@@ -54,40 +62,42 @@
 			<div><span class="grey">Date</span> {{ frappe.utils.formatdate(doc.transaction_date, "d MMM yyyy") }}</div>
 			{%- if doc.valid_till %}<div><span class="grey">Valid till</span> {{ frappe.utils.formatdate(doc.valid_till, "d MMM yyyy") }}</div>{% endif %}</td>
 	</tr></table>
-	{%- set products = amv_quotation_products(doc) %}
+	{%- set products = amv_own_products(doc) if ours else amv_quotation_products(doc) %}{% set sums = amv_quotation_totals(doc, ours) %}
 	{%- if products | selectattr("whole.discount") | list %}{% set per_product.on = True %}{% endif %}
 	<table class="goods">
 		{{ columns() }}
-		<thead><tr><th class="l">#</th><th class="l">Product</th><th class="l br">Brand</th><th>Rate</th><th>Qty</th>{% if per_product.on %}<th>Disc</th>{% endif %}<th>Price</th><th>GST</th><th>GST amt</th><th>Amount</th></tr></thead>
+		<thead><tr><th class="l">#</th><th class="l">Product</th><th class="l br">Brand</th>{% if ours %}<th class="l">Remarks</th>{% endif %}<th>Rate</th><th>Qty</th>{% if per_product.on %}<th>Disc</th>{% endif %}<th>Price</th><th>GST</th><th>GST amt</th><th>Amount</th></tr></thead>
 		<tbody>
 		{%- for p in products %}
 			{%- set sum.gst = sum.gst + p.whole.charged %}{% set sum.unpriced = sum.unpriced + p.whole.unpriced %}{% set sum.before = sum.before + p.whole.before %}{% set sum.before_gst = sum.before_gst + p.whole.before_gst %}
 			{%- if p.single or p.lines | length > 20 %}{{ rows_of(p) }}
-			{%- else %}<tr class="whole"><td colspan="{{ 10 if per_product.on else 9 }}"><table>{{ columns() }}<tbody>{{ rows_of(p) }}</tbody></table></td></tr>{% endif %}
+			{%- else %}<tr class="whole"><td colspan="{{ (10 if per_product.on else 9) + (1 if ours else 0) }}"><table>{{ columns() }}<tbody>{{ rows_of(p) }}</tbody></table></td></tr>{% endif %}
 		{%- endfor %}
-		{%- set discount = sum.before - (doc.net_total or 0) %}{% set blank = ("<td></td>" if per_product.on else "") | safe %}
-		{%- set other = (doc.total_taxes_and_charges or 0) - sum.gst %}
-		{%- if other | abs < 0.5 %}{% set sum.gst = doc.total_taxes_and_charges or 0 %}{% endif %}
+		{%- set discount = sum.before - sums.net %}{% set blank = ("<td></td>" if per_product.on else "") | safe %}{% set beside = ("<td></td>" if ours else "") | safe %}
+		{%- set other = sums.gst - sum.gst %}
+		{%- if other | abs < 0.5 %}{% set sum.gst = sums.gst %}{% endif %}
 		{%- if discount > 0.005 %}
 			{%- set less_gst = sum.before_gst - sum.gst %}
-			<tr class="t"><td></td><td class="l">Price before discount</td><td></td><td></td><td></td>{{ blank }}<td>{{ money(sum.before) }}</td><td></td><td class="m">{{ money(sum.before_gst) }}</td><td>{{ money(sum.before + sum.before_gst) }}</td></tr>
-			<tr class="d"><td></td><td class="l">Discount{% if doc.additional_discount_percentage and not per_product.on %} {{ plain(doc.additional_discount_percentage) }}%{% endif %}</td><td></td><td></td><td></td>{{ blank }}<td>-{{ money(discount) }}</td><td></td><td class="m">-{{ money(less_gst) }}</td><td>-{{ money(discount + less_gst) }}</td></tr>
+			<tr class="t"><td></td><td class="l">Price before discount</td><td></td>{{ beside }}<td></td><td></td>{{ blank }}<td>{{ money(sum.before) }}</td><td></td><td class="m">{{ money(sum.before_gst) }}</td><td>{{ money(sum.before + sum.before_gst) }}</td></tr>
+			<tr class="d"><td></td><td class="l">Discount{% if doc.additional_discount_percentage and not per_product.on %} {{ plain(doc.additional_discount_percentage) }}%{% endif %}</td><td></td>{{ beside }}<td></td><td></td>{{ blank }}<td>-{{ money(discount) }}</td><td></td><td class="m">-{{ money(less_gst) }}</td><td>-{{ money(discount + less_gst) }}</td></tr>
 		{%- endif %}
 		{%- if other | abs >= 0.5 %}
-			<tr><td></td><td class="l">Other charges</td><td></td><td></td><td></td>{{ blank }}<td></td><td></td><td></td><td class="a">{{ money(other) }}</td></tr>
+			<tr><td></td><td class="l">Other charges</td><td></td>{{ beside }}<td></td><td></td>{{ blank }}<td></td><td></td><td></td><td class="a">{{ money(other) }}</td></tr>
 		{%- endif %}
 		{#- ERPNext rounds to whole rupees; the two lines more show only when there is something to round -#}
-		{%- set pay = doc.rounded_total or doc.grand_total or 0 %}{% set round = pay - (doc.grand_total or 0) %}
+		{%- set pay = sums.pay %}{% set round = pay - sums.grand %}
 		{%- set open %}{% if sum.unpriced %}<span class="small">{{ parts.open_prices(sum.unpriced) }}</span>{% endif %}{% endset %}
-			<tr class="t"><td></td><td class="l">Total</td><td></td><td></td><td></td>{{ blank }}<td>{{ money(doc.net_total) }}</td><td></td><td class="m">{{ money(sum.gst) }}</td>
-				<td{% if round | abs <= 0.004 %} class="a"{% endif %}>{{ money(doc.grand_total) }}{% if round | abs <= 0.004 %}{{ open }}{% endif %}</td></tr>
+			<tr class="t"><td></td><td class="l">Total</td><td></td>{{ beside }}<td></td><td></td>{{ blank }}<td>{{ money(sums.net) }}</td><td></td><td class="m">{{ money(sum.gst) }}</td>
+				<td{% if round | abs <= 0.004 %} class="a"{% endif %}>{{ money(sums.grand) }}{% if round | abs <= 0.004 %}{{ open }}{% endif %}</td></tr>
 		{%- if round | abs > 0.004 %}
-			<tr class="d"><td></td><td class="l">Round off</td><td></td><td></td><td></td>{{ blank }}<td></td><td></td><td></td><td>{{ "-" if round < 0 else "+" }}{{ money(round | abs) }}</td></tr>
-			<tr class="t"><td></td><td class="l">Grand total</td><td></td><td></td><td></td>{{ blank }}<td></td><td></td><td></td><td class="a">{{ money(pay) }}{{ open }}</td></tr>
+			<tr class="d"><td></td><td class="l">Round off</td><td></td>{{ beside }}<td></td><td></td>{{ blank }}<td></td><td></td><td></td><td>{{ "-" if round < 0 else "+" }}{{ money(round | abs) }}</td></tr>
+			<tr class="t"><td></td><td class="l">Grand total</td><td></td>{{ beside }}<td></td><td></td>{{ blank }}<td></td><td></td><td></td><td class="a">{{ money(pay) }}{{ open }}</td></tr>
 		{%- endif %}
 		</tbody>
 	</table>
 	{{ parts.reference(products) }}
+	{%- set not_final = products | selectattr("not_final") | map(attribute="name") | unique | list if ours else [] %}
+	{%- if not_final %}<div class="reference">The total includes {{ not_final | join(", ") | e }} at {{ "its list price, which is" if not_final | length == 1 else "their list prices, which are" }} not final. The customer's copy leaves {{ "it" if not_final | length == 1 else "them" }} out of the total.</div>{% endif %}
 	{% if doc.terms %}<div class="terms grey">{{ doc.terms }}</div>{% endif %}
 	{% if firm.company_logo and not no_letterhead %}{{ parts.foot(doc.company, gstin, place) }}
 	{% elif footer and not no_letterhead %}<div class="letter-head-footer">{{ footer }}</div>{% endif %}

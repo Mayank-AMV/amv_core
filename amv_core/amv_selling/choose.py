@@ -81,7 +81,7 @@ def _startable(filters):
 			if key not in modular:
 				modular.add(key)
 				out.insert(0, {**place, "id": rec["product"], "name": rec["product"], "modular": 1, "variant": "", "colour": "", "code": ""})
-		elif not rules.is_blocked(rec):
+		else:
 			out.append({**place, "id": rec["id"], "name": rec["name"], "modular": 0, "variant": rules.plain_variant(rec), "colour": rec["colour"] or "",
 			            "code": rec["item"]})
 	return out
@@ -157,14 +157,14 @@ def options(name, modular=0):
 		steps = []
 		for step in rules.steps(rec, extras):
 			known = [recs[o] for o in step["options"] if o in recs]
-			here = [o for o in known if o["id"] in on and not rules.is_blocked(o)]
+			here = [o for o in known if o["id"] in on]
 			steps.append({"required": step["required"], "label": rules.label(known) if known else "", "missing": len(step["options"]) - len(here),
 			              "options": [{"id": o["id"], "text": rules.option_text(o, known)} for o in here]})
 		out[i] = {"name": rec["name"], "variant": rules.plain_variant(rec), "colour": rec["colour"], "steps": steps, "image": rec["image"],
 		          "price": current_price(prices.get((rec["item"], "basic"), []), today()), "loose": rules.is_loose(rec),
 		          "group": labels.get(i, ("", ""))[0], "label": labels.get(i, ("", ""))[1]}
 	return {"name": name, "modular": cint(modular), "recs": out,
-	        "start": sorted((i for i in start if i in on and not rules.is_blocked(recs[i])), key=lambda i: recs[i]["name"])}
+	        "start": sorted((i for i in start if i in on), key=lambda i: recs[i]["name"])}
 
 
 def _sections(sections):

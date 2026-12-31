@@ -1,6 +1,6 @@
 // 0.6.0: our way of making a quotation, on ERPNext's own Quotation: its products, the steps to add one, the discount, the totals and the
 // finished quotation while it is made. Everything is kept in ERPNext's own fields; those are folded away below and open with one click.
-// Parts: product_rows.js (rows as products), product_steps.js (the steps), print_sheet.js (the printed page), options.js (options for one customer, the choice, the sales order), versions.js (Revise and the list of versions). Fields: amv_selling/quotation.py.
+// Parts: product_rows.js (rows as products), product_steps.js (the steps), print_sheet.js (the printed page), papers.js (Download, and the remarks only we see), options.js (options for one customer, the choice, the sales order), versions.js (Revise and the list of versions). Fields: amv_selling/quotation.py.
 // the first ; is needed: Frappe joins the scripts of all apps, and the one before may end without it
 ;(() => {
 	const S = amv_core.selling;
@@ -23,6 +23,8 @@
 		.amv-qp .list th { font-weight: 400; font-size: 12px; color: var(--text-muted, #7c7c7c); padding: 0 6px 6px; text-align: right; }
 		.amv-qp .list td { padding: 8px 6px 4px; text-align: right; vertical-align: top; white-space: nowrap; }
 		.amv-qp .list .l { text-align: left; white-space: normal; }
+		.amv-qp .list td.name { min-width: 140px; }
+		.amv-qp .list td.remarks { font-size: 12px; min-width: 140px; color: var(--text-color, #383838); overflow-wrap: anywhere; }
 		.amv-qp .list tr.head td { border-top: 1px solid var(--border-color, #e2e6e9); }
 		.amv-qp .list tr.line td { padding: 0 6px 4px; font-size: 12px; color: var(--text-muted, #7c7c7c); }
 		.amv-qp .list img { width: 44px; height: 44px; object-fit: contain; }
@@ -159,21 +161,28 @@
 			if (this.draft) this.draw_discount();
 			this.draw_sums(products);
 			this.live(products);
+			// what is still open on these products; drawn again when the answer is there
+			S.load_remarks(products.flatMap((p) => p.codes)).then((came) => came && this.frm.amv_page === this && this.draw(), () => {});
 		}
 
 		draw_products(all) {
 			const per = this.kind === "product";
 			const number = (id, value, label, more) => (this.draft ? `<input class="form-control" type="number" data-id="${esc(id)}" value="${esc(value)}" aria-label="${esc(label)}" ${more}>` : esc(value));
 			const span = (per ? 7 : 6) + (this.draft ? 1 : 0);
-			this.put(".products", all.length ? `<table class="list"><thead><tr><th class="l">#</th><th></th><th class="l">${__("Product")}</th><th>${__("Rate")}</th><th>${__("Qty")}</th>
+			const said = (codes) => S.remarks_of(codes).remarks.map((x) => `<div>&bull; ${esc(x)}</div>`).join("");
+			const open = all.some((p) => said(p.codes)); // only on this screen and on our own copy
+			const beside = (text) => (open ? `<td class="l remarks">${text}</td>` : "");
+			// a section has more parts, so each question stands under the name of its part
+			const of_line = ({ parts }) => parts.map((x) => (said([x.code]) && parts.length > 1 ? `<div class="text-muted">${esc(x.name)}</div>` : "") + said([x.code])).join("");
+			this.put(".products", all.length ? `<table class="list"><thead><tr><th class="l">#</th><th></th><th class="l">${__("Product")}</th>${open ? `<th class="l">${__("Remarks")}</th>` : ""}<th>${__("Rate")}</th><th>${__("Qty")}</th>
 				${per ? `<th>${__("Disc %")}</th>` : ""}<th>${__("Price")}</th>${this.draft ? "<th></th>" : ""}</tr></thead><tbody>${all.map((p, n) => `
-				<tr class="head"><td class="l">${n + 1}</td><td>${p.picture ? `<img src="${esc(p.picture)}" alt="">` : ""}</td><td class="l">${esc(p.name)}${p.small ? `<div class="text-muted" style="font-size: 12px">${esc(p.small)}</div>` : ""}</td>
+				<tr class="head"><td class="l">${n + 1}</td><td>${p.picture ? `<img src="${esc(p.picture)}" alt="">` : ""}</td><td class="l name">${esc(p.name)}${p.small ? `<div class="text-muted" style="font-size: 12px">${esc(p.small)}</div>` : ""}</td>${beside(p.lines.length ? "" : said(p.codes))}
 					<td>${p.open === p.rows.length ? "" : money(p.before / p.qty)}</td>
 					<td>${number("qty " + p.key, p.qty, __("Quantity of {0}", [p.name]), 'min="1" step="1"')}</td>
 					${per ? `<td>${number("disc " + p.key, p.percent || "", __("Discount on {0} in percent", [p.name]), 'min="0" max="100" step="0.5" placeholder="0"')}</td>` : ""}
 					<td>${p.open === p.rows.length ? OPEN() : money(p.amount)}</td>
 					${this.draft ? `<td><button class="btn btn-xs btn-default" data-out="${esc(p.key)}" aria-label="${esc(__("Remove {0}", [p.name]))}">${__("Remove")}</button></td>` : ""}</tr>
-				${p.lines.map((x) => `<tr class="line"><td></td><td></td><td class="l">${esc(x.name)}</td><td>${x.open && !x.before ? OPEN() : money(x.before / p.qty)}</td><td colspan="${span - 4}"></td></tr>`).join("")}`).join("")}
+				${p.lines.map((x) => `<tr class="line"><td></td><td></td><td class="l">${esc(x.name)}</td>${beside(of_line(x))}${x.open && !x.before ? `<td colspan="${span - 3}">${OPEN()}</td>` : `<td>${money(x.before / p.qty)}</td><td colspan="${span - 4}"></td>`}</tr>`).join("")}`).join("")}
 				</tbody></table>` : `<div class="text-muted">${__("No product yet")}</div>`, (el) => {
 				el.querySelectorAll("[data-id]").forEach((x) => x.addEventListener("change", () => {
 					const [what, key] = x.dataset.id.split(/ (.*)/s);
@@ -216,6 +225,7 @@
 			const before = products.reduce((sum, p) => sum + p.before, 0);
 			const off = before - num(doc.net_total);
 			const open = products.reduce((sum, p) => sum + p.open, 0);
+			const held = products.filter((p) => p.before && S.remarks_of(p.codes).not_final);
 			const percent = this.kind === "overall" && num(doc.additional_discount_percentage);
 			const pay = num(doc.rounded_total) || num(doc.grand_total);
 			const round = pay - num(doc.grand_total);
@@ -227,6 +237,7 @@
 				Math.abs(round) > 0.004 ? row(__("Round off"), (round < 0 ? "- " : "+ ") + money(Math.abs(round))) : "",
 				row(__("Grand total"), "₹ " + money(pay), "total"),
 				open ? `<div class="text-muted">${__("{0} without a price yet", [open])}</div>` : "",
+				held.length ? `<div class="text-muted">${__("Includes {0} at the list price, which is not final: the customer's copy leaves it out.", [held.map((p) => esc(p.name)).join(", ")])}</div>` : "",
 			].join("") : "");
 		}
 

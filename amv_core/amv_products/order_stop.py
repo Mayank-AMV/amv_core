@@ -5,6 +5,7 @@ from frappe import _
 from frappe.utils import escape_html
 
 from amv_core.amv_products.missing import lines_that_stop
+from amv_core.amv_products.store import PRODUCT
 
 SELLING = ("Sales Order", "Sales Invoice")  # these need our price as well; a purchase order only the code
 
@@ -12,7 +13,8 @@ SELLING = ("Sales Order", "Sales Invoice")  # these need our price as well; a pu
 def open_lines(doc, selling):
 	codes = [r.item_code for r in doc.items if r.item_code]
 	found = frappe.get_all("Item", filters={"name": ("in", codes or [""]), "lantav_id": ("is", "set")}, fields=["name", "lantav_id", "lantav_supply_status"], limit_page_length=0)
-	return lines_that_stop(doc.items, {i.name: i for i in found}, selling)
+	notes = dict(frappe.get_all(PRODUCT, filters={"item": ("in", codes or [""])}, fields=["item", "lantav_note"], as_list=True, limit_page_length=0))
+	return lines_that_stop(doc.items, {i.name: {**i, "lantav_note": notes.get(i.name)} for i in found}, selling)
 
 
 def check(doc, method=None):

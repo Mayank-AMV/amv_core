@@ -19,6 +19,8 @@ def _from_note(note):
 		elif "to be confirmed" in part:
 			words = part.lower()
 			yield CODE if words.startswith("code") else COLOUR if "colour" in words else SIZE if "size" in words else OTHER
+		elif ": confirm with " in part:  # "tailboard probably in this code: confirm with the brand before the order"
+			yield OTHER
 
 
 def what_is_missing(row):
@@ -44,7 +46,7 @@ def lines_that_stop(rows, items, selling):
 		item = items.get(r.get("item_code"))
 		if not item:
 			continue
-		why = []
+		why = ["the brand has not confirmed it yet"] if BLOCKED in (item.get("lantav_note") or "") else []
 		if item.get("lantav_supply_status") == "Ask Interio" or r.get("item_code") == item.get("lantav_id"):
 			why.append("the code is to be confirmed")
 		elif item.get("lantav_supply_status") == "Doubt":
@@ -56,11 +58,18 @@ def lines_that_stop(rows, items, selling):
 	return out
 
 
+def paper(row, name, no):
+	"""What the brand wrote in one of its papers, and which paper it is."""
+	words, title = row.get(f"{name}_words") or "", row.get(f"{name}_name") or ""
+	return f"{words} ({title})" if words and title else title or no
+
+
 def sheet(rows):
-	"""The same list for a spreadsheet: one line per product. `rows` = [(product, its missing words)]."""
-	out = [["Product", "Size (cm)", "Our number", "Code", "HSN", "Please confirm", "Note"]]
-	for r, missing in rows:
+	"""The same list for a spreadsheet: one line per product. `rows` = [(product, its questions)]."""
+	out = [["Product", "Size (cm)", "Our number", "Code", "HSN", "Please confirm", "Price list", "Catalogue", "Brief", "Note"]]
+	for r, asked in rows:
 		own = r.get("item_code") == r.get("lantav_id")
 		out.append([r.get("item_name") or "", r.get("lantav_size") or "", r.get("lantav_id") or "", "" if own else r.get("item_code") or "",
-		            r.get("gst_hsn_code") or "", ", ".join(missing), r.get("lantav_note") or ""])
+		            r.get("gst_hsn_code") or "", " ".join(asked), paper(r, "list", "Not in price list"),
+		            paper(r, "catalogue", "Not in catalogue"), paper(r, "brief", "No brief"), r.get("lantav_note") or ""])
 	return out

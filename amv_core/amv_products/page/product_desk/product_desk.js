@@ -291,18 +291,24 @@ class ProductDesk {
 			${d.groups.map((g) => `<option value="${this.esc(g.item_group)}" ${g.item_group === this.group ? "selected" : ""}>${this.esc(g.item_group)} (${total(g)})</option>`).join("")}</select></div></div>`;
 	}
 
+	// what we still have to ask or know, one line each: only on our own pages, never on the customer's paper
+	remarks(row) {
+		return (row.remarks || []).map((x) => `<div style="min-width:180px">${this.esc(x)}</div>`).join("");
+	}
+
 	// one group of rules.decision: ticked by default, approved together; an error only says what is wrong
 	draw_group(g) {
-		const { rows, total } = this.data.lists[g.key], error = g.key === "error";
+		const { rows, total } = this.data.lists[g.key], error = g.key === "error", asked = rows.some((r) => (r.remarks || []).length);
 		if (!rows.length && g.key !== "clean") return "";
 		const heads = [...(error ? [] : [{ html: `<input type="checkbox" class="pd-all" checked aria-label="${__("Tick all")}">` }]), { label: __("Product") },
 			{ label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") }, { label: __("GST") },
-			...(g.key === "clean" ? [] : [{ label: error ? __("What is wrong") : g.key === "change" ? __("New") : __("Not known yet") }]), ...(error ? [{ label: "" }] : [])];
+			...(g.key === "clean" ? [] : [{ label: error ? __("What is wrong") : g.key === "change" ? __("New") : __("Not known yet") }]), ...(asked ? [{ label: __("Remarks") }] : []), ...(error ? [{ label: "" }] : [])];
 		const lines = rows.map((r) => `<tr>${error ? "" : `<td><input type="checkbox" class="pd-tick" checked data-item="${this.esc(r.name)}" aria-label="${this.esc(r.item_name)}"></td>`}
 			<td>${this.name_cell(r)}</td><td class="pd-num">${this.money(r.basic)}</td><td class="pd-num">${r.mrp ? this.money(r.mrp) : "-"}</td>
 			<td>${this.hsn_cell(r)}</td><td>${this.gst_cell(r)}</td>
 			${g.key === "clean" ? "" : `<td>${r.change_waiting ? `<div>${this.esc(r.change_waiting)}</div>` : ""}${r.reasons.map((x) => `<span class="indicator-pill ${error ? "red" : "orange"} no-indicator-dot">${this.esc(__(x))}</span>`).join(" ")}
 				<span class="pd-sub">${this.esc(r.lantav_source_note)}</span></td>`}
+			${asked ? `<td>${this.remarks(r)}</td>` : ""}
 			${error ? `<td class="pd-num">${r.gst_hsn_code ? this.button("correction", __("Suggest a correction"), r.name) : this.button("sethsn", __("Set HSN"), r.name)}</td>` : ""}</tr>`);
 		return `<div class="pd-part" data-group="${g.key}"><div class="pd-head"><h4>${__(g.title)}</h4>${rows.length && !error ? `<div class="pd-tools">
 			<button class="btn btn-default btn-sm pd-approve">${__("Approve ticked")}</button>
@@ -315,7 +321,8 @@ class ProductDesk {
 		const d = this.data, colour = { On: "green", Waiting: "orange" };
 		const card = ([what, n]) => `<div class="pd-card"><span class="text-muted">${this.esc(__(what))}</span><b>${this.esc(n)}</b></div>`;
 		const rows = d.items.map(({ row: r, missing }) => `<tr><td>${this.name_cell(r)}</td><td>${this.esc(r.lantav_size)}</td>
-			<td>${missing.map((m) => `<span class="indicator-pill orange no-indicator-dot">${this.esc(__(m))}</span>`).join(" ")}<span class="pd-sub">${this.esc(r.lantav_note)}</span></td>
+			<td>${missing.map((m) => `<span class="indicator-pill orange no-indicator-dot">${this.esc(__(m))}</span>`).join(" ")}</td>
+			<td>${this.remarks(r)}<span class="pd-sub">${this.esc(r.lantav_note)}</span></td>
 			<td><span class="indicator-pill ${colour[r.state]} no-indicator-dot">${__(r.state)}</span></td></tr>`);
 		return `<div class="pd-cards">${Object.entries(d.counts).filter(([, n]) => n).map(card).join("")}</div>
 			<div class="pd-part"><div class="pd-head"><h4>${__("{0} products", [d.total])}</h4><div class="pd-tools">
@@ -323,7 +330,7 @@ class ProductDesk {
 			<select class="form-control input-sm pd-miss" data-key="item_group" style="width:auto" aria-label="${__("Type")}">${this.options(__("Every type"), d.types, this.miss.item_group)}</select>
 			${rows.length ? `<button class="btn btn-default btn-sm pd-sheet">${__("Download as Excel")}</button>` : ""}</div></div>
 			<p class="text-muted">${__("The answer goes into the product folder and is sent again; then the mark goes.")}</p>
-			${rows.length ? this.table([{ label: __("Product") }, { label: __("Size (cm)") }, { label: __("To be confirmed") }, { label: __("Status") }], rows) + this.more(rows.length, d.total)
+			${rows.length ? this.table([{ label: __("Product") }, { label: __("Size (cm)") }, { label: __("To be confirmed") }, { label: __("Remarks") }, { label: __("Status") }], rows) + this.more(rows.length, d.total)
 				: `<p class="text-muted">${__("Nothing is missing.")}</p>`}</div>`;
 	}
 	draw_one() {
