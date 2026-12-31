@@ -246,7 +246,8 @@ class TestProducts(ProductTest):
 
 	def test_hsn_view(self):
 		self.ready()
-		view = products.hsn_view("94016100", "Provisional")
+		with patch.object(products, "SHOW", None):  # the page shows the first 200 only, and a full site has more
+			view = products.hsn_view("94016100", "Provisional")
 		self.assertIn(ID, [r.name for r in view["items"]])
 		code = next(c for c in view["codes"] if c["hsn"] == "94016100")
 		self.assertIn("ZZ AMV test group", code["types"])
