@@ -15,6 +15,7 @@ const VIEWS = {
 	prices: { title: "Price list", method: "prices_view" }, // the same names as the folders of the feed (owner 29 Dec 2026)
 	hsn: { title: "HSN codes", method: "hsn_view" },
 	configuration: { title: "Product configuration", method: "configuration_view" },
+	sources: { title: "Source data", method: "sources_view" },
 	missing: { title: "To be confirmed", method: "missing_view" },
 };
 // the groups of the Approvals page, as rules.decision puts them; an error has no button to approve
@@ -37,6 +38,7 @@ class ProductDesk {
 		this.hsn = { hsn: "", status: "" };
 		this.price_group = "";
 		this.conf = { item_group: "", kind: "", status: "" };
+		this.src = { item_group: "", what: "" };
 		this.miss = { item_group: "", what: "" };
 		this.path = [];
 		// the views share this page: a click in the left menu changes only the end of the address
@@ -84,12 +86,12 @@ class ProductDesk {
 	load() {
 		const view = (this.view = this.route_view());
 		const args = { approvals: { item_group: this.group }, products: { path: JSON.stringify(this.path) }, hsn: this.hsn, prices: { item_group: this.price_group },
-			configuration: this.conf, missing: this.miss }[view];
+			configuration: this.conf, sources: this.src, missing: this.miss }[view];
 		this.page.set_title(__(VIEWS[view].title));
 		return this.call(VIEWS[view].method, args).then((data) => {
 			if (!data || view !== this.view) return; // another view was opened meanwhile
 			this.data = data;
-			const draw = { products: "draw_products", hsn: "draw_hsn", prices: "draw_prices", configuration: "draw_configuration", missing: "draw_missing" }[view];
+			const draw = { products: "draw_products", hsn: "draw_hsn", prices: "draw_prices", configuration: "draw_configuration", sources: "draw_sources", missing: "draw_missing" }[view];
 			if (draw) return this.$content.html(this[draw]());
 			// the last product of a type was approved: that type is gone from the list, so show all types again
 			if (this.group && !data.groups.some((g) => g.item_group === this.group)) {
@@ -119,16 +121,11 @@ class ProductDesk {
 		return row.item ? `/desk/item/${encodeURIComponent(row.item)}` : `/desk/amv-product/${encodeURIComponent(row.name)}`;
 	}
 
-	// owner 22 Dec 2026: one row per code - the product's picture, then "<product> <variant> (<colour>)", e.g. "Alpha Small bench (Light Brown)", the code under it,
+	// owner 22 Dec 2026: one row per code - the product's picture, its name as on the item, e.g. "Alpha Small bench (Light Brown)", the code under it,
 	// and price, MRP, HSN, GST and the approval on the same row. Rows come sorted by product, so a product's codes stand together.
 	name_cell(row) {
 		const code = row.item_code === row.lantav_id ? __("{0}, code to be confirmed", [row.lantav_id]) : row.item_code;
-		// the variant's own name says its type (book 6, owner 22 Dec 2026: "6 seater dining table"), so the page adds nothing
-		const variant = row.lantav_accessory ? "" : (row.lantav_variant || "");
-		const what = [variant, row.lantav_part].filter(Boolean).join(" ");
-		const name = `${row.lantav_product || ""} ${what ? what[0].toUpperCase() + what.slice(1) : ""}`.trim();
-		const title = !row.lantav_product ? row.item_name : row.lantav_colour ? `${name} (${row.lantav_colour})` : name;
-		return `${this.picture(row.image)}<a href="${this.link(row)}">${this.esc(title)}</a><span class="pd-sub">${this.esc(code)}</span>`;
+		return `${this.picture(row.image)}<a href="${this.link(row)}">${this.esc(row.item_name)}</a><span class="pd-sub">${this.esc(code)}</span>`;
 	}
 
 	// owner 22 Dec 2026 "only product get pictures": the product's picture from the PIM, on the product's row only
@@ -282,6 +279,23 @@ class ProductDesk {
 				|| `<p class="text-muted">${__("No product to show.")}</p>`}${this.more(d.items.length, d.total)}`;
 	}
 
+	// what the brand wrote on top, the name of its paper under it: only for looking
+	draw_sources() {
+		const d = this.data;
+		const papers = [["list", "Price list", "In a price list", "Not in price list"], ["catalogue", "Catalogue", "In a catalogue", "Not in catalogue"], ["brief", "Brief", "With a brief", "No brief"]];
+		const card = (label, n) => `<div class="pd-card"><span class="text-muted">${__(label)}</span><b>${this.esc(n)}</b></div>`;
+		const cell = ({ row, not_in }, [key, , , no]) => row[`${key}_name`]
+			? `<td>${this.esc(row[`${key}_words`])}<span class="pd-sub">${this.esc(row[`${key}_name`])}</span></td>`
+			: `<td class="text-muted">${not_in.includes(no) ? __(no) : "-"}</td>`;
+		const rows = d.items.map((x) => `<tr><td>${this.name_cell(x.row)}</td>${papers.map((p) => cell(x, p)).join("")}</tr>`);
+		const select = (key, first, values) => `<select class="form-control input-sm pd-src" data-key="${key}" style="width:auto" aria-label="${first}">${this.options(first, values, this.src[key])}</select>`;
+		return `<div class="pd-cards">${papers.map(([key, , label]) => card(label, d.counts[key])).join("")}${d.none ? card("No source data", d.none) : ""}</div>
+			<div class="pd-part"><div class="pd-head"><h4>${__("{0} products", [d.total])}</h4><div class="pd-tools">
+			${select("what", __("Every paper"), d.filters)}${select("item_group", __("Every type"), d.types)}</div></div>
+			${rows.length ? this.table([{ label: __("Product") }, ...papers.map(([, label]) => ({ label: __(label) }))], rows) + this.more(rows.length, d.total)
+				: `<p class="text-muted">${__("No product to show.")}</p>`}</div>`;
+	}
+
 	draw_types() {
 		const d = this.data;
 		if (!d.groups.length) return "";
@@ -371,6 +385,7 @@ class ProductDesk {
 		on("change", ".pd-miss", ($e) => { this.miss[$e.attr("data-key")] = $e.val(); this.load(); });
 		on("click", ".pd-sheet", () => this.download_sheet());
 		on("change", ".pd-conf", ($e) => { this.conf[$e.attr("data-key")] = $e.val(); this.load(); });
+		on("change", ".pd-src", ($e) => { this.src[$e.attr("data-key")] = $e.val(); this.load(); });
 		on("click", ".pd-close", ($e) => this.close_note($e.attr("data-note")));
 		on("click", "[data-action]", ($e) => this.one_product($e.attr("data-action"), $e.attr("data-item")));
 		on("change", ".pd-price-group", ($e) => { this.price_group = $e.val(); this.load(); });

@@ -194,6 +194,17 @@ def configuration_view(item_group=None, kind=None, status=None):
 	        "names": {i: {"name": i, "item": by_name[i].item, "title": by_name[i].item_name, "state": line_state(by_name[i])} for i in linked if i in by_name}}
 
 
+@frappe.whitelist()
+def sources_view(item_group=None, what=None):
+	"""What the brand wrote about each product in its own papers, and in which paper: only for looking, it comes from the feed."""
+	_owner_only()
+	rows = [(r, missing.not_in(r)) for r in _rows({"item_group": item_group} if item_group else None, more=SOURCES)]
+	shown = [(r, no) for r, no in rows if not what or what in no]
+	return {"types": sorted(set(frappe.get_all(PRODUCT, pluck="item_group", limit_page_length=0))),
+	        "counts": {name: sum(bool(r.get(f"{name}_name")) for r, _no in rows) for name in missing.NO_PAPER}, "none": sum(missing.NO_SOURCE in no for _r, no in rows),
+	        "filters": [*missing.NO_PAPER.values(), missing.NO_SOURCE], "items": [{"row": r, "not_in": no} for r, no in shown[:SHOW]], "total": len(shown)}
+
+
 def _open_rows(item_group=None, what=None):
 	"""[(product, what is missing)], approved or waiting; a switched-off one is not asked for."""
 	rows = [(r, missing.what_is_missing(r)) for r in _rows({"item_group": item_group} if item_group else None, more=(*FITS, *SOURCES)) if line_state(r) != "Off"]

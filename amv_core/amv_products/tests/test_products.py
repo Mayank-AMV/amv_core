@@ -22,11 +22,11 @@ class TestPageParts(UnitTestCase):
 		                       order_by="idx", limit_page_length=1)[0]
 		self.assertEqual((first.link_type, first.link_to), ("Page", PRODUCTS_PAGE))
 		labels = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "parenttype": "Sidebar"}, pluck="label", order_by="idx")
-		self.assertEqual(labels, ["Approvals", "Products", "Price list", "HSN codes", "Product configuration", "To be confirmed", "History"])
+		self.assertEqual(labels, ["Approvals", "Products", "Price list", "HSN codes", "Product configuration", "Source data", "To be confirmed", "History"])
 		# a web address in the menu opens a new tab: every line links to a page or a record type (21 Dec 2026)
 		self.assertFalse(frappe.db.exists("Sidebar Item", {"parent": "AMV Products", "parenttype": "Sidebar", "link_type": "URL"}))
 		routes = frappe.get_all("Sidebar Item", filters={"parent": "AMV Products", "link_to": PRODUCTS_PAGE}, pluck="route", order_by="idx")
-		self.assertEqual([r or "" for r in routes], ["", "products", "prices", "hsn", "configuration", "missing"])
+		self.assertEqual([r or "" for r in routes], ["", "products", "prices", "hsn", "configuration", "sources", "missing"])
 		self.assertTrue(frappe.db.exists("Number Card", PRODUCTS_CARD))
 		self.assertIn("Products to approve", frappe.get_all("Sidebar Item", filters={"parent": AI_APPROVALS, "parenttype": "Sidebar"}, pluck="label"))
 
@@ -279,6 +279,15 @@ class TestProducts(ProductTest):
 		view = products.configuration_view("ZZ AMV test group")
 		self.assertEqual([(x["row"].name, x["kind"], x["reasons"]) for x in view["items"]], [(ID, "Products with parts", ["No part to choose is approved"])])
 		self.assertEqual((view["look"], view["names"], products.configuration_view("ZZ AMV test group", status="Ready")["items"]), (1, {}, []))
+
+	def test_sources_view(self):
+		self.ready()
+		first = products.sources_view("ZZ AMV test group")
+		self.assertEqual((first["none"], [x["not_in"] for x in first["items"]]), (1, [["No source data"]]))
+		feed.take_sources({"lantav_id": ID, "list_words": "ZZ BENCH", "list_name": "ZZ list"})
+		view = products.sources_view("ZZ AMV test group", "Not in catalogue")
+		self.assertEqual([(x["row"].name, x["row"].list_words, x["not_in"]) for x in view["items"]], [(ID, "ZZ BENCH", ["Not in catalogue", "No brief"])])
+		self.assertEqual((view["counts"], view["none"], products.sources_view("ZZ AMV test group", "Not in price list")["items"]), ({"list": 1, "catalogue": 0, "brief": 0}, 0, []))
 
 	def test_correction_is_written_and_closed(self):
 		self.ready()

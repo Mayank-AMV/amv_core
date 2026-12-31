@@ -63,10 +63,19 @@ def papers_came(row):
 	return any(row.get(f"{name}_name") for name in ("list", "catalogue", "brief"))
 
 
-def paper(row, name, no):
+NO_PAPER = {"list": "Not in price list", "catalogue": "Not in catalogue", "brief": "No brief"}
+NO_SOURCE = "No source data"
+
+
+def not_in(row):
+	"""The papers of the brand this product does not stand in; when nothing is known of any paper, only that is said."""
+	return [no for name, no in NO_PAPER.items() if not row.get(f"{name}_name")] if papers_came(row) else [NO_SOURCE]
+
+
+def paper(row, name):
 	"""What the brand wrote in one of its papers, and which paper it is."""
 	words, title = row.get(f"{name}_words") or "", row.get(f"{name}_name") or ""
-	return f"{words} ({title})" if words and title else title or (no if papers_came(row) else "")
+	return f"{words} ({title})" if words and title else title or (NO_PAPER[name] if papers_came(row) else "")
 
 
 def sheet(rows):
@@ -75,6 +84,5 @@ def sheet(rows):
 	for r, asked in rows:
 		own = r.get("item_code") == r.get("lantav_id")
 		out.append([r.get("item_name") or "", r.get("lantav_size") or "", r.get("lantav_id") or "", "" if own else r.get("item_code") or "",
-		            r.get("gst_hsn_code") or "", " ".join(asked), paper(r, "list", "Not in price list"),
-		            paper(r, "catalogue", "Not in catalogue"), paper(r, "brief", "No brief"), r.get("lantav_note") or ""])
+		            r.get("gst_hsn_code") or "", " ".join(asked), paper(r, "list"), paper(r, "catalogue"), paper(r, "brief"), r.get("lantav_note") or ""])
 	return out

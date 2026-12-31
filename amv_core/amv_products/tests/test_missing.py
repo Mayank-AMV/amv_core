@@ -2,7 +2,7 @@
 
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_products.missing import lines_that_stop, sheet, what_is_missing
+from amv_core.amv_products.missing import lines_that_stop, not_in, sheet, what_is_missing
 from amv_core.amv_products.questions import is_not_final, questions, remarks
 from amv_core.amv_products.rules import FeedError, clean_sources
 
@@ -68,6 +68,9 @@ class TestMissing(UnitTestCase):
 		for wrong in ({"lantav_id": "A", "price": 1}, {"lantav_id": "A", "list_words": "x"}, {"lantav_id": "A", "list_name": 5}, "A"):
 			self.assertRaises(FeedError, clean_sources, wrong)
 
+	def test_not_in(self):
+		self.assertEqual((not_in({}), not_in({"list_name": "List"}), not_in({"list_name": "L", "catalogue_name": "C", "brief_name": "B"})),
+		                 (["No source data"], ["Not in catalogue", "No brief"], []))
 
 	def test_what_stops_an_order(self):
 		items = {"ABC-V1": {"lantav_id": "ABC-V1", "lantav_supply_status": "Orderable"}, "D": {"lantav_id": "x", "lantav_supply_status": "Doubt"},
