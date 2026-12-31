@@ -55,10 +55,11 @@ def to_ask(products, info):
 		if key in seen or not any(asked):
 			continue
 		seen.add(key)
+		came = any(papers_came(one) for one in facts)  # the feed tells of all parts together, so a part it says nothing about stands in no paper
 		for x, one, ask in zip(_lines(p), facts, asked):
 			x.update({"questions": ask, "cpl": one.get("basic_rate"), "mrp": one.get("mrp_rate"), "listed": one.get("list_words") or "", "in_list": bool(one.get("list_name")),
-			          "known": bool(one), "came": papers_came(one), "code": x["code"] or ("No code" if one else "")})
-		out.append({**p, "no": len(out) + 1, "came": all(papers_came(one) for one in facts if one), **{name: _papers(facts, name) for name in ("list", "catalogue", "brief")}})
+			          "known": bool(one), "came": came, "code": x["code"] or ("No code" if one else "")})
+		out.append({**p, "no": len(out) + 1, "came": came, **{name: _papers(facts, name) for name in ("list", "catalogue", "brief")}})
 	return out
 
 

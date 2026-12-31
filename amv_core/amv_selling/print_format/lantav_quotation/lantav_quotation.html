@@ -16,7 +16,7 @@
 	{%- else %}<td></td><td>{{ plain(x.qty) }}</td><td colspan="{{ 5 if per_product.on else 4 }}" class="m">Price and availability to be confirmed</td>{% endif %}{%- endmacro -%}
 {%- macro columns() -%}
 	{%- set widths = {"FF": [3, 31, 13, 10.5, 4.5, 11, 4.5, 10, 12.5], "TF": [3, 28, 11.5, 10.5, 4.5, 5.5, 10.5, 4.5, 9.5, 12.5],
-		"FT": [3, 23.5, 9, 18, 9.5, 4, 9.5, 4, 8.5, 11], "TT": [3, 20.5, 8.5, 16.5, 9.5, 4, 5, 9.5, 4, 8.5, 11]} -%}
+		"FT": [3, 23.5, 10, 17, 9.5, 4, 9.5, 4, 8.5, 11], "TT": [3, 20.5, 10, 15, 9.5, 4, 5, 9.5, 4, 8.5, 11]} -%}
 	<colgroup>{% for x in widths[("T" if per_product.on else "F") ~ ("T" if ours else "F")] %}<col style="width:{{ x }}%">{% endfor %}</colgroup>{%- endmacro -%}
 {#- the rows of one product: itself, its parts, its total -#}
 {%- macro rows_of(p) %}
@@ -28,7 +28,7 @@
 						{%- if p.single and p.single.code %}<span class="small">{{ p.single.code }}</span>{% endif %}
 						{%- if ours and p.single and p.single.hsn %}<span class="small">{{ p.single.hsn }}</span>{% endif %}
 						{%- if p.single and p.single.provisional %}<span class="small">Price and availability to be confirmed</span>{% endif %}</td>
-					{{- parts.pictures(p) }}
+					{{- parts.pictures(p, ours) }}
 				</tr></table></td>
 				<td class="l br">{% if p.logo %}<img class="logo" src="{{ amv_picture(p.logo) }}" alt="{{ p.brand }}">{% else %}{{ p.brand or "" }}{% endif %}
 					{%- if p.division %}<span class="small">{{ parts.divisions.get(p.division | lower, p.division) }}</span>{% endif %}</td>

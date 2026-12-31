@@ -44,7 +44,7 @@ class TestPapers(unittest.TestCase):
 		came = lambda info: [(p["came"], [x["came"] for x in ([p["single"]] if p["single"] else p["lines"])]) for p in to_ask(arrange_rows([*WARDROBE, row("NEW", 0)], info, ours=True), info)]
 		self.assertEqual(came(INFO), [(True, [True, True]), (False, [False])])
 		half = {**INFO, "BODY": item("BODY"), "NEW": {**INFO["NEW"], "brief_name": "Brief"}}
-		self.assertEqual(came(half), [(False, [False, True]), (True, [True])])  # one part still open: nothing is said about the whole product
+		self.assertEqual(came(half), [(True, [True, True]), (True, [True])])  # the feed tells of all parts together: the part it says nothing about stands in no paper
 
 	def test_our_copy_tells_everything(self):
 		sofa, arm, new, other = with_remarks(arrange_rows([row("SOFA"), row("ARM"), row("NEW", 0), row("DELIVERY")], INFO, ours=True), INFO)

@@ -15,7 +15,9 @@
 {%- macro open_prices(n) -%}+ {{ n }} price{{ "" if n == 1 else "s" }} to be confirmed{%- endmacro -%}
 {%- set divisions = {"home furniture": "Home Furniture", "home storage": "Home Storage", "mattress and accessories": "Mattress & Accessories"} -%}
 {#- the pictures of a product; a star where the picture is not exactly what the customer gets, explained once at the end -#}
-{%- macro pictures(p) -%}{% for x in p.pictures %}<td class="pic"><span class="img"><img src="{{ amv_picture(x) }}" alt="">{% if p.reference and loop.last %}<span class="star">*</span>{% endif %}</span></td>{% endfor %}{%- endmacro -%}
+{%- macro picture(p, x, last) -%}<span class="img"><img src="{{ amv_picture(x) }}" alt="">{% if p.reference and last %}<span class="star">*</span>{% endif %}</span>{%- endmacro -%}
+{#- stacked: under each other, where the column is too narrow for the name and two pictures side by side -#}
+{%- macro pictures(p, stacked=False) -%}{% if stacked and p.pictures %}<td class="pic">{% for x in p.pictures %}<div>{{ picture(p, x, loop.last) }}</div>{% endfor %}</td>{% else %}{% for x in p.pictures %}<td class="pic">{{ picture(p, x, loop.last) }}</td>{% endfor %}{% endif %}{%- endmacro -%}
 {%- macro reference(products) -%}{% if products | selectattr("reference") | list %}<div class="reference">* Images only for reference</div>{% endif %}{%- endmacro -%}
 {#- what is open, one line each with a big dot -#}
 {%- macro dots(lines) -%}{% for x in lines %}<div class="dot"><span>&bull;</span>{{ x | e }}</div>{% endfor %}{%- endmacro -%}
@@ -31,6 +33,7 @@
 	.lq .goods td { text-align: right; padding: 9px 4px; vertical-align: middle; border: 0; }
 	.lq .goods tr { page-break-inside: avoid; }
 	.lq .goods .l { text-align: left; }
+	.lq .goods .whole tr { page-break-inside: auto; } /* the product is kept together as a whole; asked for each inner row too, the PDF maker leaves gaps */
 	.lq .goods .whole > td { padding: 0; } /* a product with its parts is one row, so no page break falls inside it */
 	.lq .goods .whole table { table-layout: fixed; }
 	.lq .goods .end > td { text-align: left; } /* the totals, the notes and the firm's line */
