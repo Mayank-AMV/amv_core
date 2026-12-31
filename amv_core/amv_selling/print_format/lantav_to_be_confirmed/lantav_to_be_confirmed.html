@@ -30,7 +30,7 @@
 		<thead><tr><th class="l">#</th><th class="l">Product</th><th>CPL</th><th>MRP</th><th class="l list">Price list</th><th class="l">Catalogue</th><th class="l">Brief</th><th class="l">Please confirm</th></tr></thead>
 		<tbody>
 		{%- for p in b.products %}
-			<tr class="whole"><td colspan="8"><table>{{ columns() }}<tbody>
+			<tr class="whole end"><td colspan="8"><table>{{ columns() }}<tbody>
 			<tr{% if not p.single %} class="hd"{% endif %}><td class="l m">{{ p.no }}</td>
 				<td class="l"><table class="inner"><tr><td>{{ p.name | e }}
 					{%- for x in p.small if x and not x.startswith("* ") %}<span class="small">{{ x | e }}</span>{% endfor %}
@@ -45,11 +45,10 @@
 				{%- if x.known %}{{ price(x.cpl) }}{{ price(x.mrp) }}{% else %}<td></td><td></td>{% endif %}
 				<td class="l w list">{{ listed(x) }}</td><td></td><td></td><td class="l ask">{{ parts.dots(x.questions) }}</td></tr>
 			{%- endfor %}
-			</tbody></table></td></tr>
+			</tbody></table>{% if loop.last %}{{ parts.reference(b.products) }}{% endif %}</td></tr>
 		{%- endfor %}
 		</tbody>
 	</table>
-	{{ parts.reference(b.products) }}
 </div>
 {%- else %}
 <div class="lq">Nothing is to be confirmed in {{ doc.name }}.</div>

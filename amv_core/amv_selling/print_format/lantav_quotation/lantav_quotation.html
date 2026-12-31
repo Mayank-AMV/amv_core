@@ -75,6 +75,10 @@
 		{%- endfor %}
 		{%- set discount = sum.before - sums.net %}{% set blank = ("<td></td>" if per_product.on else "") | safe %}{% set beside = ("<td></td>" if ours else "") | safe %}
 		{%- set other = sums.gst - sum.gst %}
+		{#- the totals, the notes and the firm's line are one row, so they stay on one page together; only long terms run on after it -#}
+		{%- set terms = doc.terms or "" %}{% set short = terms | striptags | length < 800 and "<table" not in terms and "<img" not in terms %}
+		{%- set terms = ('<div class="terms grey">' ~ terms ~ "</div>") if terms else "" %}
+			<tr class="whole end"><td colspan="{{ (10 if per_product.on else 9) + (1 if ours else 0) }}"><table>{{ columns() }}<tbody>
 		{%- if other | abs < 0.5 %}{% set sum.gst = sums.gst %}{% endif %}
 		{%- if discount > 0.005 %}
 			{%- set less_gst = sum.before_gst - sum.gst %}
@@ -93,12 +97,15 @@
 			<tr class="d"><td></td><td class="l">Round off</td><td></td>{{ beside }}<td></td><td></td>{{ blank }}<td></td><td></td><td></td><td>{{ "-" if round < 0 else "+" }}{{ money(round | abs) }}</td></tr>
 			<tr class="t"><td></td><td class="l">Grand total</td><td></td>{{ beside }}<td></td><td></td>{{ blank }}<td></td><td></td><td></td><td class="a">{{ money(pay) }}{{ open }}</td></tr>
 		{%- endif %}
-		</tbody>
-	</table>
+			</tbody></table>
 	{{ parts.reference(products) }}
 	{%- set not_final = products | selectattr("not_final") | map(attribute="name") | unique | list if ours else [] %}
 	{%- if not_final %}<div class="reference">The total includes {{ not_final | join(", ") | e }} at {{ "its list price, which is" if not_final | length == 1 else "their list prices, which are" }} not final. The customer's copy leaves {{ "it" if not_final | length == 1 else "them" }} out of the total.</div>{% endif %}
-	{% if doc.terms %}<div class="terms grey">{{ doc.terms }}</div>{% endif %}
-	{% if firm.company_logo and not no_letterhead %}{{ parts.foot(doc.company, gstin, place) }}
-	{% elif footer and not no_letterhead %}<div class="letter-head-footer">{{ footer }}</div>{% endif %}
+	{%- set foot = parts.foot(doc.company, gstin, place) if firm.company_logo and not no_letterhead else "" %}
+	{%- if short %}{{ terms }}{{ foot }}{% endif %}
+			</td></tr>
+		</tbody>
+	</table>
+	{% if not short %}{{ terms }}{{ foot }}{% endif %}
+	{% if footer and not firm.company_logo and not no_letterhead %}<div class="letter-head-footer">{{ footer }}</div>{% endif %}
 </div>
