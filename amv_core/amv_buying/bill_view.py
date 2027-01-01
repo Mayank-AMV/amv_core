@@ -51,19 +51,19 @@ def accounts(bill, rows, advance_accounts=()):
 	"""The names of the accounts this bill is booked to, as they stand in the chart of accounts."""
 	name = lambda account: str(account or "").rsplit(" - ", 1)[0]  # without the company's letters
 	taxes = {str(t.get("gst_tax_type") or "").upper(): name(t.get("account_head")) for t in bill.get("taxes") or []}
-	whose = " · " + str(bill.get("supplier_name") or bill.get("supplier") or "")  # these two accounts hold every supplier; the amounts are this one's
 	return {
 		"Stock": " / ".join(sorted({name(r.get("expense_account")) for r in rows if r.get("expense_account")})) or "Value",
-		"Advance": (" / ".join(sorted({name(a) for a in advance_accounts if a})) or "Advance") + whose,
-		"Payable": (name(bill.get("credit_to")) or "Payable") + whose,
+		"Advance": (" / ".join(sorted({name(a) for a in advance_accounts if a})) or "Advance"),
+		"Payable": name(bill.get("credit_to")) or "Payable",
+		"Supplier": f"\n({bill.get('supplier_name') or bill.get('supplier') or ''})",  # second line: those two accounts hold every supplier, the amounts are this one's
 		**{t.upper(): taxes.get(t.upper()) or t.upper() for t in GST},
 	}
 
 
 def effects(pieces, cost, taxes, total, paid, before, dues, hsn_changes, book):
 	"""What the approval does, by kind: [[group, [[what, now, after]]]]. book = the account names of accounts()."""
-	payment = [[book["Advance"], inr(before), inr(dec(before) - dec(paid))]] if before or paid else []
-	payment += [[book["Payable"] + (f" · due {day(d)}" if d else ""), "–", inr(amount)] for d, amount in dues]
+	payment = [[book["Advance"] + book["Supplier"], inr(before), inr(dec(before) - dec(paid))]] if before or paid else []
+	payment += [[book["Payable"] + (f" · due {day(d)}" if d else "") + book["Supplier"], "–", inr(amount)] for d, amount in dues]
 	gst = [*([book[tax], "–", inr(amount)] for tax, amount in taxes), ["Total ITC", "–", inr(sum(dec(amount) for _tax, amount in taxes))]]
 	groups = [
 		["Accounting", [["Invoice", "Draft", "Booked"]]],

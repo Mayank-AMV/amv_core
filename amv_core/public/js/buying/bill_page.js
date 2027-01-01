@@ -107,7 +107,7 @@ window.amv_bill_page = (() => {
 				+ f.due.filter(([d]) => d).map(([d, amount]) => fact(f.due.length > 1 ? `Due ${day(d)}` : "Due", f.due.length > 1 ? money(amount) : day(d))).join("") + fact("Advance left", money(f.advance_left)))}
 			${v.waiting ? `<p class="checked">Checked: ${v.checks.map(esc).join(" · ")}</p>` : ""}
 			${[...v.look, ...(v.waiting ? v.stop : [])].length ? `<ul class="look">${[...v.look, ...(v.waiting ? v.stop : [])].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-			${v.changes.length ? `<table class="after"><thead><tr><th>On approval</th><th>Now</th><th>After</th></tr></thead>${v.changes.map(([name, rows]) => `<tbody><tr><th colspan="3" scope="rowgroup">${esc(name)}</th></tr>${rows.map((c) => `<tr>${c.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody>`).join("")}</table>` : ""}
+			${v.changes.length ? `<table class="after"><thead><tr><th>On approval</th><th>Now</th><th>After</th></tr></thead>${v.changes.map(([name, rows]) => `<tbody><tr><th colspan="3" scope="rowgroup">${esc(name)}</th></tr>${rows.map((c) => `<tr>${c.map((x) => String(x).split("\n")).map(([x, below]) => `<td>${esc(x)}${below ? small(esc(below)) : ""}</td>`).join("")}</tr>`).join("")}</tbody>`).join("")}</table>` : ""}
 			${v.waiting && v.may_decide ? `<div class="decide"><button type="button" class="yes" ${v.stop.length ? "disabled" : ""}>Approve</button><button type="button" class="back">Send back</button>
 				<input class="why" hidden aria-label="Reason" placeholder="Reason"></div>` : ""}</div>`;
 	};
