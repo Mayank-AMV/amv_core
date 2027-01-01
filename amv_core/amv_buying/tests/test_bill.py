@@ -196,6 +196,60 @@ class TestDecision(BillTest):
 		self.assertEqual(sorted(round(g.debit, 2) for g in ledger if g.account in taxes), [22.60, 22.60])
 		self.assertEqual((self.value("gst_hsn_code"), self.value("lantav_hsn_status")), (OTHER_HSN, "Confirmed"))  # the HSN of the bill counts
 
+	def pay(self, kind, amount, **more):
+		choices = bill._pay_choices(self.company.name)
+		mode, account = next((m for m, t in choices["modes"] if t == kind), None), next((a for a, _label, t in choices["accounts"] if t == kind), None)
+		self.assertTrue(mode and account, f"the sandbox needs a mode of payment and an account of the type {kind}")
+		return {"mode": mode, "account": account, "amount": amount, "number": "ZZ1", "date": choices["today"], "open": 296.30, **more}
+
+	def credit(self, doc):
+		"""None of the supplier's advance, whatever stands in the sandbox."""
+		bill.use_advance(doc.name, str(doc.modified), 0)
+		return frappe.get_doc(BILL, doc.name)
+
+	def test_approve_and_pay_now_then_the_rest(self):
+		doc = self.credit(self.pdf(self.draft()))
+		cash = self.pay("Cash", 100)
+		bill.approve(doc.name, str(doc.modified), frappe.as_json(cash))
+		doc.reload()
+		self.assertEqual((doc.docstatus, doc.outstanding_amount), (1, 196.30))
+		foot = bill.bill_view(doc.name)["foot"]
+		self.assertEqual(([p["amount"] for p in foot["paid_by"]], foot["to_pay"], foot["paid"]), ([100], 196.30, 0))
+		entry = frappe.get_doc("Payment Entry", foot["paid_by"][0]["name"])
+		self.assertEqual((entry.docstatus, entry.party, entry.paid_from, entry.paid_to, entry.paid_amount, entry.unallocated_amount), (1, doc.supplier, cash["account"], doc.credit_to, 100, 0))
+		self.refused("reload", bill.pay_bill, doc.name, str(doc.modified), self.pay("Cash", 50))  # the page still showed the old open amount
+		bill.pay_bill(doc.name, str(doc.modified), self.pay("Bank", 196.30, open=196.30))
+		self.assertEqual(frappe.db.get_value(BILL, doc.name, "outstanding_amount"), 0)
+		self.assertIsNone(bill.bill_view(doc.name)["pay"])
+
+	def test_a_wrong_payment_books_nothing(self):
+		doc = self.credit(self.pdf(self.draft()))
+		self.refused("more than the open", bill.approve, doc.name, str(doc.modified), self.pay("Cash", 300))
+		self.assertEqual(frappe.db.get_value(BILL, doc.name, "docstatus"), 0)
+		self.refused("is not booked", bill.pay_bill, doc.name, str(doc.modified), self.pay("Cash", 100))
+
+	def test_part_of_the_advance(self):
+		doc = self.credit(self.pdf(self.draft()))
+		self.assertEqual((doc.total_advance, doc.outstanding_amount), (0, 296.30))
+		now = bill.bill_view(doc.name)["foot"]["advance_now"]
+		if now < 200:
+			self.skipTest("no advance left with the supplier on this site")
+		bill.use_advance(doc.name, str(doc.modified), 120.50)
+		doc.reload()
+		doc.save()  # a second save changes nothing
+		self.assertEqual((doc.total_advance, doc.outstanding_amount), (120.50, 175.80))
+		self.refused("of the advance can be used", bill.use_advance, doc.name, str(doc.modified), 296.31)
+		bill.approve(doc.name, str(doc.modified), self.pay("Cash", 75.80, open=175.80))  # all three: advance, now, credit
+		self.assertEqual(frappe.db.get_value(BILL, doc.name, "outstanding_amount"), 100)
+		self.assertEqual([p["amount"] for p in bill.bill_view(doc.name)["foot"]["paid_by"]], [75.80])
+
+	def test_the_ai_cannot_pay(self):
+		doc = self.pdf(self.draft())
+		pay = self.pay("Cash", 100)
+		frappe.set_user(ai_user())
+		self.assertRaises(frappe.PermissionError, bill.pay_bill, doc.name, str(doc.modified), pay)
+		self.assertRaises(frappe.PermissionError, bill.use_advance, doc.name, str(doc.modified), 1)
+
 	def test_changed_meanwhile(self):
 		doc = self.pdf(self.draft())
 		self.refused("changed meanwhile", bill.approve, doc.name, "2026-01-01 00:00:00")

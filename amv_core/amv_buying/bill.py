@@ -4,7 +4,7 @@ The rules are in bill_rules.py, the GST in bill_totals.py, the fields in bill_fi
 other purchase invoice stays ERPNext's own, except that the AI may never submit, cancel or delete one, whatever roles its user has."""
 
 import frappe
-from frappe.utils import flt, getdate
+from frappe.utils import flt, getdate, nowdate
 
 from amv_core.amv_ai_approvals.ai_requests import ai_user
 from amv_core.amv_buying import bill_rules as rules
@@ -184,19 +184,88 @@ def _owner_only():
 
 
 def _waiting(name, modified):
-	"""The bill as the owner saw it: anything changed meanwhile has to be looked at again."""
 	doc = frappe.get_doc(BILL, name)
 	if doc.docstatus or doc.lantav_approval != rules.WAITING:
 		frappe.throw(f"Bill {doc.bill_no} does not wait for approval any more.")
+	return _unchanged(name, modified)
+
+
+def _unchanged(name, modified):
+	"""The bill as the owner saw it: anything changed meanwhile has to be looked at again."""
+	doc = frappe.get_doc(BILL, name)
 	if str(doc.modified) != str(modified):
 		frappe.throw(f"Bill {doc.bill_no} was changed meanwhile. Reload it and look again.", title="Changed meanwhile")
 	return doc
 
 
 @frappe.whitelist(methods=["POST"])
-def approve(name, modified):
+def approve(name, modified, pay=None):
+	"""Books the bill; with pay also its payment. One request: when one of the two fails, Frappe takes back both."""
 	_owner_only()
-	_waiting(name, modified).submit()
+	doc, pay = _waiting(name, modified), frappe.parse_json(pay or None)
+	if pay:
+		_check_pay(doc, pay)
+	doc.submit()
+	if pay:
+		_pay(doc, pay)
+
+
+@frappe.whitelist(methods=["POST"])
+def pay_bill(name, modified, pay):
+	"""A payment for a bill that is booked and still open."""
+	_owner_only()
+	doc, pay = frappe.get_doc(BILL, name), frappe.parse_json(pay)
+	if doc.docstatus != 1 or not is_bill(doc):
+		frappe.throw(f"Bill {doc.bill_no} is not booked.")
+	_check_pay(doc, pay)
+	return _pay(doc, pay)
+
+
+@frappe.whitelist(methods=["POST"])
+def use_advance(name, modified, amount):
+	"""How much of the supplier's advance this bill uses; the oldest payment first. ERPNext's own table of advances holds it."""
+	_owner_only()
+	doc, amount = _unchanged(name, modified), flt(amount, 2)
+	if doc.docstatus or not is_bill(doc):
+		frappe.throw(f"Bill {doc.bill_no} is no draft any more.")
+	advances, older = _advances(doc)
+	most = min(flt(doc.lantav_bill_total), max(flt(sum(flt(a.unallocated_amount) for a in advances) - older, 2), 0))
+	if amount < 0 or amount > most:
+		frappe.throw(f"Up to {rules.inr(most)} of the advance can be used for this bill.", title="Advance")
+	doc.allocate_advances_automatically = 0
+	doc.set_advances()
+	left = amount
+	for row in doc.advances:
+		row.allocated_amount = min(flt(row.allocated_amount), left)
+		left = flt(left - row.allocated_amount, 2)
+	if left:
+		frappe.throw(f"ERPNext finds only {rules.inr(amount - left)} of the advance for this bill.", title="Advance")
+	doc.set("advances", [row for row in doc.advances if row.allocated_amount])
+	doc.save()
+
+
+def _pay_choices(company):
+	return {
+		"modes": [[m.name, m.type] for m in frappe.get_all("Mode of Payment", filters={"enabled": 1}, fields=["name", "type"], order_by="name", limit_page_length=0)],
+		"accounts": [[a.name, a.account_name, a.account_type] for a in frappe.get_all("Account", filters={"company": company, "is_group": 0, "disabled": 0,
+		             "account_type": ("in", ["Cash", "Bank"])}, fields=["name", "account_name", "account_type"], order_by="account_name", limit_page_length=0)],
+		"today": nowdate(),
+	}
+
+
+def _check_pay(doc, pay):
+	_stop(rules.pay_problems(pay, doc.outstanding_amount, _pay_choices(doc.company), doc.posting_date, nowdate()), "Payment not booked")
+
+
+def _pay(doc, pay):
+	"""ERPNext's own Payment Entry against this bill."""
+	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+	entry = get_payment_entry(BILL, doc.name, party_amount=flt(pay["amount"], 2), bank_account=pay["account"])
+	entry.update({"mode_of_payment": pay["mode"], "posting_date": pay["date"], "reference_date": pay["date"], "reference_no": (pay.get("number") or "").strip() or None})
+	entry.insert()
+	entry.submit()
+	return entry.name
 
 
 @frappe.whitelist(methods=["POST"])
@@ -217,17 +286,37 @@ def bill_view(name):
 	doc.check_permission("read")
 	if not MONEY_ROLES & set(frappe.get_roles()):
 		frappe.throw("The cost of a bill is shown to the owner and accounts only.", frappe.PermissionError)
+	advances, older = _advances(doc)
+	draft = not doc.docstatus
+	may_decide = "System Manager" in frappe.get_roles() and not by_ai()
+	shown = view(doc.as_dict(), [r.as_dict() for r in doc.items], sum(flt(a.unallocated_amount) for a in advances), older, _hsn_changes(doc) if draft else (),
+	             _other_terms(doc) if draft else (), [a.paid_to for a in advances if flt(a.unallocated_amount)], [] if draft else _paid_by(doc))
+	return {**shown, "may_decide": may_decide, "modified": str(doc.modified),
+	        "pay": _pay_choices(doc.company) if may_decide and doc.docstatus < 2 and shown["foot"]["total"] and (draft or shown["foot"]["to_pay"] > 0) else None}
+
+
+def _advances(doc):
+	"""(the supplier's payments with what is left of each, what the older drafts will take of them)"""
 	advances = frappe.get_all("Payment Entry", filters={"party_type": "Supplier", "party": doc.supplier, "company": doc.company, "docstatus": 1, "payment_type": "Pay"},
 	                          fields=["unallocated_amount", "paid_to"], limit_page_length=0)
-	free = sum(flt(a.unallocated_amount) for a in advances)
-	older = 0
-	if not doc.docstatus:
-		drafts = frappe.get_all(BILL, filters={"supplier": doc.supplier, "company": doc.company, "docstatus": 0, "lantav_bill_total": (">", 0), "allocate_advances_automatically": 1, "name": ("!=", name)},
-		                        fields=["bill_date", "bill_no", "lantav_bill_total"], limit_page_length=0)
-		older = sum(flt(d.lantav_bill_total) for d in drafts if (str(d.bill_date), d.bill_no) < (str(doc.bill_date), doc.bill_no))
-	return {**view(doc.as_dict(), [r.as_dict() for r in doc.items], free, older, _hsn_changes(doc) if not doc.docstatus else (), _other_terms(doc) if not doc.docstatus else (), [a.paid_to for a in advances if flt(a.unallocated_amount)]),
-	        "may_decide": "System Manager" in frappe.get_roles() and not by_ai(), "modified": str(doc.modified)}
+	if doc.docstatus:
+		return advances, 0
+	drafts = frappe.get_all(BILL, filters={"supplier": doc.supplier, "company": doc.company, "docstatus": 0, "lantav_bill_total": (">", 0), "name": ("!=", doc.name)},
+	                        fields=["bill_date", "bill_no", "lantav_bill_total", "allocate_advances_automatically", "total_advance"], limit_page_length=0)
+	return advances, sum(flt(d.lantav_bill_total if d.allocate_advances_automatically else d.total_advance) for d in drafts
+	                     if (str(d.bill_date), d.bill_no) < (str(doc.bill_date), doc.bill_no))
 
+
+def _paid_by(doc):
+	"""The payments made for this bill after it was booked; the advances it used stand in its own table."""
+	used = {a.reference_name for a in doc.advances}
+	rows = [r for r in frappe.get_all("Payment Entry Reference", filters={"reference_doctype": BILL, "reference_name": doc.name, "docstatus": 1, "parenttype": "Payment Entry"},
+	                                  fields=["parent", "allocated_amount"], limit_page_length=0) if r.parent not in used]
+	account = dict(frappe.get_all("Payment Entry", filters={"name": ("in", [r.parent for r in rows] or [""])}, fields=["name", "paid_from"], as_list=True, limit_page_length=0))
+	paid = {}
+	for r in rows:
+		paid[r.parent] = flt(paid.get(r.parent, 0) + flt(r.allocated_amount), 2)
+	return [{"name": name, "account": account.get(name), "amount": amount} for name, amount in sorted(paid.items())]
 
 def _other_terms(doc):
 	"""The supplier's usual payment terms count unless the order or the bill has its own; that is said before the approval."""

@@ -75,18 +75,18 @@ def effects(pieces, cost, taxes, total, paid, before, dues, hsn_changes, book):
 	return [g for g in groups if g[1]]
 
 
-def view(bill, rows, free=0, older=0, hsn_changes=(), notes=(), advance_accounts=()):
+def view(bill, rows, free=0, older=0, hsn_changes=(), notes=(), advance_accounts=(), paid_by=()):
 	"""bill and rows: the fields of the record. free = what is left of the advances; hsn_changes = [(item, HSN now, HSN on the bill)]; notes = more to look at;
-	advance_accounts = where the advances stand."""
+	advance_accounts = where the advances stand; paid_by = the payments after the approval: [{"name", "account", "amount"}]."""
 	lines = [line_view(r) for r in rows]
 	draft = not bill.get("docstatus")
 	total = bill["lantav_bill_total"]
 	from_advance = bool(bill.get("allocate_advances_automatically", 1))
 	if draft and from_advance:
 		paid, to_pay, left = advance(total, free, older)
-	elif draft:  # Pay later, or one advance chosen by hand in ERPNext's own table
+	elif draft:  # a person set how much of the advance is used (0 = none of it)
 		paid = float(bill.get("total_advance") or 0)
-		to_pay, left = float(dec(total) - dec(paid)), float(dec(free) - dec(paid))
+		to_pay, left = float(dec(total) - dec(paid)), float(max(dec(free) - dec(older) - dec(paid), dec(0)))
 	else:
 		paid, to_pay, left = float(bill.get("total_advance") or 0), float(bill.get("outstanding_amount") or 0), float(free or 0)
 	with_cpl = [x for x in lines if x["cpl"]]
@@ -106,8 +106,9 @@ def view(bill, rows, free=0, older=0, hsn_changes=(), notes=(), advance_accounts
 			"packages": sum(x["packets"] for x in lines), "pieces": pieces, "weight": float(sum(dec(r.get("lantav_weight")) for r in rows)),
 			"list_price": float(list_price) if list_price else None, "off_amount": float(list_price - dec(bill["lantav_bill_cost"])) if list_price else None,
 			"off_cpl": float(percent_off(sum(dec(x["cost"]) for x in lines), list_price)) if list_price else None,
-			"paid": paid, "to_pay": to_pay, "advance_left": left, "from_advance": from_advance or paid > 0, "advance_account": book["Advance"], "payable_account": book["Payable"],
-			"payments": sorted({a["reference_name"] for a in bill.get("advances") or [] if a.get("reference_name") and float(a.get("allocated_amount") or 0)}), "terms": bill.get("payment_terms_template") or "", "due": dues,
+			"paid": paid, "to_pay": to_pay, "advance_left": left, "advance_now": float(dec(paid) + dec(left)), "advance_account": book["Advance"], "payable_account": book["Payable"],
+			"payments": sorted({a["reference_name"] for a in bill.get("advances") or [] if a.get("reference_name") and float(a.get("allocated_amount") or 0)}), "paid_by": [{**p, "account": str(p["account"] or "").rsplit(" - ", 1)[0]} for p in paid_by],
+			"terms": bill.get("payment_terms_template") or "", "due": dues,
 			"cost": float(bill["lantav_bill_cost"]), "total": float(total),
 			"taxes": taxes,
 			"gst_rate": rates[0] if len(rates) == 1 else None,

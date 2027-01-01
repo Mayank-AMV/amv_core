@@ -32,6 +32,26 @@ class TestMoney(unittest.TestCase):
 		self.assertEqual([rules.inr(x) for x in (0, 999, 1000, 1467829.89, -12345.5)], ["0.00", "999.00", "1,000.00", "14,67,829.89", "-12,345.50"])
 
 
+class TestPayNow(unittest.TestCase):
+	CHOICES = {"modes": [["Cash", "Cash"], ["UPI", "Bank"], ["Any", "General"]], "accounts": [["Cash - A", "Cash", "Cash"], ["HDFC - A", "HDFC", "Bank"]]}
+
+	def problems(self, **more):
+		pay = {"mode": "UPI", "account": "HDFC - A", "amount": 500, "number": "U1", "date": "2026-11-28", "open": 800, **more}
+		return rules.pay_problems(pay, 800, self.CHOICES, "2026-11-28", "2026-12-01")
+
+	def test_a_right_payment(self):
+		self.assertEqual(self.problems(), [])
+		self.assertEqual(self.problems(mode="Cash", account="Cash - A", number="", amount=800), [])
+		self.assertEqual(self.problems(mode="Any"), [])
+
+	def test_what_stops_it(self):
+		for words, more in (("more than the open", {"amount": 800.01}), ("to pay now is missing", {"amount": 0}), ("to pay now is missing", {"amount": -1}), ("to pay now is missing", {"amount": 1.005}),
+		                    ("does not go with", {"mode": "Cash"}), ("number is missing", {"number": " "}), ("mode of payment", {"mode": "x"}), ("account is missing", {"account": "x"}),
+		                    ("in the future", {"date": "2026-12-02"}), ("is an advance", {"date": "2026-11-27"}), ("date of the payment is missing", {"date": ""}), ("reload", {"open": 900})):
+			self.assertEqual(len(self.problems(**more)), 1, more)
+			self.assertIn(words, self.problems(**more)[0])
+
+
 class TestGst(unittest.TestCase):
 	def test_one_paisa_is_set_to_the_bill(self):
 		self.assertEqual(rules.gst_of(1000, 9, 90.01), (Decimal("90.01"), Decimal("0.01")))
@@ -109,7 +129,16 @@ class TestView(unittest.TestCase):
 
 	def test_an_advance_chosen_by_hand(self):
 		v = view(bill(allocate_advances_automatically=0, total_advance=1000, advances=[{"reference_name": "PAY-2", "allocated_amount": 1000}]), [row()], free=5000)["foot"]
-		self.assertEqual((v["from_advance"], v["payments"], v["paid"], v["to_pay"], v["advance_left"]), (True, ["PAY-2"], 1000, 1194.8, 4000))
+		self.assertEqual((v["advance_now"], v["payments"], v["paid"], v["to_pay"], v["advance_left"]), (5000, ["PAY-2"], 1000, 1194.8, 4000))
+
+	def test_no_advance_means_credit(self):
+		v = view(bill(), [row()], free=0)
+		self.assertEqual((v["foot"]["advance_now"], v["foot"]["to_pay"]), (0, 2194.8))
+		self.assertEqual([what for what, _now, _after in dict(v["changes"])["Payment"]], ["Payable\n(S)"])
+
+	def test_paid_after_the_approval(self):
+		v = view(bill(docstatus=1, lantav_approval=rules.APPROVED, total_advance=1000, outstanding_amount=194.8), [row()], paid_by=[{"name": "PAY-3", "account": "Cash - AMVL", "amount": 1000}])
+		self.assertEqual((v["foot"]["paid_by"], v["foot"]["to_pay"], v["changes"]), ([{"name": "PAY-3", "account": "Cash", "amount": 1000}], 194.8, []))
 
 	def test_the_accounts_are_named(self):
 		taxes = [{"gst_tax_type": "cgst", "account_head": "Input Tax CGST - AMVL"}, {"gst_tax_type": "sgst", "account_head": "Input Tax SGST - AMVL"}]

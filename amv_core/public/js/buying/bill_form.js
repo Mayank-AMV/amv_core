@@ -18,22 +18,33 @@ frappe.ui.form.on("Purchase Invoice", {
 
 		const name = frm.docname;
 		const call = (method, args) =>
-			frappe.call({ method: `amv_core.amv_buying.bill.${method}`, args: { name, modified: frm.doc.modified, ...args }, freeze: true }).then(() => frm.reload_doc());
+			frappe.call({ method: `amv_core.amv_buying.bill.${method}`, args: { name, modified: frm.doc.modified, ...args }, freeze: true }).then(() => {
+				if (args?.pay) frm.amv_pay = null; // booked: nothing typed is left
+				return frm.reload_doc();
+			});
+		const safe = frappe.utils.escape_html;
+		const saved = () => !frm.is_dirty() || frappe.msgprint(__("Save the bill first, then look at it once more.")) === null;
+		if (frm.amv_pay?.bill !== name) frm.amv_pay = { bill: name }; // what is typed for Pay now, until it is booked
 		const on = {
+			state: frm.amv_pay,
 			received(date) {
 				frm.set_value("lantav_received_on", date).then(() => frm.save());
 			},
-			settle(from_advance) {
-				if (!from_advance) frm.clear_table("advances");
-				frm.set_value("allocate_advances_automatically", from_advance ? 1 : 0).then(() => frm.save());
+			use_advance(amount) {
+				saved() && call("use_advance", { amount }).catch(() => frm.refresh());
 			},
 			by_hand() {
 				// ERPNext's own table of advances: which payment entry, how much of it; saved, it stays as the person set it
 				frm.set_value("allocate_advances_automatically", 0).then(() => frm.scroll_to_field("advances"));
 			},
-			approve() {
-				if (frm.is_dirty()) return frappe.msgprint(__("Save the bill first, then look at it once more."));
-				frappe.confirm(__("Approve bill {0}? It is booked, and its pieces come to New arrivals.", [frappe.utils.escape_html(frm.doc.bill_no)]), () => call("approve"));
+			approve(pay) {
+				const text = pay ? __("Approve bill {0} and book the payment of {1} from {2}?", [safe(frm.doc.bill_no), format_currency(pay.amount, frm.doc.currency), safe(pay.label)])
+					: __("Approve bill {0}? It is booked, and its pieces come to New arrivals.", [safe(frm.doc.bill_no)]);
+				saved() && frappe.confirm(text, () => call("approve", pay ? { pay } : {}));
+			},
+			pay(pay) {
+				saved() && frappe.confirm(__("Book the payment of {0} from {1} for bill {2}?", [format_currency(pay.amount, frm.doc.currency), safe(pay.label), safe(frm.doc.bill_no)]),
+					() => call("pay_bill", { pay }));
 			},
 			send_back(reason) {
 				call("send_back", { reason });

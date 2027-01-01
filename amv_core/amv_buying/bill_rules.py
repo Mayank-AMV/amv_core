@@ -50,6 +50,36 @@ def gst_of(cost, rate, printed):
 	return printed, printed - own
 
 
+def pay_problems(pay, open_amount, choices, earliest, today):
+	"""Pay now: pay = mode, account, amount, number, date, open (what the page showed as open). choices = modes [[name, type]] and accounts [[name, label, type]].
+	Days as 2026-11-28."""
+	out = []
+	amount, mode = dec(pay.get("amount")), dict(choices["modes"]).get(pay.get("mode"))
+	account = {name: kind for name, _label, kind in choices["accounts"]}.get(pay.get("account"))
+	if paisa(pay.get("open")) != paisa(open_amount):
+		out.append(f"the open amount is {inr(open_amount)} now: reload and look again")
+	if amount <= 0 or paisa(amount) != amount:
+		out.append("the amount to pay now is missing")
+	elif amount > paisa(open_amount):
+		out.append(f"{inr(amount)} is more than the open {inr(open_amount)}")
+	if mode is None:
+		out.append("the mode of payment is missing")
+	if account is None:
+		out.append("the cash or bank account is missing")
+	elif mode in ("Cash", "Bank") and mode != account:
+		out.append(f"{pay['mode']} does not go with this account")
+	if account == "Bank" and not str(pay.get("number") or "").strip():
+		out.append("the payment or cheque number is missing")
+	day = str(pay.get("date") or "")
+	if not day:
+		out.append("the date of the payment is missing")
+	elif day > str(today):
+		out.append("the date of the payment is in the future")
+	elif day < str(earliest):
+		out.append("money paid before the bill was booked in is an advance: enter it as a payment to the supplier")
+	return out
+
+
 def line_problems(line):
 	"""line: qty, price, percent (the printed discount), cost, cgst, sgst, igst, total - all as printed."""
 	out = []

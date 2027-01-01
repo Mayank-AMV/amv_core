@@ -41,6 +41,17 @@ window.amv_bill_page = (() => {
 		.amv-bill h4 { margin: 0 0 6px; }
 		.amv-bill .after th[scope="rowgroup"] { padding-top: 16px; }
 		.amv-bill select { border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); padding: 3px 8px; font-size: 13px; }
+		.amv-bill .pays { min-width: 560px; font-size: 13px; margin-bottom: 8px; }
+		.amv-bill .pays :is(th, td) { padding: 7px 0 7px 12px; width: 17%; }
+		.amv-bill .pays :is(th, td):first-child { text-align: left; white-space: normal; padding-left: 0; width: 49%; }
+		.amv-bill .pays input[type="number"] { width: 130px; text-align: right; }
+		.amv-bill .pays .big td { font-weight: 600; border-bottom: 0; }
+		.amv-bill .how { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 6px; }
+		.amv-bill .how[hidden], .amv-bill .how label[hidden] { display: none; }
+		.amv-bill .how label { margin: 0; font-weight: 400; }
+		.amv-bill .how :is(input, select) { width: 118px; }
+		.amv-bill .pay-it { border: 1px solid var(--ink); border-radius: 6px; background: var(--ink); color: #fff; padding: 4px 16px; }
+		.amv-bill .pay-it:disabled { color: #a5a29c; background: #fff; border-color: #cfccc6; }
 		.amv-bill .sum { width: 270px; font-size: 13px; }
 		.amv-bill .sum td { border: 0; padding: 4px 0; }
 		.amv-bill .sum td:first-child { text-align: left; color: var(--grey); }
@@ -85,13 +96,73 @@ window.amv_bill_page = (() => {
 	const group = (name, facts) => `<div class="group"><h4>${name}</h4><div class="facts">${facts}</div></div>`;
 	const fact = (label, value) => `<div><span class="l">${label}</span>${value}</div>`;
 
+	// How the bill is settled: from the advance, now, and the rest as credit. state: what is typed for Pay now, kept while the page is drawn again.
+	const payment = (v, state) => {
+		const f = v.foot, who = small(`(${esc(v.supplier)})`), edit = v.draft && v.may_decide;
+		const entry = (name) => `<a href="/desk/payment-entry/${encodeURIComponent(name)}" target="_blank" rel="noopener">${esc(name)}</a>`;
+		const input = (key, label, type, more = "") => `<label>${small(label)}<input data-pay="${key}" type="${type}" value="${esc(state[key] ?? "")}" ${more}></label>`;
+		const row = (cells) => `<tr>${cells.map((x) => `<td>${x}</td>`).join("")}</tr>`;
+		const rows = [];
+		if (v.draft ? f.advance_now > 0 : f.paid > 0) {
+			const used = [...f.payments.map(entry), ...(edit ? [`<a class="by-hand" role="button" tabindex="0">Choose</a>`] : [])].join(" · ");
+			rows.push(row([`${esc(f.advance_account)}${who}${used ? small(used) : ""}`, v.draft ? money(f.advance_now) : "",
+				edit ? `<input class="use" type="number" step="0.01" min="0" max="${Math.min(f.total, f.advance_now).toFixed(2)}" value="${f.paid.toFixed(2)}" aria-label="From the advance">` : money(f.paid),
+				v.draft ? money(f.advance_left) : ""]));
+		}
+		f.paid_by.forEach((p) => rows.push(row([`${esc(p.account)}${who}${small(entry(p.name))}`, "", money(p.amount), ""])));
+		if (v.pay)
+			rows.push(row([`Pay now<div class="how" hidden><label>${small("Mode")}<select data-pay="mode"><option value=""></option>${v.pay.modes.map(([name]) => `<option ${name === state.mode ? "selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
+				<label>${small("Paid from")}<select data-pay="account"></select></label>${input("number", "Number", "text", 'maxlength="140"')}${input("date", "Date", "date", `max="${esc(v.pay.today)}"`)}</div>`, "",
+				`<input data-pay="amount" type="number" step="0.01" min="0" max="${f.to_pay.toFixed(2)}" value="${esc(state.amount ?? "")}" placeholder="0.00" aria-label="Pay now">`,
+				v.draft ? "" : `<button type="button" class="pay-it" disabled>Pay</button>`]));
+		const due = f.due.filter(([d]) => d).map(([d]) => day(d)).join(", ");
+		rows.push(row([`${esc(f.payable_account)}${who}${f.terms || due ? small([esc(f.terms), due && `due ${due}`].filter(Boolean).join(" · ")) : ""}`, "", `<span class="rest">${money(f.to_pay)}</span>`, ""]));
+		return `<table class="pays"><thead><tr><th>Account</th><th>${v.draft ? "Available" : ""}</th><th>Amount</th><th>${v.draft ? "Left" : ""}</th></tr></thead><tbody>${rows.join("")}
+			<tr class="big"><td>Total</td><td></td><td>${money(f.total)}</td><td></td></tr></tbody></table>`;
+	};
+
+	// Pay now, while it is typed: what is still missing, what is left as credit, and what the approval will do
+	const follow = (place, v, state) => {
+		const at = (what) => place.querySelector(what), field = (key) => at(`[data-pay="${key}"]`), f = v.foot;
+		const kind_of = (mode) => (v.pay.modes.find(([name]) => name === mode) || [])[1];
+		const update = () => {
+			for (const key of ["amount", "mode", "number", "date"]) state[key] = field(key).value;
+			const fits = v.pay.accounts.filter(([, , type]) => !["Cash", "Bank"].includes(kind_of(state.mode)) || type === kind_of(state.mode));
+			if (!fits.some(([name]) => name === state.account)) state.account = state.mode && fits.length === 1 ? fits[0][0] : "";
+			field("account").innerHTML = ['<option value=""></option>', ...fits.map(([name, label]) => `<option value="${esc(name)}" ${name === state.account ? "selected" : ""}>${esc(label)}</option>`)].join("");
+			const amount = Math.round(Number(state.amount || 0) * 100) / 100, rest = Math.round((f.to_pay - amount) * 100) / 100;
+			const [, label, type] = v.pay.accounts.find(([name]) => name === state.account) || [];
+			const wrong = amount < 0 || rest < 0 || !field("amount").checkValidity();
+			at(".how").hidden = !(amount > 0);
+			field("number").closest("label").hidden = type === "Cash";
+			at(".rest").textContent = wrong ? "Too much" : money(rest);
+			at(".rest").classList.toggle("todo", wrong);
+			const ready = !wrong && (!amount || (state.mode && state.account && state.date && state.date <= v.pay.today && (type === "Cash" || state.number.trim())));
+			if (at(".yes")) at(".yes").disabled = !ready || v.stop.length > 0;
+			if (at(".pay-it")) at(".pay-it").disabled = !ready || !amount;
+			const result = at('[data-group="Payment"]');
+			if (result) {
+				const [, given] = v.changes.find(([name]) => name === "Payment") || [, []], who = `\n(${v.supplier})`;
+				const rows = amount > 0 && !wrong ? [...given.slice(0, f.advance_now > 0 ? 1 : 0), [`${label || "Pay now"}${who}`, "–", `− ${money(amount)}`], ...(rest ? [[`${f.payable_account}${who}`, "–", money(rest)]] : [])] : given;
+				result.innerHTML = group_rows("Payment", rows);
+			}
+			state.ready = ready && amount > 0 ? { mode: state.mode, account: state.account, label, amount, number: type === "Cash" ? "" : state.number.trim(), date: state.date, open: f.to_pay } : null;
+		};
+		place.querySelectorAll("[data-pay]").forEach((x) => x.addEventListener("input", () => {
+			if (x.dataset.pay === "account") state.account = x.value;
+			update();
+		}));
+		update();
+	};
+
+	const group_rows = (name, rows) => `<tr><th colspan="3" scope="rowgroup">${esc(name)}</th></tr>${rows.map((c) => `<tr>${c.map((x) => String(x).split("\n")).map(([x, below]) => `<td>${esc(x)}${below ? small(esc(below)) : ""}</td>`).join("")}</tr>`).join("")}`;
+
 	// v: the answer of bill_view.py
-	const html = (v) => {
+	const html = (v, state = {}) => {
 		const f = v.foot;
 		const half = f.taxes.length && f.gst_rate ? ` ${percent(f.gst_rate / f.taxes.length)}` : "";
 		const pdf = v.pdf ? `<a href="${esc(encodeURI(v.pdf))}" target="_blank" rel="noopener">Open PDF</a>` : `<span class="todo">Missing</span>`;
 		const received = v.draft ? `<input type="date" class="received" value="${esc(v.received_on)}" min="${esc(v.bill_date)}" aria-label="Date received">` : day(v.received_on);
-		const choice = `<select class="settle" aria-label="Account"><option value="1" ${f.from_advance ? "selected" : ""}>${esc(f.advance_account)}</option><option value="0" ${f.from_advance ? "" : "selected"}>${esc(f.payable_account)} (pay later)</option></select>`;
 		return `<style>${STYLE}</style><div class="amv-bill">
 			<h3>${esc(v.bill_no)}</h3>
 			${v.sent_back ? `<p class="todo">Sent back: ${esc(v.sent_back)}</p>` : ""}
@@ -103,26 +174,29 @@ window.amv_bill_page = (() => {
 				<table class="sum"><tbody>${f.list_price === null ? "" : `<tr><td>CPL</td><td>${money(f.list_price)}</td></tr><tr><td>Discount ${f.off_cpl.toFixed(2)}%</td><td>− ${money(f.off_amount)}</td></tr>`}
 				<tr class="cost"><td>Cost</td><td>${money(f.cost)}</td></tr>${f.taxes.map(([name, amount]) => `<tr><td>${esc(name)}${half}</td><td>${money(amount)}</td></tr>`).join("")}
 				<tr class="big"><td>Total</td><td>₹${money(f.total)}</td></tr></tbody></table></div>
-			${group("Payment", (v.draft ? fact("Account", choice) : "") + fact("Supplier", esc(v.supplier)) + (f.payments.length ? fact("Payment entry", f.payments.map((p) => `<a href="/desk/payment-entry/${encodeURIComponent(p)}" target="_blank" rel="noopener">${esc(p)}</a>`).join(", ")) : "") + (v.draft && v.may_decide ? fact("By hand", `<a class="by-hand" role="button" tabindex="0">Choose</a>`) : "") + fact("From advance", money(f.paid)) + fact("Payable", money(f.to_pay)) + (f.terms ? fact("Terms", esc(f.terms)) : "")
-				+ f.due.filter(([d]) => d).map(([d, amount]) => fact(f.due.length > 1 ? `Due ${day(d)}` : "Due", f.due.length > 1 ? money(amount) : day(d))).join("") + fact("Advance left", money(f.advance_left)))}
+			<h4>Payment</h4><div class="wide">${payment(v, state)}</div>
 			${v.waiting ? `<p class="checked">Checked: ${v.checks.map(esc).join(" · ")}</p>` : ""}
 			${[...v.look, ...(v.waiting ? v.stop : [])].length ? `<ul class="look">${[...v.look, ...(v.waiting ? v.stop : [])].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-			${v.changes.length ? `<table class="after"><thead><tr><th>On approval</th><th>Now</th><th>After</th></tr></thead>${v.changes.map(([name, rows]) => `<tbody><tr><th colspan="3" scope="rowgroup">${esc(name)}</th></tr>${rows.map((c) => `<tr>${c.map((x) => String(x).split("\n")).map(([x, below]) => `<td>${esc(x)}${below ? small(esc(below)) : ""}</td>`).join("")}</tr>`).join("")}</tbody>`).join("")}</table>` : ""}
+			${v.changes.length ? `<table class="after"><thead><tr><th>On approval</th><th>Now</th><th>After</th></tr></thead>${v.changes.map(([name, rows]) => `<tbody data-group="${esc(name)}">${group_rows(name, rows)}</tbody>`).join("")}</table>` : ""}
 			${v.waiting && v.may_decide ? `<div class="decide"><button type="button" class="yes" ${v.stop.length ? "disabled" : ""}>Approve</button><button type="button" class="back">Send back</button>
 				<input class="why" hidden aria-label="Reason" placeholder="Reason"></div>` : ""}</div>`;
 	};
 
-	// on: {approve(), send_back(reason), received(date), settle(from the advance?), by_hand()}
+	// on: {approve(pay or null), pay(pay), send_back(reason), received(date), use_advance(amount), by_hand(), state}
 	const draw = (place, v, on) => {
-		place.innerHTML = html(v);
+		const state = on.state || {};
+		if (v.pay) state.date = state.date || v.pay.today;
+		place.innerHTML = html(v, state);
 		const at = (what) => place.querySelector(what);
 		at(".received")?.addEventListener("change", (e) => on.received(e.target.value));
-		at(".settle")?.addEventListener("change", (e) => on.settle(e.target.value === "1"));
+		at(".use")?.addEventListener("change", (e) => e.target.reportValidity() && on.use_advance(Number(e.target.value || 0)));
+		at(".pay-it")?.addEventListener("click", () => on.pay(state.ready));
+		if (v.pay) follow(place, v, state);
 		at(".by-hand")?.addEventListener("click", () => on.by_hand());
 		at(".by-hand")?.addEventListener("keydown", (e) => e.key === "Enter" && on.by_hand());
 		const why = at(".why"), back = at(".back");
 		if (!why) return;
-		at(".yes").addEventListener("click", () => on.approve());
+		at(".yes").addEventListener("click", () => on.approve(state.ready || null));
 		why.addEventListener("input", () => (back.disabled = !why.value.trim()));
 		back.addEventListener("click", () => {
 			if (!why.hidden) return on.send_back(why.value.trim());
