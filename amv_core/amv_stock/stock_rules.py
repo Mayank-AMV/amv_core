@@ -79,8 +79,8 @@ def read_made(value, recs):
 	if unknown:
 		raise StockError(f"{unknown[0]} is not known.")
 	if made["modular"]:
-		if len({recs[i]["product"] for i in pieces_of(made)}) > 1 or any(recs[i]["kind"] != parts.MODULAR for i in pieces_of(made)):
-			raise StockError("Only sections of one modular product can be put together.")
+		if len({parts.system_of(recs[i]) for i in pieces_of(made)}) > 1 or any(recs[i]["kind"] != parts.MODULAR for i in pieces_of(made)):
+			raise StockError("Only sections of one modular range can be put together.")
 	if len(sections) > 1:
 		raise StockError("A modular product is kept by its sections; how they stand together is decided on the quotation.")
 	describe(made, recs)
@@ -116,7 +116,7 @@ def describe(made, recs, whole=False):
 		placed[same] = (rows, placed.get(same, (rows, 0))[1] + 1)
 		fit = fit and fits
 	placed = parts.in_row_order(list(placed.values()), recs)
-	name, _info, sure = parts.configuration(first["product"], placed, recs)
+	name, _info, sure = parts.configuration(parts.called(first), placed, recs)
 	return {"name": name, "colour": _all_colours([row for rows, _qty in placed for row in rows], recs), "sure": sure and fit}
 
 
@@ -294,8 +294,8 @@ class _Arrivals:
 	def modular(self):
 		"""Everything of one modular range that is here: its complete sections, each with its parts. Parts that no section takes by the records are shown
 		with the section that still lacks some, for a person to check."""
-		for product in sorted({self.recs[i]["product"] for i in self.left if self.left[i] > 0 and self.recs[i]["kind"] == parts.MODULAR}):
-			mine = [i for i in sorted(self.left) if self.left[i] > 0 and self.recs[i]["kind"] == parts.MODULAR and self.recs[i]["product"] == product]
+		for system in sorted({parts.system_of(self.recs[i]) for i in self.left if self.left[i] > 0 and self.recs[i]["kind"] == parts.MODULAR}):
+			mine = [i for i in sorted(self.left) if self.left[i] > 0 and self.recs[i]["kind"] == parts.MODULAR and parts.system_of(self.recs[i]) == system]
 			before, found, chosen = Counter(self.left), [], []
 			for main in (i for i in mine if not parts.is_loose(self.recs[i])):
 				while self.left[main] > 0:
@@ -320,7 +320,7 @@ class _Arrivals:
 				about = sorted(((about_section(m, self.recs), m) for m in made), key=lambda x: _in_range(self.recs[x[1]["sections"][0][0]], x[0]))
 				sections = [m["sections"][0] for _a, m in about]
 				self._add("make", sections, 1, modular=1, sections=[{"ids": m["sections"][0], "name": a["section"], **a, "colour": describe(m, self.recs)["colour"]} for a, m in about], check=check, added=chosen)
-				self.out[-1]["name"] = product  # as in the product list of Selling
+				self.out[-1]["name"] = parts.called(self.recs[sections[0][0]])  # as in the product list of Selling
 			for ids, missing in lacking:
 				self._add("wait", [ids], 1, modular=1, missing=missing)
 				self.out[-1]["name"] = describe({"modular": 1, "sections": [ids]}, self.recs, whole=True)["name"]

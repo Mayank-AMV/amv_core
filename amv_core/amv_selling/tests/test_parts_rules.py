@@ -107,6 +107,15 @@ class TestNames(unittest.TestCase):
 		self.assertEqual(rules.configuration("Sample wardrobe", [(one, 1), (top, 1)], RECS)[1], ["White doors, Oak body", "90W x 60D, 260H"])
 		self.assertEqual(rules.section_name(one, RECS), ("2-door wardrobe, 90W x 60D, 200H", True))
 
+	def test_what_joins_in_a_modular_range(self):
+		piece = lambda product, words: rec(product, product, kind="Modular", product=product, brand_range="Row", words=words)
+		wardrobe, dresser = piece("Row", {"modular_range": True}), piece("Row Dresser", {"modular_range": True, "whole": "Row"})
+		self.assertEqual(rules.one_system([wardrobe, dresser]), "Row")
+		self.assertEqual((rules.called(wardrobe), rules.called(dresser), rules.called(piece("Row Chest", {}))), ("Row", "Row", "Row Chest"))
+		for other in (piece("Row Dresser", {}), {**dresser, "brand_range": "Other row"}, {**dresser, "kind": "Fixed"}):  # range not marked, another range, not modular
+			with self.assertRaises(NotPossible):
+				rules.one_system([wardrobe, other])
+
 	def test_top_units(self):
 		inside, alone = rules.arrange(["B2", "D2", "TOP"], RECS, alone=True), rules.arrange(["TOP"], RECS, alone=True)
 		low = rules.arrange(["B2", "D2"], RECS, alone=True)

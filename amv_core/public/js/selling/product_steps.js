@@ -222,6 +222,13 @@
 				.map((id) => [recs[id].variant, recs[id].label])).entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }));
 			const kind = section.kind ?? recs[section.main]?.variant ?? "";
 			const list = (group) => kinds(group).map(([v, text]) => `<option value="${esc(v)}" ${v === kind ? "selected" : ""}>${esc(text)}</option>`).join("");
+			// the sections of this product first, then those of the other products of its modular range
+			const products = [this.data.name, ...new Set([...start].map((id) => recs[id].product).filter((p) => p !== this.data.name).sort())];
+			const of = (p) => new Set([...start].filter((id) => recs[id].product === p).map((id) => recs[id].variant));
+			const sections = products.length < 2 ? list("section") : products.map((p, n) => {
+				const own = of(p), found = kinds("section").filter(([v]) => own.has(v));
+				return found.length ? `<optgroup label="${esc(n ? __("Joins: {0}", [p]) : p)}">${found.map(([v, text]) => `<option value="${esc(v)}" ${v === kind ? "selected" : ""}>${esc(text)}</option>`).join("")}</optgroup>` : "";
+			}).join("");
 			const more = (title, group) => (kinds(group).length ? `<optgroup label="${title}">${list(group)}</optgroup>` : "");
 			const same = kind ? Object.keys(recs).filter((id) => recs[id].variant === kind) : [];
 			return `<div class="sec"><div class="head"><b>${__("Section {0}", [n + 1])}</b>
@@ -230,8 +237,9 @@
 					${this.sections.length > 1 ? `<button class="btn btn-xs btn-default" data-remove="${n}">${__("Remove")}</button>` : ""}</div>
 				<div class="steps">
 					<div class="form-group"><label class="control-label reqd">${__("Section")}</label>
-						<select class="form-control" data-sec="${n}" data-kind="1"><option value="">${__("Choose")}</option>${list("section")}
-						${more(__("Single pieces"), "single")}${more(__("Spare parts"), "spare")}</select></div>
+						<select class="form-control" data-sec="${n}" data-kind="1"><option value="">${__("Choose")}</option>${sections}
+						${more(__("Single pieces"), "single")}${more(__("Spare parts"), "spare")}</select>
+						${recs[section.main]?.joins ? `<div class="text-muted small">${esc(recs[section.main].joins)}</div>` : ""}</div>
 					${kind ? `<div class="form-group"><label class="control-label reqd">${__("Colour")}</label>
 						<select class="form-control" data-sec="${n}" data-main="1"><option value="">${__("Choose")}</option>
 						${same.map((id) => `<option value="${esc(id)}" ${id === section.main ? "selected" : ""}>${esc(recs[id].colour || recs[id].name)} · ${money(recs[id].price)}</option>`).join("")}</select></div>` : ""}

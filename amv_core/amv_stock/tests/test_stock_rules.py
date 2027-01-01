@@ -72,6 +72,12 @@ class TestArrivals(unittest.TestCase):
 		self.assertEqual((len(row["sections"]), row["colour"], row["check"], row["sure"]), (2, "Oak + Grey doors, White body", [], True))
 		self.assertEqual(row["added"], [{"id": "tray", "name": "Row tray", "main": "body-1"}])
 
+	def test_two_products_of_a_modular_range_arrive_as_one(self):
+		joined = {i: {**r, "brand_range": "Row", "product": "Row Dresser" if i in ("body-2", "door-2") else r["product"],
+			"words": {**r["words"], "modular_range": True, **({"whole": "Row"} if i in ("body-2", "door-2") else {})}} if r["product"] == "Row" else r for i, r in RECS.items()}
+		rows = rules.suggest({"body-1": 1, "body-2": 1, "door-1": 1, "door-2": 1}, joined)
+		self.assertEqual([(r["kind"], r["name"], len(r["sections"])) for r in rows], [("make", "Row", 2)])
+
 	def test_an_accessory_looks_for_its_product(self):
 		rows = found({"bench": 2, "mirror": 1, "body-1": 1, "door-1": 1, "tray": 1})
 		self.assertEqual([(rows[k]["accessory"], [c["id"] for c in rows[k]["choices"]]) for k in (("assign", "Bench mirror"), ("assign", "Row tray"))], [(1, ["bench"]), (1, ["body-1"])])

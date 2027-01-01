@@ -13,14 +13,14 @@ from amv_core.amv_products.store import PRODUCT, price_rows
 from amv_core.amv_selling import parts_rules as rules
 from amv_core.amv_selling.product_lists import narrow
 
-FIELDS = ("name", "item", "item_name", "image", "lantav_product", "lantav_variant", "lantav_colour", "lantav_kind", "lantav_size",
+FIELDS = ("name", "item", "item_name", "image", "lantav_product", "lantav_variant", "lantav_colour", "lantav_kind", "lantav_range", "lantav_size",
           "lantav_needs", "lantav_goes_with", "lantav_optional", "lantav_accessory_for", "quote_name", "quote_words", "lantav_note")
-PLACE = ("brand", "lantav_division", "lantav_category", "lantav_range", "item_group")
+PLACE = ("brand", "lantav_division", "lantav_category", "item_group")
 FOUND = 20
 
 
 def _rec(row):
-	return {"id": row.name, "item": row.item, "name": row.item_name, "image": row.image, "product": row.lantav_product,
+	return {"id": row.name, "item": row.item, "name": row.item_name, "image": row.image, "product": row.lantav_product, "brand_range": row.lantav_range,
 	        "variant": row.lantav_variant, "colour": row.lantav_colour, "kind": row.lantav_kind, "size": row.lantav_size,
 	        "needs": row.lantav_needs, "goes_with": row.lantav_goes_with, "optional": row.lantav_optional,
 	        "accessory_for": row.lantav_accessory_for, "quote_name": row.quote_name, "note": row.lantav_note,
@@ -144,6 +144,10 @@ def options(name, modular=0):
 	_may_quote()
 	if cint(modular):
 		recs = _read({"lantav_product": name, "lantav_kind": rules.MODULAR})
+		range_ = next((r["brand_range"] for r in recs.values() if r["brand_range"]), "")
+		if range_:  # the other modular products of its range, to join it
+			own = {rules.system_of(r) for r in recs.values()}
+			recs = {**recs, **{i: r for i, r in _read({"lantav_range": range_, "lantav_kind": rules.MODULAR}).items() if rules.system_of(r) in own}}
 		start = [i for i, r in recs.items() if not rules.is_loose(r)]
 	else:
 		recs = _read({"name": name})
@@ -166,7 +170,7 @@ def options(name, modular=0):
 			              "options": [{"id": o["id"], "text": rules.option_text(o, known)} for o in here]})
 		out[i] = {"name": rec["name"], "variant": rules.plain_variant(rec), "colour": rec["colour"], "steps": steps, "image": rec["image"],
 		          "price": current_price(prices.get((rec["item"], "basic"), []), today()), "loose": rules.is_loose(rec),
-		          "group": labels.get(i, ("", ""))[0], "label": labels.get(i, ("", ""))[1]}
+		          "product": rec["product"], "joins": rec["words"].get("joins", ""), "group": labels.get(i, ("", ""))[0], "label": labels.get(i, ("", ""))[1]}
 	return {"name": name, "modular": cint(modular), "recs": out,
 	        "start": sorted((i for i in start if i in on), key=lambda i: recs[i]["name"])}
 
@@ -203,7 +207,8 @@ def put_together(sections, qty, modular, own_name="", side=""):
 	what_side = rules.side_of(placed, recs) if modular else ""
 	if modular:
 		placed = rules.in_row_order(placed, recs, side)
-		full, info, sure = rules.configuration(recs[placed[0][0][0][0]]["product"], placed, recs, side)
+		rules.one_system(recs[ids[0]] for ids, _q in sections)
+		full, info, sure = rules.configuration(rules.called(recs[placed[0][0][0][0]]), placed, recs, side)
 	else:
 		full, sure = rules.set_name(placed[0][0], recs)
 		info = rules.set_info(placed[0][0], recs)

@@ -28,6 +28,18 @@ def is_accessory(rec):
 	return bool(rec.get("accessory_for"))
 
 
+def system_of(rec):
+	"""What a modular product belongs to: its range, when the list of ranges marks that range Modular (owner 1 Jan 2027: "we can define the moduler
+	ranges in ranges themselves"); in any other range only the sections of one product join. The mark comes with the words of the feed."""
+	marked = rec["kind"] == MODULAR and (rec.get("words") or {}).get("modular_range")
+	return (marked and rec.get("brand_range")) or rec["product"]
+
+
+def called(rec):
+	"""What the whole is called, when the words of its sections do not say it: the feed's word for it (Kreation X3 for its dresser), else the product."""
+	return (rec.get("words") or {}).get("whole") or rec["product"]
+
+
 def is_blocked(rec):
 	"""The brand has to confirm it first: it may stand on a quotation, there without its price, never on an order (amv_products/order_stop.py)."""
 	return BLOCKED in (rec.get("note") or "")
@@ -454,6 +466,14 @@ def _overall(sections, recs):
 	deep = front + max(w.get("whole_d") or w["d"] for w, _t, _q in stands) if all(w.get("d") for w, _t, _q in stands) else 0
 	high = max(_height(w, t) for w, t, _q in stands) if all(w.get("h") for w, _t, _q in stands) and all(w.get("h") for w in on_top) else 0
 	return _size(width, deep, high and high + max((w["h"] for w in on_top), default=0))
+
+
+def one_system(recs):
+	"""The one range these modular pieces belong to; refuses pieces of two."""
+	found = list(dict.fromkeys(system_of(r) for r in recs))
+	if len(found) > 1:
+		raise NotPossible(f"{found[1]} does not join {found[0]}")
+	return found[0]
 
 
 def configuration(product, sections, recs, side=""):

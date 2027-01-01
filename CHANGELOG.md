@@ -25,6 +25,8 @@ modules use live in a shared module. One version number for the whole app (the G
 ### Range
 - New field **Range** on AMV Product and Item, from the PIM: products of one design, whatever their type (Cinq, Kreation, Lumin). Empty where a product stands alone. It never changes
   a product's name. It is a filter in Inventory and on ERPNext's lists, and a step in "Add a product" when there is a range to choose; a range can be chosen first.
+- **Modular ranges**: a range can be marked Modular in the list of ranges (Kreation X3, Kreation X2). Its modular products join each other on a quotation and arrive as one, though each
+  stands under its own category: the Kreation X3 dresser under Dressers joins the Kreation X3 wardrobe, not Kreation X2. Under a chosen section stands where it may be placed.
 - The type (ERPNext's item group) now always follows the PIM, also for an item that stands on a document; code, name and brand are still kept there.
 
 ### Printed quotation
