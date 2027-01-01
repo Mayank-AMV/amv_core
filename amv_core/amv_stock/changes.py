@@ -75,6 +75,15 @@ def _with_place(recs):
 	return recs
 
 
+def _owners(ids):
+	"""The products that name one of these parts in their links."""
+	if not ids:
+		return {}
+	ids, links = set(ids), ("lantav_needs", "lantav_goes_with", "lantav_optional")
+	rows = frappe.get_all(PRODUCT, or_filters=[[k, "is", "set"] for k in links], fields=["name", *links], limit_page_length=0)
+	return choose.records_by_id([r.name for r in rows if any(ids & set(options) for k in links for options in rules.parts.split_links(r[k]))])
+
+
 def products_of(items=(), ids=(), linked=False):
 	"""{id: product}. An item that did not come through AMV Products stands for itself. linked = with everything that fits these."""
 	recs = {r["id"]: r for r in choose.records_of(items).values()} if items else {}
@@ -85,9 +94,10 @@ def products_of(items=(), ids=(), linked=False):
 		recs[r.name] = {"id": r.name, "item": r.name, "name": r.item_name, "image": r.image, "product": r.item_name, "variant": "", "colour": "", "kind": "", "size": "", "needs": "",
 		                "goes_with": "", "optional": "", "accessory_for": "", "quote_name": "", "note": "", "words": {}, "brand": r.brand, "type": r.item_group}
 	if linked:
-		for i in [i for i, r in recs.items() if rules.parts.is_loose(r)]:
-			recs.update(choose.owners_of(i))
-		recs = choose.with_all_links(recs)
+		mine = list(recs.values())
+		recs = choose.with_all_links({**_owners([r["id"] for r in mine if rules.parts.is_part(r)]), **recs})
+		named = {i for r in mine for options in rules.parts.split_links(r["accessory_for"]) for i in options}
+		recs = {**choose.records_by_id(named - set(recs)), **recs}
 	return _with_place(recs)
 
 
@@ -97,7 +107,7 @@ def approved_rows(company, parent=None):
 	"""The rows of the approved changes; the places in our words."""
 	word = {v: k for k, v in places(company).items()}
 	parents = [parent] if parent else frappe.get_all(CHANGE, filters={"docstatus": 1, "company": company}, pluck="name", limit_page_length=0)
-	rows = frappe.get_all(ROW, filters={"parent": ("in", parents or [""]), "parenttype": CHANGE}, fields=["line_key", "made", "pieces", "from_place", "to_place"], limit_page_length=0)
+	rows = frappe.get_all(ROW, filters={"parent": ("in", parents or [""]), "parenttype": CHANGE}, fields=["line_key", "made", "pieces", "from_place", "to_place"], order_by="parent asc, idx asc", limit_page_length=0)
 	return [{"key": r.line_key, "made": json.loads(r.made), "pieces": r.pieces, "from": word.get(r.from_place, ""), "to": word.get(r.to_place, "")} for r in rows]
 
 
@@ -137,7 +147,7 @@ def prepare(doc):
 			frappe.throw(f"Row {row.idx}: {e}", title="Stock")
 		said = rules.describe(made, recs)
 		row.update({"made": json.dumps(made, sort_keys=True), "line_key": rules.key_of(made), "product_name": said["name"][:140], "colour": said["colour"][:140]})
-	doc.title = f"{doc.kind} · {sum(cint(r.pieces) for r in doc.rows)} pieces"
+	doc.title = f"{doc.kind} · {sum(cint(r.pieces) for r in doc.rows if r.to_place or doc.kind not in (rules.FIT, rules.UNFIT))} pieces"
 	if doc.docstatus < 2:
 		check(doc, recs)
 
@@ -159,7 +169,7 @@ def check(doc, recs):
 	id_of = {r["item"]: i for i, r in recs.items() if r["item"]}
 	have = {(id_of[item], place): qty for (item, place), (qty, _rate) in bins(doc.company).items() if item in id_of}
 	names = {**{i: r["name"] for i, r in recs.items()}, **{r.line_key: r.product_name for r in doc.rows}}
-	problems = rules.change_problems(doc.kind, rows, have, sets, {**made_of, **{r["key"]: r["made"] for r in rows}}, names, {x["warehouse_name"]: x["state"] for x in locations(doc.company)})
+	problems = rules.change_problems(doc.kind, rows, have, sets, {**made_of, **{r["key"]: r["made"] for r in rows}}, names, {x["warehouse_name"]: x["state"] for x in locations(doc.company)}, recs)
 	if problems:
 		frappe.throw("<ul>" + "".join(f"<li>{frappe.utils.escape_html(p)}</li>" for p in problems) + "</ul>", title="Stock")
 
@@ -182,7 +192,7 @@ def keep_from_ai(doc):
 
 def book(doc):
 	"""on_submit: ERPNext's own Stock Entry, one line per code. What is only taken off the list moves nothing."""
-	if doc.kind in (rules.OFF, rules.SOLD):
+	if doc.kind in rules.NO_GOODS_MOVE:
 		return
 	moved = {}
 	recs = products_of(ids={i for r in doc.rows for i in rules.pieces_of(json.loads(r.made))})
@@ -243,7 +253,7 @@ def delivered(doc, method=None):
 		if r.item_code in id_of and r.warehouse in word:
 			key = (id_of[r.item_code], word[r.warehouse])
 			gone[key] = gone.get(key, 0) - flt(r.actual_qty)
-	took = rules.sold(gone, sets, made_of)
+	took = rules.sold(gone, sets, made_of, recs)
 	if took:
 		change = frappe.get_doc({"doctype": CHANGE, "kind": rules.SOLD, "company": doc.company, "source_type": doc.doctype, "source_name": doc.name,
 		                         "rows": [{"made": json.dumps(made_of[key]), "pieces": n, "from_place": at[place]} for key, place, n in took]})

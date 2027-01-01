@@ -115,7 +115,7 @@ class TestDelivery(StockTest):
 		super().setUp()
 		row = next((r for r in stock.arrivals()["rows"] if r["kind"] == "make"), None)
 		if row:
-			stock.place(json.dumps([{"made": row["made"], "from": row["at"], "to": rules.DISPLAY, "pieces": 1}]))
+			stock.place(json.dumps([{"made": {"modular": int(len(ids) > 1 and row["made"]["modular"]), "sections": [ids]}, "from": row["at"], "to": rules.DISPLAY, "pieces": 1} for ids in row["made"]["sections"]]))
 		line = next((x for x in stock.inventory()["lines"] if x["set"]), None)
 		if not line:
 			self.skipTest("no product made from parts on this site yet")
@@ -147,6 +147,25 @@ class TestDelivery(StockTest):
 	def test_nobody_takes_products_off_as_delivered_by_hand(self):
 		made = next(x["made"] for x in stock.inventory()["lines"] if x["key"] == self.key)
 		self.refused("by a delivery", changes.record, rules.SOLD, [{"made": made, "pieces": 1, "from": self.place, "to": ""}])
+
+
+class TestAccessory(StockTest):
+	def test_added_and_removed_on_a_product_of_one_code(self):
+		mirror = next((r for r in stock.arrivals()["rows"] if r["kind"] == "assign" and r.get("accessory") and r["choices"]), None)
+		if not mirror:
+			self.skipTest("no accessory with its product in New arrivals on this site")
+		main, extra = mirror["choices"][0]["id"], mirror["key"]
+		row = next(r for r in stock.arrivals()["rows"] if r["key"] == main or [main] in r["made"]["sections"] or any(s[0] == main for s in r["made"]["sections"]))
+		made = {"modular": row["made"]["modular"], "sections": [next(s for s in row["made"]["sections"] if s[0] == main)]}
+		stock.place(json.dumps([{"made": m, "from": row["at"], "to": rules.DISPLAY, "pieces": 1} for m in (made, rules.single(extra))]))
+		place = lambda: {x["key"]: x["places"][rules.DISPLAY]["qty"] for x in stock.inventory()["lines"] if rules.DISPLAY in x["places"]}
+		before = place()
+		done = stock.add_accessory(json.dumps(made), extra, 1, rules.DISPLAY)
+		new = {"modular": made["modular"], "sections": [[*made["sections"][0], extra]]}
+		self.assertEqual((place()[rules.key_of(new)], place().get(extra, 0)), (1, before[extra] - 1))
+		self.assertEqual(len(stock.change_view(done["name"])["lines"]), 1)
+		stock.remove_accessory(json.dumps(new), extra, 1, rules.DISPLAY)
+		self.assertEqual(place(), before)
 
 
 class TestAI(StockTest):

@@ -94,9 +94,10 @@ def inventory():
 	stock = changes.bins(company)
 	items = {item for item, _place in stock}
 	sets, made_of = changes.sets_now(company)
-	recs = changes.products_of(items=list(items), ids={i for m in made_of.values() for i in rules.pieces_of(m)})
+	recs = changes.products_of(items=list(items), ids={i for m in made_of.values() for i in rules.pieces_of(m)}, linked=True)
 	id_of = {r["item"]: i for i, r in recs.items() if r["item"]}
-	bought, prices = _bought([r["item"] for r in recs.values()], company), price_rows([r["item"] for r in recs.values() if r["item"]])
+	codes = [*items, *(recs[i]["item"] for m in made_of.values() for i in rules.pieces_of(m))]
+	bought, prices = _bought(codes, company), price_rows(codes)
 	qty, gst = {}, {}
 	for b in bought:
 		i = id_of[b["item"]]
@@ -158,6 +159,26 @@ def undo(made, pieces, source):
 	return changes.record(rules.UNDO, [{"made": frappe.parse_json(made), "pieces": pieces, "from": source, "to": rules.beside(source, rules.NEW_ARRIVALS)}])
 
 
+def _fit(kind, old, new, pieces, source):
+	return changes.record(kind, [{"made": old, "pieces": pieces, "from": source, "to": ""}, {"made": new, "pieces": pieces, "from": "", "to": source}])
+
+
+@frappe.whitelist(methods=["POST"])
+def add_accessory(made, accessory, pieces, source):
+	"""An accessory that lies in the same place is fitted to the product; it can be removed again."""
+	made = frappe.parse_json(made)
+	ids = [*made["sections"][0], str(accessory)]
+	return _fit(rules.FIT, made, {"modular": int(changes.products_of(ids=ids[:1])[ids[0]]["kind"] == rules.parts.MODULAR), "sections": [ids]}, pieces, source)
+
+
+@frappe.whitelist(methods=["POST"])
+def remove_accessory(made, accessory, pieces, source):
+	made = frappe.parse_json(made)
+	if str(accessory) not in made["sections"][0][1:]:
+		frappe.throw("This accessory is not on the product.", title="Stock")
+	return _fit(rules.UNFIT, made, rules.without(made, [str(accessory)]), pieces, source)
+
+
 @frappe.whitelist(methods=["POST"])
 def take_off(made, pieces, source):
 	"""A product whose parts were sold or moved in ERPNext itself leaves the list; no goods are moved."""
@@ -179,6 +200,11 @@ def change_view(name):
 
 def change_lines(kind, rows, recs):
 	out = {}
+	if kind in (rules.FIT, rules.UNFIT):  # one product: as it was, and as it is after
+		new = next(r for r in rows if r["to"])
+		said, rows = rules.describe(new["made"], recs), [r for r in rows if r["from"]]
+		lines = change_lines("", [{**r, "to": r["from"]} for r in rows], recs)["lines"]
+		return {"kind": kind, "lines": [{**x, "after": said["name"]} for x in lines]}
 	for r in rows:
 		said = rules.describe(r["made"], recs)
 		line = out.setdefault((r["key"], r["from"]), {"name": said["name"], "colour": said["colour"], "sure": said["sure"], "set": int(not rules.is_single(r["made"])), "pieces": 0, "from": r["from"], "to": [],

@@ -2,7 +2,7 @@
 window.amv_stock = window.amv_stock || {};
 window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 	const { esc, title, pieces, options, place_options, location, location_pick, style } = window.amv_stock;
-	Object.assign(state, { bill: "", location: "", open: {}, place: {}, split: {}, how: {}, off: {}, ...state });
+	Object.assign(state, { bill: "", location: "", open: {}, place: {}, split: {}, off: {}, ...state });
 	const id = (r) => `${r.at}|${r.kind}|${r.key}|${r.bills.join()}`;
 	const of_bill = (r) => (!state.bill || r.bills.includes(state.bill)) && (!state.location || location(r.at) === state.location);
 	const shown = (kind) => data.rows.filter((r) => r.kind === kind && of_bill(r));
@@ -22,7 +22,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 	const lines = (r, as_parts) => {
 		const products = as_parts
 			? r.parts.map((p) => ({ made: { modular: 0, sections: [[p.id]] }, each: p.qty }))
-			: r.made.modular && state.how[id(r)] === "Sections"
+			: r.made.modular // of a modular range its sections are kept
 				? ticked(r).map((ids) => ({ made: { modular: ids.length > 1 ? 1 : 0, sections: [ids] }, each: 1 }))
 				: [{ made: { ...r.made, sections: ticked(r) }, each: 1 }];
 		return products.flatMap(({ made, each }) => where(r).map(([to, n]) => ({ made, from: r.at, to, pieces: n * each })));
@@ -46,16 +46,16 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 	const details = (r) => {
 		const k = id(r), set = r.parts.length > 1 || r.made.modular;
 		const check = (r.check || []).length ? `<p class="as-note">Please check: by the product records these parts do not belong to a section here: ${r.check.map(esc).join(", ")}.</p>` : "";
-		const sections = (r.sections || []).length > 1
-			? `<div class="as-act"><select data-how="${esc(k)}" aria-label="Make as">${options(["One set", "Sections"], state.how[k] || "One set")}</select>${r.sections.map((s, n) => `<label><input type="checkbox" data-tick="${esc(k)}" data-n="${n}"${(state.off[k] || {})[n] ? "" : " checked"}> ${esc(s.name)}</label>`).join("")}</div>`
+		const sections = r.made.modular
+			? `<div class="as-sections"><small>Sections</small>${r.sections.map((s, n) => `<label><input type="checkbox" data-tick="${esc(k)}" data-n="${n}"${(state.off[k] || {})[n] ? "" : " checked"}> ${title(s)}</label>`).join("")}</div>`
 			: "";
-		const added = (r.added || []).map((a) => `<button class="as-b" data-do="drop" data-key="${esc(k)}" data-part="${esc(a.id)}">Without ${esc(a.name)}</button>`).join("");
+		const added = (r.added || []).map((a) => `<button class="as-b" data-do="drop" data-key="${esc(k)}" data-part="${esc(a.id)}" data-main="${esc(a.main)}">Without ${esc(a.name)}</button>`).join("");
 		const keep = set ? `<div class="as-act">${added}<button class="as-b" data-do="parts" data-key="${esc(k)}"${ready(r) && data.may_act ? "" : " disabled"}>Keep as parts</button></div>` : "";
 		return `<tr class="as-d"><td colspan="5">${check}${sections}<table><thead><tr><th>${set ? "Parts" : "Code"}</th><th class="l">Bill</th><th>Qty</th></tr></thead><tbody>${r.parts
 			.map((p) => `<tr><td>${part_name(r, p)}<small>${esc(p.code)}</small></td><td class="l">${p.bills.map(esc).join("<br>")}</td><td>${p.qty}</td></tr>`).join("")}</tbody></table>${keep}</td></tr>`;
 	};
 	const table = (rows, text, what) => `<div class="as-x"><table><thead><tr><th>Product</th><th class="l">Bill</th><th>Pieces</th><th>Place in</th><th></th></tr></thead><tbody>${rows
-		.map((r) => `<tr><td><button class="as-o" data-open="${esc(id(r))}" aria-expanded="${!!state.open[id(r)]}">${title(r)}</button></td><td class="l">${bills(r)}</td><td>${r.pieces}</td><td>${place_box(r)}</td><td>${button(r, text, what)}</td></tr>${state.open[id(r)] ? details(r) : ""}`)
+		.map((r) => `<tr><td><button class="as-o" data-open="${esc(id(r))}" aria-expanded="${!!state.open[id(r)]}">${title(r)}</button></td><td class="l">${bills(r)}</td><td>${r.made.modular ? `${ticked(r).length} ${ticked(r).length === 1 ? "section" : "sections"}` : r.pieces}</td><td>${place_box(r)}</td><td>${button(r, text, what)}</td></tr>${state.open[id(r)] ? details(r) : ""}`)
 		.join("")}</tbody></table></div>`;
 	const head = (text, rows, more = "") => `<h2>${text} <span class="as-m">${rows.length}</span>${more}</h2>`;
 
@@ -68,7 +68,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 			${data.rows.length ? "" : `<p class="as-none">Everything has its place.</p>`}
 			${make.length ? head("Make a product", make) + table(make, "Make", "place") : ""}
 			${complete.length ? head("Complete", complete, `<select data-all aria-label="Place all in">${place_options(data.places, "", "Place all in")}</select>`) + table(complete, "Place", "place") : ""}
-			${assign.length ? head("To be assigned", assign) + `<div class="as-x"><table><tbody>${assign.map((r) => `<tr><td>${title(r)}<small>${esc(r.parts[0].code)} &middot; ${pieces(r.pieces)} &middot; ${bills(r)}</small></td><td><div class="as-act as-for">${(r.choices || []).map((c) => `<button class="as-b" data-do="give" data-key="${esc(id(r))}" data-to="${esc(c.id)}">For ${esc(c.name)}</button>`).join(" ")}</div></td><td>${place_box(r)}</td><td>${button(r, "Keep as part", "place")}</td></tr>`).join("")}</tbody></table></div>` : ""}
+			${assign.length ? head("To be assigned", assign) + `<div class="as-x"><table><tbody>${assign.map((r) => `<tr><td>${title(r)}<small>${esc(r.parts[0].code)} &middot; ${pieces(r.pieces)} &middot; ${bills(r)}</small></td><td><div class="as-act as-for">${(r.choices || []).map((c) => `<button class="as-b" data-do="give" data-key="${esc(id(r))}" data-to="${esc(c.id)}">For ${esc(c.name)}</button>`).join(" ")}</div></td><td>${place_box(r)}</td><td>${button(r, r.accessory ? "Keep as accessory" : "Keep as part", "place")}</td></tr>`).join("")}</tbody></table></div>` : ""}
 			${wait.length ? head("Awaiting parts", wait) + `<div class="as-x"><table><tbody>${wait.map((r) => `<tr><td>${title(r)}<small>${r.parts.map((p) => `${esc(p.code)}${r.pieces > 1 ? ` x ${r.pieces}` : ""}`).join(" &middot; ")} &middot; ${bills(r)}</small></td><td>Missing: ${r.missing.map(esc).join(", ")}</td></tr>`).join("")}</tbody></table></div>` : ""}
 		</div>`;
 	};
@@ -90,7 +90,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 			on.reload(prefer());
 		}
 		if (act.dataset.do === "drop") {
-			prefer()[main] = (prefer()[main] || []).filter((x) => x !== act.dataset.part);
+			prefer()[act.dataset.main] = (prefer()[act.dataset.main] || []).filter((x) => x !== act.dataset.part);
 			on.reload(prefer());
 		}
 	};
@@ -100,7 +100,6 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		else if ("location" in d) state.location = e.target.value;
 		else if (d.place) state.place[d.place] = e.target.value;
 		else if (d.split) (state.split[d.split] = state.split[d.split] || {})[d.at] = e.target.value;
-		else if (d.how) state.how[d.how] = e.target.value;
 		else if (d.tick) (state.off[d.tick] = state.off[d.tick] || {})[d.n] = !e.target.checked;
 		else if ("all" in d && e.target.value) shown("ready").forEach((r) => (state.place[id(r)] = e.target.value));
 		else if (d.swap) {

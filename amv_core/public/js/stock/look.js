@@ -48,6 +48,7 @@ Object.assign(window.amv_stock, {
 		.as .as-b.main { background: var(--text-color, #1c1c1c); border-color: var(--text-color, #1c1c1c); color: var(--bg-color, #fff); }
 		.as button:disabled { opacity: .35; cursor: default; }
 		.as button:focus-visible, .as select:focus-visible, .as input:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+		.as .as-under { padding-left: 18px; }
 		.as .as-o { display: block; width: 100%; padding-left: 18px; text-indent: -18px; }
 		.as .as-o::before { content: "+"; display: inline-block; width: 18px; text-indent: 0; color: var(--text-muted, #6f6f6f); }
 		.as .as-o[aria-expanded=true]::before { content: "\\2013"; }
@@ -57,6 +58,8 @@ Object.assign(window.amv_stock, {
 		.as .as-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 14px; }
 		.as .as-for { margin: 0; justify-content: flex-end; }
 		.as .as-note { color: #8a5300; font-size: 13px; margin: 0 0 10px; }
+		.as .as-sections { margin: 2px 0 12px; }
+		.as .as-sections label { display: block; font-weight: 400; margin: 4px 0; }
 		.as .as-split { display: inline-grid; grid-template-columns: auto auto; gap: 4px 8px; align-items: center; margin-top: 6px; font-size: 13px; }
 		.as .as-none { color: var(--text-muted, #6f6f6f); margin: 24px 0; }
 		.as .as-where { font-weight: 600; margin-right: 6px; }

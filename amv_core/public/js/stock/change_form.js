@@ -2,7 +2,7 @@
 window.amv_stock = window.amv_stock || {};
 window.amv_stock.draw_change = (root, data) => {
 	const { esc, title, pieces, spread, style } = window.amv_stock;
-	const after = (x) => (data.kind === "Take off the list" ? "Not on the list any more" : data.kind === "Delivered" ? "Delivered" : spread(x.to, x.to.length > 1 || x.pieces > 1));
+	const after = (x) => (x.after ? esc(x.after) : data.kind === "Take off the list" ? "Not on the list any more" : data.kind === "Delivered" ? "Delivered" : spread(x.to, x.to.length > 1 || x.pieces > 1));
 	root.innerHTML = `${style}<div class="as">${data.status === "Sent back" ? `<p class="as-note">Sent back: ${esc(data.sent_back)}</p>` : ""}<div class="as-x"><table>
 		<thead><tr><th>${data.kind === "Undo product" ? "Product taken apart" : "Product"}</th><th>Pieces</th><th class="l">Now</th><th class="l">After approval</th></tr></thead><tbody>${data.lines
 			.map((x) => `<tr><td>${title(x)}${x.set ? x.parts.map((p) => `<small>${p.qty > 1 ? `${p.qty} x ` : ""}${esc(p.name)} &middot; ${esc(p.code)}</small>`).join("") : `<small>${esc(x.parts[0].code)}</small>`}${x.sure ? "" : `<small class="as-note">Please check the parts</small>`}</td><td>${x.pieces}</td><td class="l">${spread([[x.from, x.pieces]])}</td><td class="l">${after(x)}</td></tr>`).join("")}</tbody></table></div>
