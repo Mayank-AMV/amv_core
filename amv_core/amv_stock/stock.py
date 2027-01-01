@@ -1,0 +1,202 @@
+"""What the pages New arrivals and Inventory and the form of a stock change show, and what their buttons do. The rules: stock_rules.py; the booking: changes.py."""
+
+import json
+
+import frappe
+from frappe.utils import flt, today
+
+from amv_core.amv_buying.bill import MONEY_ROLES
+from amv_core.amv_products.rules import current_price
+from amv_core.amv_products.store import price_rows
+from amv_core.amv_stock import changes
+from amv_core.amv_stock import stock_rules as rules
+
+
+def _may_read():
+	frappe.has_permission(changes.CHANGE, "read", throw=True)
+
+
+def _may_act():
+	return bool(frappe.has_permission(changes.CHANGE, "create") and (changes.by_ai() or frappe.has_permission(changes.CHANGE, "submit")))
+
+
+def _sees_cost():
+	return bool(MONEY_ROLES & set(frappe.get_roles()))
+
+
+def _bought(items, company):
+	"""The booked bills of these items, the oldest goods first."""
+	heads = {h.name: h for h in frappe.get_all("Purchase Invoice", filters={"docstatus": 1, "update_stock": 1, "is_return": 0, "company": company},
+	         fields=["name", "bill_no", "bill_date", "posting_date"], limit_page_length=0)}
+	rows = frappe.get_all("Purchase Invoice Item", filters={"parenttype": "Purchase Invoice", "docstatus": 1, "item_code": ("in", list(items) or [""])},
+	                      fields=["parent", "item_code", "qty", "base_net_amount", "cgst_amount", "sgst_amount", "igst_amount", "lantav_order_no"], limit_page_length=0)
+	out = [{"item": r.item_code, "bill": h.bill_no or h.name, "entry": h.name, "date": str(h.bill_date or h.posting_date), "since": str(h.posting_date), "order": r.lantav_order_no or "",
+	        "qty": flt(r.qty), "cost": flt(r.base_net_amount), "gst": flt(r.cgst_amount) + flt(r.sgst_amount) + flt(r.igst_amount)} for r in rows if (h := heads.get(r.parent))]
+	return sorted(out, key=lambda x: (x["since"], x["bill"]))
+
+
+def _still_here(bought, qty):
+	"""The newest goods are the ones still in New arrivals: what came first left first."""
+	out = []
+	for b in reversed(bought):
+		if qty <= 0:
+			break
+		out.insert(0, {"bill": b["bill"], "order": b["order"], "qty": min(qty, b["qty"])})
+		qty -= b["qty"]
+	return out
+
+
+def _waiting(company):
+	"""The AI's changes that wait for the owner: how many, and the pieces they take from New arrivals."""
+	names = frappe.get_all(changes.CHANGE, filters={"docstatus": 0, "company": company, "status": rules.WAITING}, pluck="name", limit_page_length=0)
+	taken = {}
+	for name in names:
+		for r in changes.approved_rows(company, name):
+			if r["from"] == rules.NEW_ARRIVALS:
+				for i, q in rules.pieces_of(r["made"]).items():
+					taken[i] = taken.get(i, 0) + q * r["pieces"]
+	return len(names), taken
+
+
+@frappe.whitelist()
+def arrivals(prefer=None):
+	"""The page New arrivals. prefer = {main part: [parts the person chose for it]}"""
+	_may_read()
+	company = changes.company_of()
+	here = {item: qty for (item, place), (qty, _rate) in changes.bins(company).items() if place == rules.NEW_ARRIVALS and qty > 0}
+	recs = changes.products_of(items=list(here), linked=True)
+	id_of = {r["item"]: i for i, r in recs.items() if r["item"] in here}
+	waiting, taken = _waiting(company)
+	bought = _bought(here, company)
+	lots = {id_of[item]: _still_here([b for b in bought if b["item"] == item], qty) for item, qty in here.items()}
+	free = {id_of[item]: qty - taken.get(id_of[item], 0) for item, qty in here.items()}
+	return {"rows": rules.suggest(free, recs, lots, frappe.parse_json(prefer or "{}")), "places": list(rules.PLACES), "waiting": waiting, "may_act": _may_act()}
+
+
+@frappe.whitelist()
+def inventory():
+	"""The page Inventory. Cost and GST only for the owner and accounts."""
+	_may_read()
+	company, money = changes.company_of(), _sees_cost()
+	stock = changes.bins(company)
+	items = {item for item, _place in stock}
+	sets, made_of = changes.sets_now(company)
+	recs = changes.products_of(items=list(items), ids={i for m in made_of.values() for i in rules.pieces_of(m)})
+	id_of = {r["item"]: i for i, r in recs.items() if r["item"]}
+	bought, prices = _bought([r["item"] for r in recs.values()], company), price_rows([r["item"] for r in recs.values() if r["item"]])
+	qty, gst = {}, {}
+	for b in bought:
+		i = id_of[b["item"]]
+		qty[i], gst[i] = qty.get(i, 0) + b["qty"], gst.get(i, 0) + b["gst"]
+	lines, wrong = rules.inventory({(id_of[i], p): q for (i, p), (q, _r) in stock.items()}, {(id_of[i], p): r for (i, p), (_q, r) in stock.items()}, sets, made_of, recs,
+	                               {i: current_price(prices.get((r["item"], "mrp"), []), today()) or 0 for i, r in recs.items()}, {i: gst[i] / n for i, n in qty.items() if n})
+	each = {i: (stock.get((r["item"], rules.NEW_ARRIVALS), (0, 0))[1], gst[i] / qty[i] if qty.get(i) else 0) for i, r in recs.items()}
+	return page_of(lines, wrong, bought if money else [], money, open_goods(arrivals()["rows"], each if money else {}), _may_act(),
+	               sorted({p for (_i, p), (q, _r) in stock.items() if q > 0 and p not in (rules.NEW_ARRIVALS, *rules.PLACES)}))
+
+
+def page_of(lines, wrong, bought, money, still_open, may_act, elsewhere=()):
+	"""What the page gets: without the right to see it, no cost leaves the server."""
+	for line in lines:
+		codes = {p["code"] for p in line["parts"]}
+		line["history"] = [b for b in bought if b["item"] in codes]
+		if not money:
+			for part in (*line["parts"], *line["places"].values()):
+				part.pop("cost", None)
+				part.pop("gst", None)
+	return {"lines": lines, "wrong": wrong, "open": still_open, "elsewhere": list(elsewhere), "money": int(money), "may_act": int(may_act), "places": list(rules.PLACES), "for_sale": list(rules.FOR_SALE)}
+
+
+def open_goods(rows, each):
+	"""What still lies in New arrivals, for the line To do. each = {id: (cost, GST)}, empty for a person who may not see it."""
+	out = []
+	for r in rows:
+		line = {k: r.get(k) for k in ("kind", "name", "colour", "pieces", "missing")}
+		if each:
+			count = rules.pieces_of(r["made"]).items()
+			line.update({word: r["pieces"] * sum(each[i][n] * q for i, q in count) for n, word in enumerate(("cost", "gst"))})
+		out.append(line)
+	return out
+
+
+# ---------- the buttons ----------
+
+def _rows(rows):
+	rows = frappe.parse_json(rows)
+	if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
+		frappe.throw("Nothing chosen.", title="Stock")
+	return rows
+
+
+@frappe.whitelist(methods=["POST"])
+def place(rows):
+	"""Goods from New arrivals to their location; parts become one product. rows = [{made, to, pieces}]"""
+	return changes.record(rules.ARRIVAL, [{**r, "from": rules.NEW_ARRIVALS} for r in _rows(rows)])
+
+
+@frappe.whitelist(methods=["POST"])
+def move(made, pieces, source, target):
+	return changes.record(rules.MOVE, [{"made": frappe.parse_json(made), "pieces": pieces, "from": source, "to": target}])
+
+
+@frappe.whitelist(methods=["POST"])
+def undo(made, pieces, source):
+	"""The product is taken apart again: its parts go back to New arrivals."""
+	return changes.record(rules.UNDO, [{"made": frappe.parse_json(made), "pieces": pieces, "from": source, "to": rules.NEW_ARRIVALS}])
+
+
+@frappe.whitelist(methods=["POST"])
+def take_off(made, pieces, source):
+	"""A product whose parts were sold or moved in ERPNext itself leaves the list; no goods are moved."""
+	return changes.record(rules.OFF, [{"made": frappe.parse_json(made), "pieces": pieces, "from": source, "to": ""}])
+
+
+# ---------- Stock Approvals: one change ----------
+
+@frappe.whitelist()
+def change_view(name):
+	"""A change as the owner approves it: one line per product, now and after."""
+	doc = frappe.get_doc(changes.CHANGE, name)
+	doc.check_permission("read")
+	rows = changes.approved_rows(doc.company, name)
+	recs = changes.products_of(ids={i for r in rows for i in rules.pieces_of(r["made"])}, linked=True)
+	return {**change_lines(doc.kind, rows, recs), "status": doc.status, "sent_back": doc.sent_back, "draft": int(not doc.docstatus), "stock_entry": doc.stock_entry,
+	        "may_decide": int(not doc.docstatus and doc.status == rules.WAITING and "System Manager" in frappe.get_roles() and not changes.by_ai()), "modified": str(doc.modified)}
+
+
+def change_lines(kind, rows, recs):
+	out = {}
+	for r in rows:
+		said = rules.describe(r["made"], recs)
+		line = out.setdefault((r["key"], r["from"]), {"name": said["name"], "colour": said["colour"], "sure": said["sure"], "set": int(not rules.is_single(r["made"])), "pieces": 0, "from": r["from"], "to": [],
+		                      "parts": [{"code": recs[i]["item"], "name": recs[i]["name"], "qty": q} for i, q in rules.pieces_of(r["made"]).items()]})
+		line["pieces"] += r["pieces"]
+		line["to"].append([r["to"], r["pieces"]])
+	return {"kind": kind, "lines": list(out.values())}
+
+
+def _waiting_change(name, modified):
+	frappe.only_for("System Manager")
+	if changes.by_ai():
+		frappe.throw("Only the owner decides here, never the AI.", frappe.PermissionError)
+	doc = frappe.get_doc(changes.CHANGE, name)
+	if doc.docstatus or doc.status != rules.WAITING:
+		frappe.throw(f"{doc.name} does not wait for approval any more.")
+	if str(doc.modified) != str(modified):
+		frappe.throw(f"{doc.name} was changed meanwhile. Reload it and look again.", title="Changed meanwhile")
+	return doc
+
+
+@frappe.whitelist(methods=["POST"])
+def approve(name, modified):
+	_waiting_change(name, modified).submit()
+
+
+@frappe.whitelist(methods=["POST"])
+def send_back(name, modified, reason):
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw("Write what should be corrected.")
+	doc = _waiting_change(name, modified)
+	doc.db_set({"status": rules.SENT_BACK, "sent_back": reason})
+	doc.add_comment("Info", f"sent this change back: {frappe.utils.escape_html(reason)}")

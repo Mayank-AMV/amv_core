@@ -4,7 +4,7 @@ import json
 import unittest
 
 from amv_core.amv_ai_approvals.areas import Area, Waiting
-from amv_core.amv_ai_approvals.page_rules import card_values, menu_line, merged_rows, page_values, waiting_filter
+from amv_core.amv_ai_approvals.page_rules import card_values, menu_line, merged_rows, page_lines, page_values, waiting_filter
 
 AI = "ai@example.com"
 WAITING = "Waiting for approval"
@@ -49,6 +49,14 @@ class TestMenuLine(unittest.TestCase):
 	def test_running_twice_changes_nothing(self):
 		once = merged_rows([], menu_line(SAMPLE, "K"), SAMPLE)
 		self.assertEqual(merged_rows(once, menu_line(SAMPLE, "K"), SAMPLE), once)
+
+	def test_a_module_may_add_its_pages_under_the_line(self):
+		area = SAMPLE._replace(line="Selling Approvals", pages=(("Shelf", "shelf", "box"), ("Desk", "desk-page", "box")))
+		rows = merged_rows([], menu_line(area, "K"), area, page_lines(area, "K"))
+		self.assertEqual([(r["item_type"], r["link_to"], r["label"]) for r in rows],
+		                 [("Workspace", "Selling Approvals", "Selling Approvals"), ("Page", "shelf", "Shelf"), ("Page", "desk-page", "Desk")])
+		self.assertEqual({r["anchors"] for r in rows}, {'[{"before": "K"}]'})
+		self.assertEqual(merged_rows(rows, menu_line(area, "K"), area, page_lines(area, "K")), rows)  # running twice changes nothing
 
 	def test_the_first_version_goes(self):
 		old = [{"added": 1, "key": "amv_approvals", "label": "Approvals", "anchors": "[]"},

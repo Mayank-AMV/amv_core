@@ -9,7 +9,7 @@ import frappe
 from frappe.utils import strip_html
 
 from amv_core.amv_ai_approvals.areas import all_areas
-from amv_core.amv_ai_approvals.page_rules import card_values, menu_line, merged_rows, page_values
+from amv_core.amv_ai_approvals.page_rules import card_values, menu_line, merged_rows, page_lines, page_values
 
 LAYER = "Custom Sidebar"
 SKIP = {"name", "parent", "parenttype", "parentfield", "doctype", "creation", "modified", "owner", "modified_by", "idx", "docstatus"}
@@ -50,7 +50,8 @@ def _save_line(area):
 	doc = frappe.get_doc(LAYER, name) if name else frappe.get_doc({"doctype": LAYER, "sidebar": area.menu, "user": ""})
 	present = [{k: v for k, v in row.as_dict().items() if k not in SKIP} for row in doc.get("sidebar_items", [])]
 	doc.set("sidebar_items", [])
-	for row in merged_rows(present, menu_line(area, _line_key(area)), area):
+	key = _line_key(area)
+	for row in merged_rows(present, menu_line(area, key), area, page_lines(area, key)):
 		doc.append("sidebar_items", row)
 	doc.save(ignore_permissions=True)
 

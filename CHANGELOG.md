@@ -5,6 +5,16 @@ modules use live in a shared module. One version number for the whole app (the G
 
 ## 0.6.0 - Products come in from the PIM (December 2026)
 
+### Stock (module AMV Stock, no icon of its own)
+- Three lines in ERPNext's own Stock menu: **Stock Approvals**, **New arrivals**, **Inventory**.
+- **New arrivals**: goods of the booked bills. Parts that go together are offered as a product under our selling name (Make), complete goods are placed (one by one or all
+  together), a part that fits several products is assigned, and what still waits for parts says which. Several pieces can be split over the locations.
+- **Inventory**: what we can sell, one line per product and colour, by location, brand, division, category and type; Move, Undo product, parts with their codes. Cost, GST and
+  purchase history only for the owner and accounts; they do not leave the server for anyone else. Samples are not for sale.
+- Locations Warehouse, Display, Display sample and R&D sample are made for every company as ERPNext warehouses.
+- New record **AMV Stock Change**: every arrival, move and undone product. Once approved it books ERPNext's own Stock Entry; ERPNext goes on counting and costing by code.
+  The AI only prepares one; the owner sees now and after, and approves or sends back.
+
 ### Printed quotation
 - Print format **Lantav Quotation** (print, PDF, email): one row per product with its picture, the brand's logo and division, rate,
   quantity, price, GST and amount. It is offered first on Quotation, in place of the format ERPNext sets by itself; another choice of the site stays. The logo is the picture on

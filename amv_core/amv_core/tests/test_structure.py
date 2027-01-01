@@ -10,13 +10,14 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[2]
 MAY_USE = {
-	"amv_core": {"amv_ai_approvals", "amv_buying", "amv_capital", "amv_products", "amv_selling"},
+	"amv_core": {"amv_ai_approvals", "amv_buying", "amv_capital", "amv_products", "amv_selling", "amv_stock"},
 	"amv_ai_approvals": set(),
 	"accounting": set(),
 	"amv_buying": {"amv_ai_approvals", "amv_products"},
 	"amv_capital": {"accounting"},
 	"amv_products": {"amv_ai_approvals"},
 	"amv_selling": {"amv_ai_approvals", "amv_products"},
+	"amv_stock": {"amv_ai_approvals", "amv_buying", "amv_products", "amv_selling"},
 }
 
 

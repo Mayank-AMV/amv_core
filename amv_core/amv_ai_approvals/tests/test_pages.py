@@ -7,7 +7,6 @@ from amv_core.amv_ai_approvals.ai_page import OLD_NAME, PICTURE
 from amv_core.amv_ai_approvals.area_page import LAYER, site_layer, types_on_area_pages
 from amv_core.amv_ai_approvals.areas import all_areas
 from amv_core.amv_ai_approvals.constants import AI_APPROVALS
-from amv_core.amv_ai_approvals.page_rules import LINE
 
 
 class TestAreaPages(UnitTestCase):
@@ -17,9 +16,9 @@ class TestAreaPages(UnitTestCase):
 		for area in all_areas():
 			items = resolve_sidebar(area.menu, "Administrator").items
 			labels = [i.get("label") for i in items]
-			self.assertEqual(labels.count(LINE), 1)
-			at = labels.index(LINE)
-			self.assertEqual((items[at].get("link_to"), items[at + 1].get("link_to")), (area.page, area.above))
+			self.assertEqual(labels.count(area.line), 1)
+			at, pages = labels.index(area.line), [page for _label, page, _icon in area.pages]
+			self.assertEqual([i.get("link_to") for i in items[at:at + 2 + len(pages)]], [area.page, *pages, area.above])
 			for w in area.waiting:  # the first version's rows are gone
 				self.assertNotIn(w.label, labels)
 
@@ -42,7 +41,7 @@ class TestAreaPages(UnitTestCase):
 	def test_the_standard_menu_is_untouched_and_one_layer(self):
 		for area in all_areas():
 			labels = frappe.get_all("Sidebar Item", filters={"parent": area.menu, "parenttype": "Sidebar"}, pluck="label")
-			self.assertNotIn(LINE, labels)
+			self.assertFalse({area.line, *(label for label, _page, _icon in area.pages)} & set(labels))
 			self.assertTrue(site_layer(area))
 			self.assertEqual(frappe.db.count(LAYER, {"sidebar": area.menu, "user": ["in", ["", None]]}), 1)
 

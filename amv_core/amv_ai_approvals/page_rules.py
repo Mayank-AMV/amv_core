@@ -2,7 +2,6 @@
 
 import json
 
-LINE = "Approvals"  # the line in every area's menu
 ICON = "inbox"
 OLD_GROUP_KEY = "amv_approvals"  # sandbox run 8 (28 Dec 2026) had a group with one line per list; its rows are replaced
 
@@ -45,7 +44,16 @@ def page_values(area, waiting, ai_user):
 
 def menu_line(area, before_key):
 	"""One row of the site's layer over ERPNext's menu; the anchor says above which line it stands."""
-	return {"added": 1, "item_type": "Workspace", "link_doctype": "Workspace", "link_to": area.page, "label": LINE, "icon": ICON,
+	return _line("Workspace", area.page, area.line, ICON, before_key)
+
+
+def page_lines(area, before_key):
+	"""The module's own pages, under the line of the approvals: each is put right above the same place, one after the other."""
+	return [_line("Page", page, label, icon, before_key) for label, page, icon in area.pages]
+
+
+def _line(kind, to, label, icon, before_key):
+	return {"added": 1, "item_type": kind, "link_doctype": kind, "link_to": to, "label": label, "icon": icon,
 	        "child": 0, "anchors": json.dumps([{"before": before_key}] if before_key else [])}
 
 
@@ -53,14 +61,15 @@ def is_ours(row, area):
 	"""Our line, or a row of the first version. A change the owner made himself is never touched."""
 	if not row.get("added"):
 		return False
-	return (row.get("link_to") == area.page or row.get("key") == OLD_GROUP_KEY
+	return (row.get("link_to") in {area.page, *(page for _label, page, _icon in area.pages)} or row.get("key") == OLD_GROUP_KEY
 	        or row.get("label") in {w.label for w in area.waiting})
 
 
-def merged_rows(present, line, area):
+def merged_rows(present, line, area, more=()):
 	"""The layer's rows with our line put in fresh. If the site's own rows carry no anchors, Frappe reads the layer as one full
-	arrangement from top to bottom: our line then carries none either and simply comes first."""
+	arrangement from top to bottom: our lines then carry none either and simply come first."""
+	ours = [line, *more]
 	others = [row for row in present if not is_ours(row, area)]
 	if any(row.get("anchors") is None for row in others):
-		line = {k: v for k, v in line.items() if k != "anchors"}
-	return [line, *others]
+		ours = [{k: v for k, v in row.items() if k != "anchors"} for row in ours]
+	return [*ours, *others]

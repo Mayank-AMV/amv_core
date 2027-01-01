@@ -23,6 +23,8 @@ class Area(NamedTuple):
 	page: str  # the page's name - one per site, so it carries the area
 	above: str  # the menu's record type the line stands above
 	waiting: tuple
+	line: str = "Approvals"  # the word in the menu
+	pages: tuple = ()  # the module's own pages right under the line: (word, page, icon)
 
 
 class Block(NamedTuple):

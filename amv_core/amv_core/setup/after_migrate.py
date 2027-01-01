@@ -14,6 +14,7 @@ from amv_core.amv_buying.bill_fields import ensure_bill_fields
 from amv_core.amv_selling.customer import ensure_customer_field
 from amv_core.amv_selling.quotation import ensure_set_fields
 from amv_core.amv_selling.quotation_print import ensure_quotation_print
+from amv_core.amv_stock.changes import ensure_places
 
 APP = "amv_core"
 
@@ -30,6 +31,7 @@ STEPS = (
 	("Modules", ensure_modules),
 	("Customer approval", ensure_customer_field),  # first: the list "Customers to approve" filters by this field
 	("Purchase bills", ensure_bill_fields),  # before the list "Purchase bills to approve", which filters by a field of it
+	("Stock locations", ensure_places),
 	("AI Access + Approvals", seed_and_apply),
 	("Quotation print layout", ensure_quotation_print),
 	("Quotation page", ensure_set_fields),

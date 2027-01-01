@@ -36,6 +36,18 @@ def records_of(items):
 	return {r["item"]: r for r in _read({"item": ("in", list(items) or [""])}).values()}
 
 
+def records_by_id(ids):
+	return _read({"name": ("in", list(ids) or [""])})
+
+
+def owners_of(part):
+	"""The products that name this part in their links."""
+	out = {}
+	for key in ("lantav_needs", "lantav_goes_with", "lantav_optional"):
+		out.update(_read({key: ("like", f"%{part}%")}))
+	return out
+
+
 def accessories_of(product_names):
 	"""The products that may name one of these as "Accessory for"."""
 	out = {}

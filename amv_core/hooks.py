@@ -48,6 +48,7 @@ doctype_js = {
 	"Customer": "public/js/selling/customer.js",  # 0.6.0: Approve / Reject
 	"Quotation": [f"public/js/selling/{x}.js" for x in ("product_rows", "product_steps", "print_sheet", "papers", "quotation_page", "curations", "options", "versions", "preview")],  # 0.6.0: our quotation page; the tab Preview
 	"Purchase Invoice": ["public/js/buying/bill_page.js", "public/js/buying/bill_form.js"],  # 0.6.0: the supplier's bill, Approve / Send back
+	"AMV Stock Change": ["public/js/stock/look.js", "public/js/stock/change_form.js"],  # 0.6.0: now and after, Approve / Send back
 }
 _approval_lists = ["public/js/ai_approvals/keep_plain.js", "public/js/selling/approval_lists.js"]
 doctype_list_js = {
@@ -56,7 +57,10 @@ doctype_list_js = {
 	"Sales Order": _approval_lists,
 	"Sales Invoice": _approval_lists,
 	"Purchase Invoice": ["public/js/ai_approvals/keep_plain.js", "public/js/buying/approval_lists.js"],
+	"AMV Stock Change": ["public/js/ai_approvals/keep_plain.js", "public/js/stock/approval_lists.js"],
 }
+# a module without an icon: its pages and records open inside ERPNext's own menu (Frappe's own setting)
+code_only_modules = {"AMV Stock": "Stock"}
 
 # Approvals: what waits for the owner stands in each module's own folder; amv_ai_approvals draws it
 jinja = {"methods": [  # for the print layouts Lantav Quotation, Our Copy, To Be Confirmed and Estimate
@@ -70,7 +74,7 @@ jinja = {"methods": [  # for the print layouts Lantav Quotation, Our Copy, To Be
 	"amv_core.amv_selling.print_files.amv_print_font",
 ]}
 
-amv_approval_areas = ["amv_core.amv_selling.approvals.SELLING", "amv_core.amv_buying.approvals.BUYING"]
+amv_approval_areas = ["amv_core.amv_selling.approvals.SELLING", "amv_core.amv_buying.approvals.BUYING", "amv_core.amv_stock.approvals.STOCK"]
 amv_approval_blocks = ["amv_core.amv_products.approvals.products_block"]
 # doctype_js = {"doctype" : "public/js/doctype.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
@@ -197,6 +201,9 @@ doc_events = {
 		"before_cancel": "amv_core.amv_buying.bill.keep_from_ai",
 		"on_trash": "amv_core.amv_buying.bill.keep_from_ai",
 		"before_rename": "amv_core.amv_buying.bill.keep_from_ai",
+	},
+	"Stock Entry": {
+		"before_cancel": "amv_core.amv_stock.changes.keep_entry",
 	},
 }
 

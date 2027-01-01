@@ -1,0 +1,52 @@
+// The look and the small helpers shared by New arrivals, Inventory and the form of a stock change. Draws only; every rule is on the server (amv_stock).
+window.amv_stock = window.amv_stock || {};
+Object.assign(window.amv_stock, {
+	esc: (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]),
+	inr: (v) => Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+	day: (v) => String(v || "").split("-").reverse().join("-"),
+	title: (x) => `${amv_stock.esc(x.name)}${x.colour ? `<span class="as-m"> &middot; ${amv_stock.esc(x.colour)}</span>` : ""}`,
+	pieces: (n) => `${n} ${n === 1 ? "piece" : "pieces"}`,
+	options: (list, chosen, first) =>
+		(first ? `<option value="">${amv_stock.esc(first)}</option>` : "") +
+		list.map((x) => `<option${x === chosen ? " selected" : ""}>${amv_stock.esc(x)}</option>`).join(""),
+	style: `<style>
+		.as { font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; color: var(--text-color, #1c1c1c); padding: 15px; }
+		.as h2 { font-size: 16px; font-weight: 600; margin: 34px 0 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+		.as h2 select { margin-left: auto; font-weight: 400; }
+		.as h2:first-child { margin-top: 0; }
+		.as-m, .as small { color: var(--text-muted, #6f6f6f); font-weight: 400; }
+		.as small { display: block; font-size: 12px; }
+		.as-x { overflow-x: auto; }
+		.as table { width: 100%; border-collapse: collapse; }
+		.as th { font-size: 12px; font-weight: 400; color: var(--text-muted, #6f6f6f); text-align: right; vertical-align: bottom; padding: 0 0 8px 12px; }
+		.as td { text-align: right; vertical-align: top; padding: 11px 0 11px 12px; border-top: 1px solid var(--border-color, #e7e5e1); white-space: nowrap; }
+		.as th:first-child, .as td:first-child { text-align: left; padding-left: 0; white-space: normal; }
+		.as th.l, .as td.l { text-align: left; }
+		.as select, .as input[type=number] { border: 1px solid var(--border-color, #e7e5e1); border-radius: 6px; background: var(--control-bg, #fff); color: inherit; font: inherit; font-size: 13px; padding: 4px 8px; max-width: 100%; }
+		.as input[type=number] { width: 58px; text-align: right; }
+		.as button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+		.as .as-b { border: 1px solid var(--border-color, #e7e5e1); border-radius: 6px; padding: 4px 12px; font-size: 13px; background: var(--control-bg, #fff); text-align: center; }
+		.as .as-b.main { background: var(--text-color, #1c1c1c); border-color: var(--text-color, #1c1c1c); color: var(--bg-color, #fff); }
+		.as button:disabled { opacity: .35; cursor: default; }
+		.as button:focus-visible, .as select:focus-visible, .as input:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+		.as .as-o { display: block; width: 100%; padding-left: 18px; text-indent: -18px; }
+		.as .as-o::before { content: "+"; display: inline-block; width: 18px; text-indent: 0; color: var(--text-muted, #6f6f6f); }
+		.as .as-o[aria-expanded=true]::before { content: "\\2013"; }
+		.as tr.as-d > td { border-top: 0; padding: 0 0 22px 18px; white-space: normal; text-align: left; }
+		.as .as-d table { font-size: 13px; }
+		.as .as-d td { padding-top: 8px; padding-bottom: 8px; }
+		.as .as-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 14px; }
+		.as .as-note { color: #8a5300; font-size: 13px; margin: 0 0 10px; }
+		.as .as-split { display: inline-grid; grid-template-columns: auto auto; gap: 4px 8px; align-items: center; margin-top: 6px; font-size: 13px; }
+		.as .as-none { color: var(--text-muted, #6f6f6f); margin: 24px 0; }
+		.as .as-top { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; align-items: center; }
+		.as .as-pill { border: 1px solid var(--border-color, #e7e5e1); border-radius: 99px; padding: 5px 15px; color: var(--text-muted, #6f6f6f); }
+		.as .as-pill[aria-pressed=true] { background: var(--text-color, #1c1c1c); border-color: var(--text-color, #1c1c1c); color: var(--bg-color, #fff); }
+		.as tr.as-g td { border: 0; font-size: 12px; color: var(--text-muted, #6f6f6f); padding: 24px 0 6px; }
+		.as tr.as-t td { font-weight: 600; }
+		.as .as-av { font-weight: 600; }
+		.as .as-foot { display: flex; flex-wrap: wrap; gap: 10px 36px; margin-top: 30px; border-top: 1px solid var(--text-color, #1c1c1c); padding-top: 14px; }
+		.as .as-foot span { display: block; font-size: 12px; color: var(--text-muted, #6f6f6f); }
+		.as .as-foot b { font-weight: 600; font-size: 16px; }
+	</style>`,
+});
