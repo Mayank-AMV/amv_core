@@ -22,7 +22,7 @@ window.amv_bill_page = (() => {
 		.amv-bill table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 		.amv-bill th { font-size: 12px; font-weight: 400; color: var(--grey); text-align: right; vertical-align: bottom; padding: 0 0 8px 9px; border-bottom: 1px solid var(--line); }
 		.amv-bill td { text-align: right; vertical-align: top; padding: 12px 0 12px 9px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-		.amv-bill .lines { min-width: 900px; }
+		.amv-bill .lines { min-width: 790px; }
 		.amv-bill .lines :is(th, td):nth-child(-n+2) { text-align: left; white-space: normal; }
 		.amv-bill :is(th, td):first-child { padding-left: 0; }
 		.amv-bill .lines td:first-child { width: 24%; }
@@ -51,6 +51,8 @@ window.amv_bill_page = (() => {
 		.amv-bill .decide .yes { background: var(--ink); border-color: var(--ink); color: #fff; }
 		.amv-bill .decide button:disabled { color: #a5a29c; background: #fff; border-color: #cfccc6; cursor: default; }
 		.amv-bill .decide input { flex: 1 1 220px; padding: 6px 10px; }
+		@container (max-width: 1000px) { .amv-bill .lines { font-size: 11.5px; } .amv-bill .lines th { font-size: 11px; } .amv-bill .lines .l { font-size: 10.5px; } .amv-bill .lines .off { font-size: 13.5px; }
+			.amv-bill .lines :is(th, td):not(:first-child) { padding-left: 7px; } .amv-bill .lines td:first-child { width: 21%; } .amv-bill .lines td:nth-child(2) { width: 13%; } }
 		@container (max-width: 700px) { .amv-bill h3 { font-size: 17px; } .amv-bill .sum { width: 100%; } }`;
 
 	const packets = (x) => {
