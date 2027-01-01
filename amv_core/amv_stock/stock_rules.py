@@ -129,34 +129,20 @@ def _all_colours(rows, recs):
 	return ", ".join(" + ".join(said[key]) + word for key, word in (("doors", " doors"), ("body", " body")) if said[key]) or " + ".join(said["colour"])
 
 
-SECTION_TYPES = (("dresser", "Dresser"), ("chest of drawers", "Chest of drawers"), ("display unit", "Display and storage unit"))  # by the name of the section
-
-
-def _types(rec):
-	"""The main product type of a modular range with several of them ("Wardrobe" of Kreation X3), else "": the range "Upmods Sofas" says itself what it is."""
-	noun = (rec.get("category") or "").split(" ")[0].removesuffix("s")
-	return "" if noun.lower() in rec["product"].lower() else noun
-
-
-def range_name(product, recs):
-	"""A modular range: "Kreation X3" has several product types, which stand over its sections; "Upmods sofa" is called so by the feed."""
-	mine = [r for r in recs.values() if r["product"] == product]
-	if any(r["kind"] == parts.MODULAR and _types(r) for r in mine):
-		return product
-	return next((r["words"][k] for k in ("range", "noun") for r in mine if (r.get("words") or {}).get(k)), product)
+def _word(rec, key):
+	return (rec.get("words") or {}).get(key) or ""
 
 
 def about_section(made, recs):
-	"""{section, section_type, unit}: its name, its product type under the range, and is it a main unit (stands alone) or an add-on (joined to another)."""
-	first, name = recs[made["sections"][0][0]], section_of(made, recs)
-	main, part = _types(first), (first.get("words") or {}).get("part") or ""
-	return {"section": name, "section_type": main and next((t for word, t in SECTION_TYPES if word in name.lower()), main),
-	        "unit": next((u for u in ("Main", "Add-on") if part.startswith(f"{u} body")), "")}
+	"""{section, section_type, unit} in the words of AMV Products: its name, its product type, and is it a main unit (stands alone) or an add-on."""
+	first = recs[made["sections"][0][0]]
+	return {"section": section_of(made, recs), "section_type": _word(first, "product_type"), "unit": _word(first, "unit")}
 
 
 def _in_range(rec, about):
-	"""The order under a range: its main product type first, main units before add-ons."""
-	return (about["section_type"] != _types(rec), about["section_type"], about["unit"] == "Add-on", about["section"])
+	"""The order under a range: the product type its category is called after first, parts and accessories last; main units before add-ons."""
+	kind = about["section_type"]
+	return (not kind, not (rec.get("category") or "").startswith(kind), kind, about["unit"] == "Add-on", about["section"])
 
 
 def section_of(made, recs):
@@ -334,7 +320,7 @@ class _Arrivals:
 				about = sorted(((about_section(m, self.recs), m) for m in made), key=lambda x: _in_range(self.recs[x[1]["sections"][0][0]], x[0]))
 				sections = [m["sections"][0] for _a, m in about]
 				self._add("make", sections, 1, modular=1, sections=[{"ids": m["sections"][0], "name": a["section"], **a, "colour": describe(m, self.recs)["colour"]} for a, m in about], check=check, added=chosen)
-				self.out[-1]["name"] = range_name(product, self.recs)
+				self.out[-1]["name"] = product  # as in the product list of Selling
 			for ids, missing in lacking:
 				self._add("wait", [ids], 1, modular=1, missing=missing)
 				self.out[-1]["name"] = describe({"modular": 1, "sections": [ids]}, self.recs, whole=True)["name"]
@@ -490,7 +476,7 @@ def inventory(have, rates, sets, made_of, recs, mrp, gst):
 			line = lines[key] = {"key": key, "made": made, **describe(made, recs), **{k: first.get(k) or "" for k in ("brand", "division", "category", "type")},
 			                     "set": int(not is_single(made)), "part": int(is_single(made) and parts.is_part(first)), "range": "", "places": {}, "mrp": 0, "parts": []}
 			if first["kind"] == parts.MODULAR:
-				line.update({"range": first["product"], "range_name": range_name(first["product"], recs), **about_section(made, recs)})
+				line.update({"range": first["product"], **about_section(made, recs)})
 			fitted = extras_in(made, recs)
 			line["extras"] = [{"id": i, "name": parts.without_colour(recs[i]["name"], recs[i]["colour"])} for i in fitted]
 			line["undo"] = int(len(made["sections"][0]) - len(fitted) > 1)  # a product of one code with its accessory is not taken apart, the accessory is removed

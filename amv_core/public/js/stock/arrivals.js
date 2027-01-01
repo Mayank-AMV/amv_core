@@ -47,7 +47,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		const k = id(r), set = r.parts.length > 1 || r.made.modular;
 		const check = (r.check || []).length ? `<p class="as-note">Please check: by the product records these parts do not belong to a section here: ${r.check.map(esc).join(", ")}.</p>` : "";
 		const sections = r.made.modular
-			? `<div class="as-sections">${r.sections[0].section_type ? "" : "<small>Sections</small>"}${r.sections.map((s, n) => `${new_type(r.sections, n) && `<small>${new_type(r.sections, n)}</small>`}<label><input type="checkbox" data-tick="${esc(k)}" data-n="${n}"${(state.off[k] || {})[n] ? "" : " checked"}> ${section(s, s.name)}</label>`).join("")}</div>`
+			? `<div class="as-sections">${r.sections.some((s) => s.section_type) ? "" : "<small>Sections</small>"}${r.sections.map((s, n) => `${new_type(r.sections, n) && `<small>${new_type(r.sections, n)}</small>`}<label><input type="checkbox" data-tick="${esc(k)}" data-n="${n}"${(state.off[k] || {})[n] ? "" : " checked"}> ${section(s, s.name)}</label>`).join("")}</div>`
 			: "";
 		const added = (r.added || []).map((a) => `<button class="as-b" data-do="drop" data-key="${esc(k)}" data-part="${esc(a.id)}" data-main="${esc(a.main)}">Without ${esc(a.name)}</button>`).join("");
 		const keep = set ? `<div class="as-act">${added}<button class="as-b" data-do="parts" data-key="${esc(k)}"${ready(r) && data.may_act ? "" : " disabled"}>Keep as parts</button></div>` : "";

@@ -7,7 +7,11 @@ Object.assign(window.amv_stock, {
 	title: (x) => `${amv_stock.esc(x.name)}${x.colour ? `<span class="as-m"> &middot; ${amv_stock.esc(x.colour)}</span>` : ""}`,
 	// a section under its range: "Dresser 1, 45W x 58D, 258H · Add-on · Magnolia doors"; over the first one of a product type stands that type
 	section: (s, name) => amv_stock.title({ name, colour: [s.unit, s.colour].filter(Boolean).join(" \u00b7 ") }),
-	new_type: (list, n) => (list[n].section_type && (!n || list[n - 1].section_type !== list[n].section_type) ? amv_stock.esc(list[n].section_type) : ""),
+	new_type: (list, n) => {
+		if (!list.some((s) => s.section_type)) return "";
+		const type = (s) => s.section_type || ((s.fits || []).length ? "Accessories" : "Parts");
+		return !n || type(list[n - 1]) !== type(list[n]) ? amv_stock.esc(type(list[n])) : "";
+	},
 	// the brand, and under it the division with its category
 	brand: (x) => `<td class="l as-brand">${amv_stock.esc(x.brand)}<small>${amv_stock.esc(x.division)}${x.category ? ` (${amv_stock.esc(x.category)})` : ""}</small></td>`,
 	pieces: (n) => `${n} ${n === 1 ? "piece" : "pieces"}`,
