@@ -127,6 +127,33 @@ class TestDraft(BillTest):
 	def test_received_before_the_bill(self):
 		self.refused("cannot be received before", self.draft, lantav_received_on="2026-11-27")
 
+	def terms(self, days):
+		name = f"ZZ AMV test {days} days"
+		frappe.get_doc({"doctype": "Payment Terms Template", "template_name": name, "terms": [
+			{"invoice_portion": 100, "due_date_based_on": "Day(s) after invoice date", "credit_days": days}]}).insert(ignore_permissions=True)
+		return name
+
+	def test_payment_terms_of_the_supplier(self):
+		frappe.db.set_value("Supplier", self.supplier, "payment_terms", self.terms(15))
+		doc = self.draft(lantav_received_on="2026-12-20")  # the goods came after the due date: it still counts from the bill
+		self.assertEqual((str(doc.due_date), str(doc.posting_date), len(doc.payment_schedule)), ("2026-12-13", "2026-12-20", 1))
+		self.assertEqual(bill.bill_view(doc.name)["look"], [])
+
+	def test_this_bill_has_its_own_terms(self):
+		frappe.db.set_value("Supplier", self.supplier, "payment_terms", self.terms(15))
+		doc = self.draft(payment_terms_template=self.terms(30))
+		self.assertEqual(str(doc.due_date), "2026-12-28")
+		self.assertIn("Payment terms: usually ZZ AMV test 15 days", bill.bill_view(doc.name)["look"][0])
+
+	def test_pay_later(self):
+		doc = self.draft()
+		self.assertEqual(doc.allocate_advances_automatically, 1)
+		doc.update({"allocate_advances_automatically": 0, "advances": []})
+		doc.save()
+		doc.reload()
+		self.assertEqual((doc.allocate_advances_automatically, doc.total_advance, doc.outstanding_amount), (0, 0, 296.30))
+		self.assertEqual((bill.bill_view(doc.name)["foot"]["paid"], bill.bill_view(doc.name)["foot"]["to_pay"]), (0, 296.30))
+
 	def test_other_bills_stay_erpnexts_own(self):
 		own = [{"item_code": CODE, "qty": 1, "rate": 50.50, "warehouse": receiving_place(self.company.name)}] * 2
 		doc = self.draft(*own, user="Administrator")
@@ -189,7 +216,7 @@ class TestDecision(BillTest):
 		doc = self.pdf(self.draft(line(lantav_bill_hsn=OTHER_HSN)))
 		v = bill.bill_view(doc.name)
 		self.assertEqual((v["waiting"], v["may_decide"], v["stop"], v["foot"]["total"], v["foot"]["gst_rate"]), (True, True, [], 296.30, 18))
-		self.assertIn(["HSN of ZZ AMV test bench", HSN, f"{OTHER_HSN}, as on the bill"], v["changes"])
+		self.assertIn(["HSN of ZZ AMV test bench", HSN, f"{OTHER_HSN}, as on the bill"], dict(v["changes"])["Product data"])
 		frappe.set_user(ai_user())
 		self.assertTrue(bill.by_ai())
 		if bill.MONEY_ROLES & set(frappe.get_roles()):

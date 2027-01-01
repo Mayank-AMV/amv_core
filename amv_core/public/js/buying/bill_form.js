@@ -23,6 +23,10 @@ frappe.ui.form.on("Purchase Invoice", {
 			received(date) {
 				frm.set_value("lantav_received_on", date).then(() => frm.save());
 			},
+			settle(from_advance) {
+				if (!from_advance) frm.clear_table("advances");
+				frm.set_value("allocate_advances_automatically", from_advance ? 1 : 0).then(() => frm.save());
+			},
 			approve() {
 				if (frm.is_dirty()) return frappe.msgprint(__("Save the bill first, then look at it once more."));
 				frappe.confirm(__("Approve bill {0}? It is booked, and its pieces come to New arrivals.", [frappe.utils.escape_html(frm.doc.bill_no)]), () => call("approve"));

@@ -52,7 +52,9 @@ def prepare(doc, method=None):
 	place = receiving_place(doc.company)
 	if not place:
 		frappe.throw(f"The place {NEW_ARRIVALS} is missing for {doc.company}. It is made by the next update of the app.")
-	doc.update({"update_stock": 1, "set_warehouse": place, "disable_rounded_total": 1, "ignore_pricing_rule": 1, "allocate_advances_automatically": 1})
+	doc.update({"update_stock": 1, "set_warehouse": place, "disable_rounded_total": 1, "ignore_pricing_rule": 1})
+	if doc.is_new():
+		doc.allocate_advances_automatically = 1  # ERPNext's own switch; on the page the owner can choose Pay later
 	problems = []
 	prices = price_rows([r.item_code for r in doc.items])
 	listed = set(frappe.get_all(PRODUCT, filters={"item": ("in", [r.item_code for r in doc.items])}, pluck="item"))
@@ -111,8 +113,6 @@ def _check_dates_and_number(doc):
 		frappe.throw("The goods cannot be received before the date of the bill.")
 	# the goods enter the stock, and the GST is claimed, in the month they arrived
 	doc.update({"set_posting_time": 1, "posting_date": doc.lantav_received_on})
-	if doc.due_date and getdate(doc.due_date) < getdate(doc.posting_date):
-		doc.update({"due_date": doc.posting_date, "payment_schedule": []})
 
 
 def finish(doc, method=None):
@@ -221,11 +221,19 @@ def bill_view(name):
 	                          pluck="unallocated_amount", limit_page_length=0))
 	older = 0
 	if not doc.docstatus:
-		drafts = frappe.get_all(BILL, filters={"supplier": doc.supplier, "company": doc.company, "docstatus": 0, "lantav_bill_total": (">", 0), "name": ("!=", name)},
+		drafts = frappe.get_all(BILL, filters={"supplier": doc.supplier, "company": doc.company, "docstatus": 0, "lantav_bill_total": (">", 0), "allocate_advances_automatically": 1, "name": ("!=", name)},
 		                        fields=["bill_date", "bill_no", "lantav_bill_total"], limit_page_length=0)
 		older = sum(flt(d.lantav_bill_total) for d in drafts if (str(d.bill_date), d.bill_no) < (str(doc.bill_date), doc.bill_no))
-	return {**view(doc.as_dict(), [r.as_dict() for r in doc.items], free, older, _hsn_changes(doc) if not doc.docstatus else ()),
+	return {**view(doc.as_dict(), [r.as_dict() for r in doc.items], free, older, _hsn_changes(doc) if not doc.docstatus else (), _other_terms(doc) if not doc.docstatus else ()),
 	        "may_decide": "System Manager" in frappe.get_roles() and not by_ai(), "modified": str(doc.modified)}
+
+
+def _other_terms(doc):
+	"""The supplier's usual payment terms count unless the order or the bill has its own; that is said before the approval."""
+	usual = frappe.db.get_value("Supplier", doc.supplier, "payment_terms")
+	if usual and usual != doc.payment_terms_template:
+		return [f"Payment terms: usually {usual}, on this bill {doc.payment_terms_template or 'its own due date'}"]
+	return []
 
 
 def _hsn_changes(doc):

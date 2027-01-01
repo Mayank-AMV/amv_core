@@ -35,7 +35,13 @@ window.amv_bill_page = (() => {
 		.amv-bill summary::after { content: " +"; }
 		.amv-bill details[open] summary::after { content: " \\2013"; }
 		.amv-bill .end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 24px; margin-top: 20px; }
-		.amv-bill .end .facts { flex: 1 1 340px; margin: 0; align-content: flex-start; }
+		.amv-bill .groups { flex: 1 1 340px; }
+		.amv-bill .group { margin-bottom: 18px; }
+		.amv-bill .group .facts { margin: 0; }
+		.amv-bill h4, .amv-bill .after th[scope="rowgroup"] { font-size: 13px; font-weight: 600; color: var(--ink); }
+		.amv-bill h4 { margin: 0 0 6px; }
+		.amv-bill .after th[scope="rowgroup"] { padding-top: 16px; }
+		.amv-bill select { border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); padding: 3px 8px; font-size: 13px; }
 		.amv-bill .sum { width: 270px; font-size: 13px; }
 		.amv-bill .sum td { border: 0; padding: 4px 0; }
 		.amv-bill .sum td:first-child { text-align: left; color: var(--grey); }
@@ -56,8 +62,8 @@ window.amv_bill_page = (() => {
 		@container (max-width: 700px) { .amv-bill h3 { font-size: 17px; } .amv-bill .sum { width: 100%; } }`;
 
 	const packets = (x) => {
-		if (!x.packets) return small("No packet on the bill: tick by piece");
-		const words = `${x.packets} packet${x.packets > 1 ? "s" : ""}`;
+		if (!x.packets) return small("No package on the bill: tick by piece");
+		const words = `${x.packets} package${x.packets > 1 ? "s" : ""}`;
 		return x.packet_codes.length ? `<details><summary class="l">${words}</summary>${small(x.packet_codes.map(esc).join("<br>"))}</details>` : small(words);
 	};
 
@@ -76,6 +82,7 @@ window.amv_bill_page = (() => {
 		<td class="cost">${money(x.cost)}${x.qty > 1 ? small(`${money(x.each)} each`) : ""}</td>
 		<td>${money(x.gst)}${small(percent(x.gst_rate))}</td><td>${money(x.total)}</td></tr>`;
 
+	const group = (name, facts) => `<div class="group"><h4>${name}</h4><div class="facts">${facts}</div></div>`;
 	const fact = (label, value) => `<div><span class="l">${label}</span>${value}</div>`;
 
 	// v: the answer of bill_view.py
@@ -84,6 +91,7 @@ window.amv_bill_page = (() => {
 		const half = f.taxes.length && f.gst_rate ? ` ${percent(f.gst_rate / f.taxes.length)}` : "";
 		const pdf = v.pdf ? `<a href="${esc(encodeURI(v.pdf))}" target="_blank" rel="noopener">Open PDF</a>` : `<span class="todo">Missing</span>`;
 		const received = v.draft ? `<input type="date" class="received" value="${esc(v.received_on)}" min="${esc(v.bill_date)}" aria-label="Date received">` : day(v.received_on);
+		const choice = `<select class="settle" aria-label="Settlement"><option value="1" ${f.from_advance ? "selected" : ""}>From the advance</option><option value="0" ${f.from_advance ? "" : "selected"}>Pay later</option></select>`;
 		return `<style>${STYLE}</style><div class="amv-bill">
 			<h3>${esc(v.bill_no)}</h3>
 			${v.sent_back ? `<p class="todo">Sent back: ${esc(v.sent_back)}</p>` : ""}
@@ -91,22 +99,26 @@ window.amv_bill_page = (() => {
 				${fact("E-invoice number (IRN)", v.irn ? `<span title="${esc(v.irn)}">${esc(v.irn.slice(0, 12))}…</span>` : none)}${fact("Date received", received)}</div>
 			<div class="wide"><table class="lines"><thead><tr><th>Item</th><th>Product /<br>accessory / part of</th><th>MRP<br>each</th><th>CPL<br>each</th><th>Dealer<br>price each</th>
 				<th>Discount<br>off CPL</th><th>Qty</th><th>Cost<br>excl. GST</th><th>GST</th><th>Total<br>with GST</th></tr></thead><tbody>${v.lines.map(line).join("")}</tbody></table></div>
-			<div class="end"><div class="facts">${fact("Packets", f.packets)}${fact("Discount off CPL", f.off_cpl === null ? none : `${f.off_cpl.toFixed(2)}%`)}${fact("Paid from the advance", money(f.paid))}
-				${fact("Still to pay", money(f.to_pay))}${fact("Advance left", money(f.advance_left))}</div>
+			<div class="end"><div class="groups">
+				${group("Goods", fact("Packages", f.packages) + fact("Pieces", short(f.pieces)) + (f.weight ? fact("Weight", `${short(f.weight)} kg`) : ""))}
+				${group("Purchase price", fact("List price (CPL)", f.list_price === null ? none : money(f.list_price)) + fact("Discount off CPL", f.off_cpl === null ? none : `${f.off_cpl.toFixed(2)}%`))}
+				${group("Payment", (v.draft ? fact("Settlement", choice) : "") + fact("Paid from the advance", money(f.paid)) + fact("Balance payable", money(f.to_pay)) + (f.terms ? fact("Payment terms", esc(f.terms)) : "")
+					+ f.due.filter(([d]) => d).map(([d, amount]) => fact(f.due.length > 1 ? `Due ${day(d)}` : "Due date", f.due.length > 1 ? money(amount) : day(d))).join(""))}</div>
 				<table class="sum"><tbody><tr><td>Cost excl. GST</td><td>${money(f.cost)}</td></tr>${f.taxes.map(([name, amount]) => `<tr><td>${esc(name)}${half}</td><td>${money(amount)}</td></tr>`).join("")}
 				<tr class="big"><td>Bill total</td><td>₹${money(f.total)}</td></tr></tbody></table></div>
 			${v.waiting ? `<p class="checked">Checked by the AI: ${v.checks.map(esc).join(" · ")}</p>` : ""}
 			${[...v.look, ...(v.waiting ? v.stop : [])].length ? `<ul class="look">${[...v.look, ...(v.waiting ? v.stop : [])].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-			${v.changes.length ? `<table class="after"><thead><tr><th>What changes</th><th>Now</th><th>After your approval</th></tr></thead><tbody>${v.changes.map((c) => `<tr>${c.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : ""}
+			${v.changes.length ? `<table class="after"><thead><tr><th>Effect of approval</th><th>Current</th><th>After approval</th></tr></thead>${v.changes.map(([name, rows]) => `<tbody><tr><th colspan="3" scope="rowgroup">${esc(name)}</th></tr>${rows.map((c) => `<tr>${c.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody>`).join("")}</table>` : ""}
 			${v.waiting && v.may_decide ? `<div class="decide"><button type="button" class="yes" ${v.stop.length ? "disabled" : ""}>Approve</button><button type="button" class="back">Send back</button>
 				<input class="why" hidden aria-label="Reason" placeholder="What should be corrected?"></div>` : ""}</div>`;
 	};
 
-	// on: {approve(), send_back(reason), received(date)}
+	// on: {approve(), send_back(reason), received(date), settle(from the advance?)}
 	const draw = (place, v, on) => {
 		place.innerHTML = html(v);
 		const at = (what) => place.querySelector(what);
 		at(".received")?.addEventListener("change", (e) => on.received(e.target.value));
+		at(".settle")?.addEventListener("change", (e) => on.settle(e.target.value === "1"));
 		const why = at(".why"), back = at(".back");
 		if (!why) return;
 		at(".yes").addEventListener("click", () => on.approve());

@@ -61,7 +61,9 @@ modules use live in a shared module. One version number for the whole app (the G
   price list since; the print says Version 2, 3 and so on. Not possible once an order was made from it.
 
 ### Module AMV Buying (new): a supplier's bill on ERPNext's own Purchase Invoice
-- The bill stands on the form as one page: item, product, MRP, CPL, dealer price, the three discounts, cost, GST and total of each line; packets with their codes; the advance; the original PDF.
+- The bill stands on the form as one page: item, product, MRP, CPL, dealer price, the three discounts, cost, GST and total of each line; packages with their codes; the original PDF.
+- Under the lines stand Goods, Purchase price and Payment; the effect of an approval is grouped: Accounting, GST (input tax credit by tax), Payment, Stock, Product data.
+- Settlement on the bill: from the advance, or pay later. Payment terms and due dates are ERPNext's own (supplier, order or bill); terms other than the supplier's usual ones are shown.
   ERPNext's own fields are folded away below it and open with one click.
 - Cost, GST and total equal the printed bill to the paisa, or nothing is saved. The app works out the GST line by line; one paisa of difference on a line is set to the bill's figure and noted.
   Only bills with a printed total are treated so; sales bills and other purchase invoices keep ERPNext's own sums, and no setting of the site is changed.

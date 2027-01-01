@@ -1,5 +1,7 @@
 """A purchase bill as the page shows it (public/js/buying/bill_page.js draws exactly this). No database, no Frappe - so it can be tested anywhere."""
 
+from decimal import Decimal
+
 from amv_core.amv_buying.bill_rules import GST, WAITING, dec, inr, paisa, percent_off
 
 NO_PDF = "The original bill (PDF) is missing. Without it there is no approval."
@@ -28,41 +30,75 @@ def advance(total, free, older):
 	return float(paid), float(dec(total) - paid), float(before - paid)
 
 
-def view(bill, rows, free=0, older=0, hsn_changes=()):
-	"""bill and rows: the fields of the record. free = what is left of the advances; hsn_changes = [(item, HSN now, HSN on the bill)]."""
+def due(to_pay, schedule):
+	"""[[date, amount]]: what is left to pay over ERPNext's own payment schedule; the last part takes the paise that are over."""
+	parts = [(str(s.get("due_date") or ""), dec(s.get("invoice_portion"))) for s in schedule or [] if dec(s.get("invoice_portion"))]
+	left, out = dec(to_pay), []
+	if left <= 0:
+		return []
+	for n, (on, portion) in enumerate(parts):
+		amount = left if n == len(parts) - 1 else paisa(dec(to_pay) * portion / 100)
+		out.append([on, float(amount)])
+		left -= amount
+	return out or [["", float(left)]]
+
+
+def day(value):
+	return "-".join(reversed(str(value or "").split("-")))
+
+
+def effects(pieces, cost, taxes, paid, before, dues, hsn_changes):
+	"""What the approval does, by kind: [[group, [[what, now, after]]]]."""
+	payment = [["Advance with the supplier", inr(before), inr(dec(before) - dec(paid))]] if before or paid else []
+	payment += [[f"Payable by {day(d)}" if d else "Payable", "–", inr(amount)] for d, amount in dues]
+	gst = [["Input tax credit (ITC)", "–", inr(sum(dec(amount) for _tax, amount in taxes))], *([f"of which {tax}", "–", inr(amount)] for tax, amount in taxes)]
+	groups = [
+		["Accounting", [["Purchase invoice", "Draft", "Booked"]]],
+		["GST", gst],
+		["Payment", payment],
+		["Stock", [["Pieces in New arrivals", "–", f"+ {pieces:g}"], ["Stock value", "–", f"+ {inr(cost)}"]]],
+		["Product data", [[f"HSN of {item}", now or "None", f"{new}, as on the bill"] for item, now, new in hsn_changes]],
+	]
+	return [g for g in groups if g[1]]
+
+
+def view(bill, rows, free=0, older=0, hsn_changes=(), notes=()):
+	"""bill and rows: the fields of the record. free = what is left of the advances; hsn_changes = [(item, HSN now, HSN on the bill)]; notes = more to look at."""
 	lines = [line_view(r) for r in rows]
 	draft = not bill.get("docstatus")
 	total = bill["lantav_bill_total"]
-	if draft:
+	from_advance = bool(bill.get("allocate_advances_automatically", 1))
+	if draft and from_advance:
 		paid, to_pay, left = advance(total, free, older)
+	elif draft:  # Pay later, or one advance chosen by hand in ERPNext's own table
+		paid = float(bill.get("total_advance") or 0)
+		to_pay, left = float(dec(total) - dec(paid)), float(dec(free) - dec(paid))
 	else:
 		paid, to_pay, left = float(bill.get("total_advance") or 0), float(bill.get("outstanding_amount") or 0), float(free or 0)
 	with_cpl = [x for x in lines if x["cpl"]]
 	pieces = sum(x["qty"] for x in lines)
 	rates = sorted({x["gst_rate"] for x in lines})
 	waiting = draft and bill.get("lantav_approval") == WAITING
+	taxes = [[t.upper(), float(bill[f"lantav_bill_{t}"])] for t in GST if bill.get(f"lantav_bill_{t}")]
+	dues = due(to_pay, bill.get("payment_schedule"))
+	list_price = sum((dec(x["cpl"]) * dec(x["qty"]) for x in with_cpl), Decimal(0))
 	return {
 		"bill_no": bill.get("bill_no") or "", "bill_date": str(bill.get("bill_date") or ""), "supplier": bill.get("supplier_name") or bill.get("supplier") or "",
 		"orders": list(dict.fromkeys(x["order"] for x in lines if x["order"])), "pdf": bill.get("lantav_bill_pdf") or "", "irn": bill.get("lantav_irn") or "",
 		"received_on": str(bill.get("lantav_received_on") or bill.get("bill_date") or ""), "draft": draft, "waiting": waiting,
 		"approval": bill.get("lantav_approval") or "", "sent_back": bill.get("lantav_sent_back") or "", "lines": lines,
 		"foot": {
-			"packets": sum(x["packets"] for x in lines), "pieces": pieces,
-			"off_cpl": float(percent_off(sum(dec(x["cost"]) for x in with_cpl), sum(dec(x["cpl"]) * dec(x["qty"]) for x in with_cpl))) if with_cpl else None,
-			"paid": paid, "to_pay": to_pay, "advance_left": left,
+			"packages": sum(x["packets"] for x in lines), "pieces": pieces, "weight": float(sum(dec(r.get("lantav_weight")) for r in rows)),
+			"list_price": float(list_price) if with_cpl else None,
+			"off_cpl": float(percent_off(sum(dec(x["cost"]) for x in with_cpl), list_price)) if with_cpl else None,
+			"paid": paid, "to_pay": to_pay, "advance_left": left, "from_advance": from_advance, "terms": bill.get("payment_terms_template") or "", "due": dues,
 			"cost": float(bill["lantav_bill_cost"]), "total": float(total),
-			"taxes": [[t.upper(), float(bill[f"lantav_bill_{t}"])] for t in GST if bill.get(f"lantav_bill_{t}")],
+			"taxes": taxes,
 			"gst_rate": rates[0] if len(rates) == 1 else None,
 		},
 		# the first ones are true of every saved draft: bill.py refuses to save one that fails them
 		"checks": ["every line adds up", "total matches the bill", "GST is " + " and ".join(f"{r:g}%" for r in rates), "all codes known", "no price above the CPL"],
-		"look": [*filter(None, (bill.get("lantav_gst_note") or "").split("\n")), *(f"HSN of {item}: ours is {now or 'empty'}, the bill says {new}" for item, now, new in hsn_changes)],
+		"look": [*filter(None, (bill.get("lantav_gst_note") or "").split("\n")), *notes],
 		"stop": [] if bill.get("lantav_bill_pdf") else [NO_PDF],
-		"changes": [
-			["Bill", "Draft by the AI", "Booked"],
-			["New arrivals", "", f"{pieces:g} {'piece' if pieces == 1 else 'pieces'} to place"],
-			["GST to claim", "", inr(sum(x["gst"] for x in lines))],
-			["Advance", "", f"{inr(paid)} used"],
-			*([f"HSN of {item}", now or "none", f"{new}, as on the bill"] for item, now, new in hsn_changes),
-		] if waiting else [],
+		"changes": effects(pieces, bill["lantav_bill_cost"], taxes, paid, paid + left, dues, hsn_changes) if waiting else [],
 	}
