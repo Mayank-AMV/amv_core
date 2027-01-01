@@ -111,6 +111,9 @@ class TestView(unittest.TestCase):
 		taxes = [{"gst_tax_type": "cgst", "account_head": "Input Tax CGST - AMVL"}, {"gst_tax_type": "sgst", "account_head": "Input Tax SGST - AMVL"}]
 		v = view(bill(taxes=taxes, credit_to="Creditors - AMVL", payment_schedule=[{"due_date": "2026-12-13", "invoice_portion": 100}]), [row(expense_account="Stock In Hand - AMVL")],
 		         free=1000, advance_accounts=["Advances to Suppliers - AMVL"])
+		self.assertEqual((v["foot"]["advance_account"], v["foot"]["payable_account"], v["foot"]["payments"]), ("Advances to Suppliers", "Creditors", []))
+		paid = view(bill(advances=[{"reference_name": "PAY-1", "allocated_amount": 5}, {"reference_name": "PAY-2", "allocated_amount": 0}]), [row()], free=5000)
+		self.assertEqual(paid["foot"]["payments"], ["PAY-1"])
 		self.assertEqual([what for _group, rows in v["changes"] for what, _now, _after in rows],
 		                 ["Invoice", "Items", "Stock In Hand", "Input Tax CGST", "Input Tax SGST", "Total ITC", "Stock + GST", "Advances to Suppliers\n(S)", "Creditors · due 13-12-2026\n(S)"])
 

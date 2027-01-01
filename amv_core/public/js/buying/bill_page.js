@@ -91,7 +91,7 @@ window.amv_bill_page = (() => {
 		const half = f.taxes.length && f.gst_rate ? ` ${percent(f.gst_rate / f.taxes.length)}` : "";
 		const pdf = v.pdf ? `<a href="${esc(encodeURI(v.pdf))}" target="_blank" rel="noopener">Open PDF</a>` : `<span class="todo">Missing</span>`;
 		const received = v.draft ? `<input type="date" class="received" value="${esc(v.received_on)}" min="${esc(v.bill_date)}" aria-label="Date received">` : day(v.received_on);
-		const choice = `<select class="settle" aria-label="Settlement"><option value="1" ${f.from_advance ? "selected" : ""}>Advance</option><option value="0" ${f.from_advance ? "" : "selected"}>Pay later</option></select>`;
+		const choice = `<select class="settle" aria-label="Account"><option value="1" ${f.from_advance ? "selected" : ""}>${esc(f.advance_account)}</option><option value="0" ${f.from_advance ? "" : "selected"}>${esc(f.payable_account)} (pay later)</option></select>`;
 		return `<style>${STYLE}</style><div class="amv-bill">
 			<h3>${esc(v.bill_no)}</h3>
 			${v.sent_back ? `<p class="todo">Sent back: ${esc(v.sent_back)}</p>` : ""}
@@ -103,7 +103,7 @@ window.amv_bill_page = (() => {
 				<table class="sum"><tbody>${f.list_price === null ? "" : `<tr><td>CPL</td><td>${money(f.list_price)}</td></tr><tr><td>Discount ${f.off_cpl.toFixed(2)}%</td><td>− ${money(f.off_amount)}</td></tr>`}
 				<tr class="cost"><td>Cost</td><td>${money(f.cost)}</td></tr>${f.taxes.map(([name, amount]) => `<tr><td>${esc(name)}${half}</td><td>${money(amount)}</td></tr>`).join("")}
 				<tr class="big"><td>Total</td><td>₹${money(f.total)}</td></tr></tbody></table></div>
-			${group("Payment", (v.draft ? fact("Settlement", choice) : "") + fact("From advance", money(f.paid)) + fact("Payable", money(f.to_pay)) + (f.terms ? fact("Terms", esc(f.terms)) : "")
+			${group("Payment", (v.draft ? fact("Account", choice) : "") + fact("Supplier", esc(v.supplier)) + (f.payments.length ? fact("Payment entry", f.payments.map((p) => `<a href="/desk/payment-entry/${encodeURIComponent(p)}" target="_blank" rel="noopener">${esc(p)}</a>`).join(", ")) : "") + fact("From advance", money(f.paid)) + fact("Payable", money(f.to_pay)) + (f.terms ? fact("Terms", esc(f.terms)) : "")
 				+ f.due.filter(([d]) => d).map(([d, amount]) => fact(f.due.length > 1 ? `Due ${day(d)}` : "Due", f.due.length > 1 ? money(amount) : day(d))).join("") + fact("Advance left", money(f.advance_left)))}
 			${v.waiting ? `<p class="checked">Checked: ${v.checks.map(esc).join(" · ")}</p>` : ""}
 			${[...v.look, ...(v.waiting ? v.stop : [])].length ? `<ul class="look">${[...v.look, ...(v.waiting ? v.stop : [])].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
