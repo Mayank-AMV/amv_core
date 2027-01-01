@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from amv_core.amv_buying.bill_rules import GST, WAITING, dec, inr, paisa, percent_off
 
-NO_PDF = "The original bill (PDF) is missing. Without it there is no approval."
+NO_PDF = "PDF missing: no approval"
 
 
 def line_view(row):
@@ -49,15 +49,15 @@ def day(value):
 
 def effects(pieces, cost, taxes, paid, before, dues, hsn_changes):
 	"""What the approval does, by kind: [[group, [[what, now, after]]]]."""
-	payment = [["Advance with the supplier", inr(before), inr(dec(before) - dec(paid))]] if before or paid else []
-	payment += [[f"Payable by {day(d)}" if d else "Payable", "–", inr(amount)] for d, amount in dues]
-	gst = [["Input tax credit (ITC)", "–", inr(sum(dec(amount) for _tax, amount in taxes))], *([f"of which {tax}", "–", inr(amount)] for tax, amount in taxes)]
+	payment = [["Advance", inr(before), inr(dec(before) - dec(paid))]] if before or paid else []
+	payment += [[f"Due {day(d)}" if d else "Payable", "–", inr(amount)] for d, amount in dues]
+	gst = [*([tax, "–", inr(amount)] for tax, amount in taxes), ["Total ITC", "–", inr(sum(dec(amount) for _tax, amount in taxes))]]
 	groups = [
-		["Accounting", [["Purchase invoice", "Draft", "Booked"]]],
+		["Accounting", [["Invoice", "Draft", "Booked"]]],
 		["GST", gst],
 		["Payment", payment],
-		["Stock", [["Pieces in New arrivals", "–", f"+ {pieces:g}"], ["Stock value", "–", f"+ {inr(cost)}"]]],
-		["Product data", [[f"HSN of {item}", now or "None", f"{new}, as on the bill"] for item, now, new in hsn_changes]],
+		["Stock", [["Pieces", "–", f"+ {pieces:g}"], ["Value", "–", f"+ {inr(cost)}"]]],
+		["Product", [[f"HSN · {item}", now or "None", new] for item, now, new in hsn_changes]],
 	]
 	return [g for g in groups if g[1]]
 
@@ -97,7 +97,7 @@ def view(bill, rows, free=0, older=0, hsn_changes=(), notes=()):
 			"gst_rate": rates[0] if len(rates) == 1 else None,
 		},
 		# the first ones are true of every saved draft: bill.py refuses to save one that fails them
-		"checks": ["every line adds up", "total matches the bill", "GST is " + " and ".join(f"{r:g}%" for r in rates), "all codes known", "no price above the CPL"],
+		"checks": ["lines", "total", "GST " + " / ".join(f"{r:g}%" for r in rates), "codes", "prices"],
 		"look": [*filter(None, (bill.get("lantav_gst_note") or "").split("\n")), *notes],
 		"stop": [] if bill.get("lantav_bill_pdf") else [NO_PDF],
 		"changes": effects(pieces, bill["lantav_bill_cost"], taxes, paid, paid + left, dues, hsn_changes) if waiting else [],

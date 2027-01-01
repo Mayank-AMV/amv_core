@@ -96,14 +96,14 @@ class TestView(unittest.TestCase):
 		self.assertEqual((v["foot"]["pieces"], v["foot"]["packages"], v["foot"]["off_cpl"], v["foot"]["gst_rate"]), (2, 2, 22.5, 18))
 		self.assertEqual((v["lines"][0]["each"], v["lines"][0]["gst"], v["lines"][0]["packet_codes"]), (930, 334.8, ["B1", "B2"]))
 		self.assertEqual((v["stop"], v["orders"], [name for name, _rows in v["changes"]]), ([], ["W1"], ["Accounting", "GST", "Payment", "Stock"]))
-		self.assertEqual(dict(v["changes"])["GST"], [["Input tax credit (ITC)", "–", "334.80"], ["of which CGST", "–", "167.40"], ["of which SGST", "–", "167.40"]])
-		self.assertEqual(dict(v["changes"])["Payment"], [["Advance with the supplier", "5,000.00", "2,805.20"]])
+		self.assertEqual(dict(v["changes"])["GST"], [["CGST", "–", "167.40"], ["SGST", "–", "167.40"], ["Total ITC", "–", "334.80"]])
+		self.assertEqual(dict(v["changes"])["Payment"], [["Advance", "5,000.00", "2,805.20"]])
 		self.assertEqual(v["foot"]["advance_left"], 2805.2)
 
 	def test_without_pdf_no_approval_and_a_new_hsn_is_shown(self):
 		v = view(bill(lantav_bill_pdf=""), [row()], hsn_changes=[("Chair", "94036000", "94016100")])
 		self.assertEqual(v["stop"], [NO_PDF])
-		self.assertEqual(dict(v["changes"])["Product data"], [["HSN of Chair", "94036000", "94016100, as on the bill"]])
+		self.assertEqual(dict(v["changes"])["Product"], [["HSN · Chair", "94036000", "94016100"]])
 
 	def test_what_is_left_to_pay_has_its_dates(self):
 		half = [{"due_date": "2026-12-13", "invoice_portion": 50}, {"due_date": "2026-12-28", "invoice_portion": 50}]
@@ -113,7 +113,7 @@ class TestView(unittest.TestCase):
 	def test_pay_later_leaves_the_advance_alone(self):
 		v = view(bill(allocate_advances_automatically=0, payment_schedule=[{"due_date": "2026-12-13", "invoice_portion": 100}]), [row()], free=5000, notes=["Payment terms: x"])
 		self.assertEqual((v["foot"]["paid"], v["foot"]["to_pay"], v["foot"]["advance_left"], v["look"]), (0, 2194.8, 5000, ["Payment terms: x"]))
-		self.assertEqual(dict(v["changes"])["Payment"], [["Advance with the supplier", "5,000.00", "5,000.00"], ["Payable by 13-12-2026", "–", "2,194.80"]])
+		self.assertEqual(dict(v["changes"])["Payment"], [["Advance", "5,000.00", "5,000.00"], ["Due 13-12-2026", "–", "2,194.80"]])
 
 	def test_sent_back_or_booked_does_not_wait(self):
 		self.assertEqual((view(bill(lantav_approval=rules.SENT_BACK), [row()])["waiting"], view(bill(docstatus=1), [row()])["changes"]), (False, []))

@@ -62,7 +62,7 @@ window.amv_bill_page = (() => {
 		@container (max-width: 700px) { .amv-bill h3 { font-size: 17px; } .amv-bill .sum { width: 100%; } }`;
 
 	const packets = (x) => {
-		if (!x.packets) return small("No package on the bill: tick by piece");
+		if (!x.packets) return small("No package");
 		const words = `${x.packets} package${x.packets > 1 ? "s" : ""}`;
 		return x.packet_codes.length ? `<details><summary class="l">${words}</summary>${small(x.packet_codes.map(esc).join("<br>"))}</details>` : small(words);
 	};
@@ -91,26 +91,26 @@ window.amv_bill_page = (() => {
 		const half = f.taxes.length && f.gst_rate ? ` ${percent(f.gst_rate / f.taxes.length)}` : "";
 		const pdf = v.pdf ? `<a href="${esc(encodeURI(v.pdf))}" target="_blank" rel="noopener">Open PDF</a>` : `<span class="todo">Missing</span>`;
 		const received = v.draft ? `<input type="date" class="received" value="${esc(v.received_on)}" min="${esc(v.bill_date)}" aria-label="Date received">` : day(v.received_on);
-		const choice = `<select class="settle" aria-label="Settlement"><option value="1" ${f.from_advance ? "selected" : ""}>From the advance</option><option value="0" ${f.from_advance ? "" : "selected"}>Pay later</option></select>`;
+		const choice = `<select class="settle" aria-label="Settlement"><option value="1" ${f.from_advance ? "selected" : ""}>Advance</option><option value="0" ${f.from_advance ? "" : "selected"}>Pay later</option></select>`;
 		return `<style>${STYLE}</style><div class="amv-bill">
 			<h3>${esc(v.bill_no)}</h3>
 			${v.sent_back ? `<p class="todo">Sent back: ${esc(v.sent_back)}</p>` : ""}
-			<div class="facts">${fact("Supplier", esc(v.supplier))}${fact("Bill date", day(v.bill_date))}${fact("Supplier's order", v.orders.map(esc).join(", ") || none)}${fact("Original bill", pdf)}
-				${fact("E-invoice number (IRN)", v.irn ? `<span title="${esc(v.irn)}">${esc(v.irn.slice(0, 12))}…</span>` : none)}${fact("Date received", received)}</div>
-			<div class="wide"><table class="lines"><thead><tr><th>Item</th><th>Product /<br>accessory / part of</th><th>MRP<br>each</th><th>CPL<br>each</th><th>Dealer<br>price each</th>
-				<th>Discount<br>off CPL</th><th>Qty</th><th>Cost<br>excl. GST</th><th>GST</th><th>Total<br>with GST</th></tr></thead><tbody>${v.lines.map(line).join("")}</tbody></table></div>
+			<div class="facts">${fact("Supplier", esc(v.supplier))}${fact("Bill date", day(v.bill_date))}${fact("Order", v.orders.map(esc).join(", ") || none)}${fact("Bill", pdf)}
+				${fact("IRN", v.irn ? `<span title="${esc(v.irn)}">${esc(v.irn.slice(0, 12))}…</span>` : none)}${fact("Received", received)}</div>
+			<div class="wide"><table class="lines"><thead><tr><th>Item</th><th>Product</th><th>MRP</th><th>CPL</th><th>Dealer<br>price</th>
+				<th>Discount</th><th>Qty</th><th>Cost</th><th>GST</th><th>Total</th></tr></thead><tbody>${v.lines.map(line).join("")}</tbody></table></div>
 			<div class="end"><div class="groups">
 				${group("Goods", fact("Packages", f.packages) + fact("Pieces", short(f.pieces)) + (f.weight ? fact("Weight", `${short(f.weight)} kg`) : ""))}
-				${group("Purchase price", fact("List price (CPL)", f.list_price === null ? none : money(f.list_price)) + fact("Discount off CPL", f.off_cpl === null ? none : `${f.off_cpl.toFixed(2)}%`))}
-				${group("Payment", (v.draft ? fact("Settlement", choice) : "") + fact("Paid from the advance", money(f.paid)) + fact("Balance payable", money(f.to_pay)) + (f.terms ? fact("Payment terms", esc(f.terms)) : "")
-					+ f.due.filter(([d]) => d).map(([d, amount]) => fact(f.due.length > 1 ? `Due ${day(d)}` : "Due date", f.due.length > 1 ? money(amount) : day(d))).join(""))}</div>
-				<table class="sum"><tbody><tr><td>Cost excl. GST</td><td>${money(f.cost)}</td></tr>${f.taxes.map(([name, amount]) => `<tr><td>${esc(name)}${half}</td><td>${money(amount)}</td></tr>`).join("")}
-				<tr class="big"><td>Bill total</td><td>₹${money(f.total)}</td></tr></tbody></table></div>
-			${v.waiting ? `<p class="checked">Checked by the AI: ${v.checks.map(esc).join(" · ")}</p>` : ""}
+				${group("Price", fact("CPL", f.list_price === null ? none : money(f.list_price)) + fact("Discount", f.off_cpl === null ? none : `${f.off_cpl.toFixed(2)}%`))}
+				${group("Payment", (v.draft ? fact("Settlement", choice) : "") + fact("From advance", money(f.paid)) + fact("Payable", money(f.to_pay)) + (f.terms ? fact("Terms", esc(f.terms)) : "")
+					+ f.due.filter(([d]) => d).map(([d, amount]) => fact(f.due.length > 1 ? `Due ${day(d)}` : "Due", f.due.length > 1 ? money(amount) : day(d))).join(""))}</div>
+				<table class="sum"><tbody><tr><td>Cost</td><td>${money(f.cost)}</td></tr>${f.taxes.map(([name, amount]) => `<tr><td>${esc(name)}${half}</td><td>${money(amount)}</td></tr>`).join("")}
+				<tr class="big"><td>Total</td><td>₹${money(f.total)}</td></tr></tbody></table></div>
+			${v.waiting ? `<p class="checked">Checked: ${v.checks.map(esc).join(" · ")}</p>` : ""}
 			${[...v.look, ...(v.waiting ? v.stop : [])].length ? `<ul class="look">${[...v.look, ...(v.waiting ? v.stop : [])].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-			${v.changes.length ? `<table class="after"><thead><tr><th>Effect of approval</th><th>Current</th><th>After approval</th></tr></thead>${v.changes.map(([name, rows]) => `<tbody><tr><th colspan="3" scope="rowgroup">${esc(name)}</th></tr>${rows.map((c) => `<tr>${c.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody>`).join("")}</table>` : ""}
+			${v.changes.length ? `<table class="after"><thead><tr><th>On approval</th><th>Now</th><th>After</th></tr></thead>${v.changes.map(([name, rows]) => `<tbody><tr><th colspan="3" scope="rowgroup">${esc(name)}</th></tr>${rows.map((c) => `<tr>${c.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody>`).join("")}</table>` : ""}
 			${v.waiting && v.may_decide ? `<div class="decide"><button type="button" class="yes" ${v.stop.length ? "disabled" : ""}>Approve</button><button type="button" class="back">Send back</button>
-				<input class="why" hidden aria-label="Reason" placeholder="What should be corrected?"></div>` : ""}</div>`;
+				<input class="why" hidden aria-label="Reason" placeholder="Reason"></div>` : ""}</div>`;
 	};
 
 	// on: {approve(), send_back(reason), received(date), settle(from the advance?)}

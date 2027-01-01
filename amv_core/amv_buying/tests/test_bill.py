@@ -143,7 +143,7 @@ class TestDraft(BillTest):
 		frappe.db.set_value("Supplier", self.supplier, "payment_terms", self.terms(15))
 		doc = self.draft(payment_terms_template=self.terms(30))
 		self.assertEqual(str(doc.due_date), "2026-12-28")
-		self.assertIn("Payment terms: usually ZZ AMV test 15 days", bill.bill_view(doc.name)["look"][0])
+		self.assertEqual(bill.bill_view(doc.name)["look"], ["Terms: ZZ AMV test 30 days (usual: ZZ AMV test 15 days)"])
 
 	def test_pay_later(self):
 		doc = self.draft()
@@ -216,7 +216,7 @@ class TestDecision(BillTest):
 		doc = self.pdf(self.draft(line(lantav_bill_hsn=OTHER_HSN)))
 		v = bill.bill_view(doc.name)
 		self.assertEqual((v["waiting"], v["may_decide"], v["stop"], v["foot"]["total"], v["foot"]["gst_rate"]), (True, True, [], 296.30, 18))
-		self.assertIn(["HSN of ZZ AMV test bench", HSN, f"{OTHER_HSN}, as on the bill"], dict(v["changes"])["Product data"])
+		self.assertIn(["HSN · ZZ AMV test bench", HSN, OTHER_HSN], dict(v["changes"])["Product"])
 		frappe.set_user(ai_user())
 		self.assertTrue(bill.by_ai())
 		if bill.MONEY_ROLES & set(frappe.get_roles()):

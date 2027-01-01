@@ -232,7 +232,7 @@ def _other_terms(doc):
 	"""The supplier's usual payment terms count unless the order or the bill has its own; that is said before the approval."""
 	usual = frappe.db.get_value("Supplier", doc.supplier, "payment_terms")
 	if usual and usual != doc.payment_terms_template:
-		return [f"Payment terms: usually {usual}, on this bill {doc.payment_terms_template or 'its own due date'}"]
+		return [f"Terms: {doc.payment_terms_template or 'own due date'} (usual: {usual})"]
 	return []
 
 
