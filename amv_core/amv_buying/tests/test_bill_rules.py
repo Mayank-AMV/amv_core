@@ -96,8 +96,9 @@ class TestView(unittest.TestCase):
 		self.assertEqual((v["foot"]["pieces"], v["foot"]["packages"], v["foot"]["off_cpl"], v["foot"]["gst_rate"]), (2, 2, 22.5, 18))
 		self.assertAlmostEqual(v["foot"]["list_price"] - v["foot"]["off_amount"], v["foot"]["cost"], 2)
 		self.assertEqual((v["lines"][0]["each"], v["lines"][0]["gst"], v["lines"][0]["packet_codes"]), (930, 334.8, ["B1", "B2"]))
-		self.assertEqual((v["stop"], v["orders"], [name for name, _rows in v["changes"]]), ([], ["W1"], ["Accounting", "GST", "Payment", "Stock"]))
+		self.assertEqual((v["stop"], v["orders"], [name for name, _rows in v["changes"]]), ([], ["W1"], ["Accounting", "Stock", "GST", "Total", "Payment"]))
 		self.assertEqual(dict(v["changes"])["GST"], [["CGST", "–", "167.40"], ["SGST", "–", "167.40"], ["Total ITC", "–", "334.80"]])
+		self.assertEqual(dict(v["changes"])["Total"], [["Stock + GST", "–", "2,194.80"]])
 		self.assertEqual(dict(v["changes"])["Payment"], [["Advance", "5,000.00", "2,805.20"]])
 		self.assertEqual(v["foot"]["advance_left"], 2805.2)
 

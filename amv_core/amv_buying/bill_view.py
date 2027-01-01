@@ -47,16 +47,16 @@ def day(value):
 	return "-".join(reversed(str(value or "").split("-")))
 
 
-def effects(pieces, cost, taxes, paid, before, dues, hsn_changes):
+def effects(pieces, cost, taxes, total, paid, before, dues, hsn_changes):
 	"""What the approval does, by kind: [[group, [[what, now, after]]]]."""
 	payment = [["Advance", inr(before), inr(dec(before) - dec(paid))]] if before or paid else []
 	payment += [[f"Due {day(d)}" if d else "Payable", "–", inr(amount)] for d, amount in dues]
 	gst = [*([tax, "–", inr(amount)] for tax, amount in taxes), ["Total ITC", "–", inr(sum(dec(amount) for _tax, amount in taxes))]]
 	groups = [
 		["Accounting", [["Invoice", "Draft", "Booked"]]],
-		["GST", gst],
-		["Payment", payment],
 		["Stock", [["Items", "–", f"+ {pieces:g}"], ["Value", "–", f"+ {inr(cost)}"]]],
+		["GST", gst], ["Total", [["Stock + GST", "–", inr(total)]]],
+		["Payment", payment],
 		["Product", [[f"HSN · {item}", now or "None", new] for item, now, new in hsn_changes]],
 	]
 	return [g for g in groups if g[1]]
@@ -100,5 +100,5 @@ def view(bill, rows, free=0, older=0, hsn_changes=(), notes=()):
 		"checks": ["lines", "total", "GST " + " / ".join(f"{r:g}%" for r in rates), "codes", "prices"],
 		"look": [*filter(None, (bill.get("lantav_gst_note") or "").split("\n")), *notes],
 		"stop": [] if bill.get("lantav_bill_pdf") else [NO_PDF],
-		"changes": effects(pieces, bill["lantav_bill_cost"], taxes, paid, paid + left, dues, hsn_changes) if waiting else [],
+		"changes": effects(pieces, bill["lantav_bill_cost"], taxes, total, paid, paid + left, dues, hsn_changes) if waiting else [],
 	}
