@@ -1,0 +1,107 @@
+"""AMV Buying - the rules without a database (they also run on a PC). Figures are invented."""
+
+import unittest
+from decimal import Decimal
+
+from amv_core.amv_buying import bill_rules as rules
+from amv_core.amv_buying.approvals import BUYING
+from amv_core.amv_buying.bill_view import NO_PDF, advance, view
+
+LINE = {"qty": 2, "price": 1000, "percent": 7, "cost": 1860, "cgst": 167.4, "sgst": 167.4, "igst": 0, "total": 2194.8}
+FOOT = {"cost": 1860, "cgst": 167.4, "sgst": 167.4, "igst": 0, "total": 2194.8}
+
+
+def row(**more):
+	return {"item_name": "Chair (Brown)", "item_code": "A1", "qty": 2, "lantav_bill_hsn": "94016100", "lantav_order_no": "W1", "lantav_role": "Product", "lantav_belongs": "Chair",
+	        "lantav_cpl": 1200, "lantav_mrp": 1416, "lantav_discount_kind": rules.IN_STEPS, "lantav_dealer_price": 1000, "lantav_dealer_percent": 16.6667,
+	        "lantav_extra_percent": 7, "lantav_off_cpl": 22.5, "lantav_packets": 2, "lantav_packet_codes": "B1\nB2", "cgst_rate": 9, "sgst_rate": 9,
+	        **{f"lantav_bill_{k}": LINE[k] for k in ("cost", "cgst", "sgst", "igst", "total")}, **more}
+
+
+def bill(**more):
+	return {"bill_no": "X1", "bill_date": "2026-11-28", "supplier_name": "S", "docstatus": 0, "lantav_approval": rules.WAITING, "lantav_bill_pdf": "/private/files/x1.pdf",
+	        **{f"lantav_bill_{k}": v for k, v in FOOT.items()}, **more}
+
+
+class TestMoney(unittest.TestCase):
+	def test_half_a_paisa_goes_up(self):
+		self.assertEqual(rules.paisa("0.125"), Decimal("0.13"))  # to the even side it would be 0.12
+		self.assertEqual(rules.gst_of(50.5, 9, 4.55), (Decimal("4.55"), 0))  # 4.545
+
+	def test_rupees(self):
+		self.assertEqual([rules.inr(x) for x in (0, 999, 1000, 1467829.89, -12345.5)], ["0.00", "999.00", "1,000.00", "14,67,829.89", "-12,345.50"])
+
+
+class TestGst(unittest.TestCase):
+	def test_one_paisa_is_set_to_the_bill(self):
+		self.assertEqual(rules.gst_of(1000, 9, 90.01), (Decimal("90.01"), Decimal("0.01")))
+		self.assertEqual(rules.gst_of(1000, 9, 89.99), (Decimal("89.99"), Decimal("-0.01")))
+
+	def test_more_stops(self):
+		for printed in (90.02, 89.98, 0, 60):
+			self.assertRaises(rules.BillError, rules.gst_of, 1000, 9, printed)
+		self.assertRaises(rules.BillError, rules.gst_of, 1000, 0, 90)  # GST on the bill, none in ERPNext
+
+
+class TestBill(unittest.TestCase):
+	def test_a_right_line_and_bill(self):
+		self.assertEqual(rules.line_problems(LINE), [])
+		self.assertEqual(rules.bill_problems([LINE], FOOT), [])
+
+	def test_a_wrong_figure_is_named(self):
+		self.assertEqual(len(rules.line_problems({**LINE, "cost": 1860.01})), 2)
+		self.assertEqual(len(rules.line_problems({**LINE, "total": 2194.81})), 1)
+		self.assertEqual(rules.line_problems({**LINE, "qty": 0}), ["the quantity is missing"])
+		for key in FOOT:
+			self.assertEqual(len(rules.bill_problems([LINE], {**FOOT, key: FOOT[key] + 0.01})), 1, key)
+
+
+class TestDiscounts(unittest.TestCase):
+	def test_below_the_cpl_in_steps(self):
+		d = rules.discounts(LINE, 1250, True)
+		self.assertEqual((d["kind"], d["dealer_price"], d["dealer"], d["extra"], d["overall"]), (rules.IN_STEPS, 1000, 20, 7, Decimal("25.6")))
+
+	def test_at_the_cpl_the_printed_one_is_overall(self):
+		d = rules.discounts(LINE, 1000, True)
+		self.assertEqual((d["kind"], d["dealer_price"], d["overall"]), (rules.OVERALL, 0, 7))
+
+	def test_above_or_without_cpl_stops(self):
+		self.assertRaises(rules.BillError, rules.discounts, LINE, 999, True)
+		self.assertRaises(rules.BillError, rules.discounts, LINE, 0, True)
+		self.assertEqual(rules.discounts(LINE, 0, False)["kind"], rules.NOT_GIVEN)  # something that is in no price list
+
+
+class TestApproval(unittest.TestCase):
+	def test_status(self):
+		self.assertEqual(rules.status_after(True, rules.SENT_BACK), rules.WAITING)
+		self.assertEqual(rules.status_after(True, None), rules.WAITING)
+		self.assertEqual([rules.status_after(False, x) for x in (rules.WAITING, rules.SENT_BACK, None)], [rules.WAITING, rules.SENT_BACK, ""])
+
+	def test_same_year(self):
+		self.assertTrue(rules.same_year("2026-04-01", "2027-03-31"))
+		self.assertFalse(rules.same_year("2026-03-31", "2026-04-01"))
+
+	def test_what_waits_in_buying(self):
+		self.assertEqual([(w.doctype, w.mark) for w in BUYING.waiting], [("Purchase Invoice", ("lantav_approval", rules.WAITING))])
+
+
+class TestView(unittest.TestCase):
+	def test_oldest_bill_is_paid_first(self):
+		self.assertEqual(advance(300, 1000, 400), (300, 0, 300))
+		self.assertEqual(advance(300, 1000, 900), (100, 200, 0))
+		self.assertEqual(advance(300, 1000, 1200), (0, 300, 0))
+
+	def test_a_waiting_bill(self):
+		v = view(bill(), [row()], free=5000)
+		self.assertEqual((v["foot"]["pieces"], v["foot"]["packets"], v["foot"]["off_cpl"], v["foot"]["gst_rate"]), (2, 2, 22.5, 18))
+		self.assertEqual((v["lines"][0]["each"], v["lines"][0]["gst"], v["lines"][0]["packet_codes"]), (930, 334.8, ["B1", "B2"]))
+		self.assertEqual((v["stop"], v["orders"], len(v["changes"])), ([], ["W1"], 4))
+		self.assertEqual(v["foot"]["advance_left"], 2805.2)
+
+	def test_without_pdf_no_approval_and_a_new_hsn_is_shown(self):
+		v = view(bill(lantav_bill_pdf=""), [row()], hsn_changes=[("Chair", "94036000", "94016100")])
+		self.assertEqual(v["stop"], [NO_PDF])
+		self.assertIn(["HSN of Chair", "94036000", "94016100, as on the bill"], v["changes"])
+
+	def test_sent_back_or_booked_does_not_wait(self):
+		self.assertEqual((view(bill(lantav_approval=rules.SENT_BACK), [row()])["waiting"], view(bill(docstatus=1), [row()])["changes"]), (False, []))

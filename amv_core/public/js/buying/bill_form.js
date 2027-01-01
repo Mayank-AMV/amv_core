@@ -1,0 +1,41 @@
+// 0.6.0: the bill page (bill_page.js) on ERPNext's own Purchase Invoice. ERPNext's own fields and rows are folded away below it and open with one click.
+// Only for a bill with a printed total (amv_buying/bill.py); any other purchase invoice looks as ERPNext made it.
+frappe.ui.form.on("Purchase Invoice", {
+	refresh(frm) {
+		const place = frm.fields_dict.lantav_page?.$wrapper;
+		if (!place) return;
+		const ours = !frm.is_new() && frm.doc.lantav_bill_total > 0;
+		const sections = $(frm.fields_dict.lantav_page_section.wrapper).parent().children(".form-section").not(frm.fields_dict.lantav_page_section.wrapper);
+		const fold = (open) => {
+			frm.amv_own_open = open;
+			sections.toggleClass("amv-folded", !open);
+			place.find(".amv-own-fields").text(open ? __("Hide ERPNext's own fields and rows") : __("Show ERPNext's own fields and rows"));
+		};
+		sections.removeClass("amv-folded");
+		if (!ours) return place.empty();
+
+		const name = frm.docname;
+		const call = (method, args) =>
+			frappe.call({ method: `amv_core.amv_buying.bill.${method}`, args: { name, modified: frm.doc.modified, ...args }, freeze: true }).then(() => frm.reload_doc());
+		const on = {
+			received(date) {
+				frm.set_value("lantav_received_on", date).then(() => frm.save());
+			},
+			approve() {
+				if (frm.is_dirty()) return frappe.msgprint(__("Save the bill first, then look at it once more."));
+				frappe.confirm(__("Approve bill {0}? It is booked, and its pieces come to New arrivals.", [frappe.utils.escape_html(frm.doc.bill_no)]), () => call("approve"));
+			},
+			send_back(reason) {
+				call("send_back", { reason });
+			},
+		};
+		frappe.call({ method: "amv_core.amv_buying.bill.bill_view", args: { name } }).then(({ message }) => {
+			if (!message || frm.docname !== name) return;
+			place.html(`<style>.amv-folded { display: none !important; }</style><div class="amv-bill-here"></div><a class="amv-own-fields text-muted" role="button" tabindex="0"
+				style="display: inline-block; margin: 14px 0; text-decoration: underline"></a>`);
+			window.amv_bill_page.draw(place.find(".amv-bill-here")[0], message, on);
+			place.find(".amv-own-fields").on("click keydown", (e) => (e.type === "click" || e.key === "Enter") && fold(!frm.amv_own_open));
+			fold(!!frm.amv_own_open);
+		});
+	},
+});

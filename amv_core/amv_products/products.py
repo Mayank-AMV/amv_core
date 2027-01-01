@@ -418,6 +418,17 @@ def confirm_hsn(item, hsn, reason, replace=0):
 	return {"result": "replaced", "ours": ours, "bill": hsn}
 
 
+def hsn_from_bill(item, hsn, bill_no):
+	"""The owner approved a purchase bill (amv_buying): its HSN counts for the product. Nothing to do when it is confirmed with the same HSN."""
+	name = frappe.db.get_value(PRODUCT, {"item": item}, "name")
+	if not name:
+		return None
+	doc = store.get(name)
+	if doc.lantav_hsn_status == HSN_CONFIRMED and _hsn_now(doc) == hsn:
+		return None
+	return confirm_hsn(name, hsn, bill_no, replace=1)
+
+
 @frappe.whitelist(methods=["POST"])
 def add_price(item, kind, rate, valid_from, reason):
 	"""The owner's own price: a new dated row in ERPNext, or on the waiting product. A date before the newest price is refused."""

@@ -10,9 +10,10 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[2]
 MAY_USE = {
-	"amv_core": {"amv_ai_approvals", "amv_capital", "amv_products", "amv_selling"},
+	"amv_core": {"amv_ai_approvals", "amv_buying", "amv_capital", "amv_products", "amv_selling"},
 	"amv_ai_approvals": set(),
 	"accounting": set(),
+	"amv_buying": {"amv_ai_approvals", "amv_products"},
 	"amv_capital": {"accounting"},
 	"amv_products": {"amv_ai_approvals"},
 	"amv_selling": {"amv_ai_approvals", "amv_products"},
@@ -68,6 +69,10 @@ class TestStructure(unittest.TestCase):
 			names = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
 			names |= {t.id for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
 			self.assertIn(name, names, path)
+		for path in flat(h["extend_doctype_class"]):
+			module, name = path.rsplit(".", 1)
+			tree = ast.parse((APP.parent / Path(*module.split("."))).with_suffix(".py").read_text(encoding="utf-8"))
+			self.assertIn(name, {n.name for n in tree.body if isinstance(n, ast.ClassDef)}, path)
 		for path in flat([h["doctype_js"], h["doctype_list_js"]]):
 			self.assertTrue((APP / path).exists(), path)
 

@@ -60,6 +60,16 @@ modules use live in a shared module. One version number for the whole app (the G
   dated today, in one step (ERPNext's own amendment: 00002, 00002-1, 00002-2). The page lists all versions and says which prices changed in the
   price list since; the print says Version 2, 3 and so on. Not possible once an order was made from it.
 
+### Module AMV Buying (new): a supplier's bill on ERPNext's own Purchase Invoice
+- The bill stands on the form as one page: item, product, MRP, CPL, dealer price, the three discounts, cost, GST and total of each line; packets with their codes; the advance; the original PDF.
+  ERPNext's own fields are folded away below it and open with one click.
+- Cost, GST and total equal the printed bill to the paisa, or nothing is saved. The app works out the GST line by line; one paisa of difference on a line is set to the bill's figure and noted.
+  Only bills with a printed total are treated so; sales bills and other purchase invoices keep ERPNext's own sums, and no setting of the site is changed.
+- CPL and MRP are taken from the price list in force on the date of the bill and stay on the line. A price above the CPL, or a product without one, stops the draft.
+- Buying Approvals: the owner approves a bill or sends it back with a reason. No approval without the PDF, which has to be a private file. On approval the HSN of the bill counts for the product.
+- The AI can never submit, cancel, delete or rename a purchase invoice, whatever roles its user has.
+- Every update makes the place "New arrivals" where it is missing; the goods of every bill enter there.
+
 ### Modules (each with its own rules, approvals and tests)
 - **AMV Core** only connects the app to Frappe (`hooks.py`, the set-up after an update). New **AMV AI Approvals**: AI Access, AI Request, AI Role
   Grant, Access Log and the approvals pages (moved from AMV Core; records stay). New **AMV Selling**: what is added to ERPNext's Selling.

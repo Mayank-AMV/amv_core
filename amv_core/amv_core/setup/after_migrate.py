@@ -10,6 +10,7 @@ from frappe.utils import strip_html
 
 from amv_core.amv_ai_approvals.ai_access import seed_and_apply
 from amv_core.amv_ai_approvals.ai_requests import check_roles
+from amv_core.amv_buying.bill_fields import ensure_bill_fields
 from amv_core.amv_selling.customer import ensure_customer_field
 from amv_core.amv_selling.quotation import ensure_set_fields
 from amv_core.amv_selling.quotation_print import ensure_quotation_print
@@ -28,6 +29,7 @@ def ensure_modules():
 STEPS = (
 	("Modules", ensure_modules),
 	("Customer approval", ensure_customer_field),  # first: the list "Customers to approve" filters by this field
+	("Purchase bills", ensure_bill_fields),  # before the list "Purchase bills to approve", which filters by a field of it
 	("AI Access + Approvals", seed_and_apply),
 	("Quotation print layout", ensure_quotation_print),
 	("Quotation page", ensure_set_fields),

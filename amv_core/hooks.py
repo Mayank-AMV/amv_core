@@ -47,6 +47,7 @@ app_license = "mit"
 doctype_js = {
 	"Customer": "public/js/selling/customer.js",  # 0.6.0: Approve / Reject
 	"Quotation": [f"public/js/selling/{x}.js" for x in ("product_rows", "product_steps", "print_sheet", "papers", "quotation_page", "curations", "options", "versions", "preview")],  # 0.6.0: our quotation page; the tab Preview
+	"Purchase Invoice": ["public/js/buying/bill_page.js", "public/js/buying/bill_form.js"],  # 0.6.0: the supplier's bill, Approve / Send back
 }
 _approval_lists = ["public/js/ai_approvals/keep_plain.js", "public/js/selling/approval_lists.js"]
 doctype_list_js = {
@@ -54,6 +55,7 @@ doctype_list_js = {
 	"Quotation": _approval_lists,
 	"Sales Order": _approval_lists,
 	"Sales Invoice": _approval_lists,
+	"Purchase Invoice": ["public/js/ai_approvals/keep_plain.js", "public/js/buying/approval_lists.js"],
 }
 
 # Approvals: what waits for the owner stands in each module's own folder; amv_ai_approvals draws it
@@ -68,7 +70,7 @@ jinja = {"methods": [  # for the print layouts Lantav Quotation, Our Copy, To Be
 	"amv_core.amv_selling.print_files.amv_print_font",
 ]}
 
-amv_approval_areas = ["amv_core.amv_selling.approvals.SELLING"]
+amv_approval_areas = ["amv_core.amv_selling.approvals.SELLING", "amv_core.amv_buying.approvals.BUYING"]
 amv_approval_blocks = ["amv_core.amv_products.approvals.products_block"]
 # doctype_js = {"doctype" : "public/js/doctype.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
@@ -186,7 +188,20 @@ doc_events = {
 	"Purchase Order": {
 		"validate": "amv_core.amv_products.order_stop.check",
 	},
+	# 0.6.0: a supplier's bill: equal to the paper to the paisa, approved by the owner only, never submitted, cancelled or deleted by the AI
+	"Purchase Invoice": {
+		"before_validate": "amv_core.amv_buying.bill.prepare",
+		"before_save": "amv_core.amv_buying.bill.finish",
+		"before_submit": "amv_core.amv_buying.bill.check_submit",
+		"on_submit": "amv_core.amv_buying.bill.confirm_hsn",
+		"before_cancel": "amv_core.amv_buying.bill.keep_from_ai",
+		"on_trash": "amv_core.amv_buying.bill.keep_from_ai",
+		"before_rename": "amv_core.amv_buying.bill.keep_from_ai",
+	},
 }
+
+# 0.6.0: the GST of a supplier's bill, line by line as printed; every other purchase invoice is ERPNext's own
+extend_doctype_class = {"Purchase Invoice": "amv_core.amv_buying.bill_totals.SupplierBill"}
 
 # doc_events = {
 # 	"*": {
