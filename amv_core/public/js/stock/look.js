@@ -5,6 +5,8 @@ Object.assign(window.amv_stock, {
 	inr: (v) => Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
 	day: (v) => String(v || "").split("-").reverse().join("-"),
 	title: (x) => `${amv_stock.esc(x.name)}${x.colour ? `<span class="as-m"> &middot; ${amv_stock.esc(x.colour)}</span>` : ""}`,
+	// the brand, and under it the division with its category
+	brand: (x) => `<td class="l as-brand">${amv_stock.esc(x.brand)}<small>${amv_stock.esc(x.division)}${x.category ? ` (${amv_stock.esc(x.category)})` : ""}</small></td>`,
 	pieces: (n) => `${n} ${n === 1 ? "piece" : "pieces"}`,
 	options: (list, chosen, first) =>
 		(first ? `<option value="">${amv_stock.esc(first)}</option>` : "") +
@@ -48,6 +50,7 @@ Object.assign(window.amv_stock, {
 		.as .as-b.main { background: var(--text-color, #1c1c1c); border-color: var(--text-color, #1c1c1c); color: var(--bg-color, #fff); }
 		.as button:disabled { opacity: .35; cursor: default; }
 		.as button:focus-visible, .as select:focus-visible, .as input:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+		.as td.as-brand { white-space: normal; }
 		.as .as-under { padding-left: 18px; }
 		.as .as-o { display: block; width: 100%; padding-left: 18px; text-indent: -18px; }
 		.as .as-o::before { content: "+"; display: inline-block; width: 18px; text-indent: 0; color: var(--text-muted, #6f6f6f); }

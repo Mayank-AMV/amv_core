@@ -68,7 +68,7 @@ class TestArrivals(unittest.TestCase):
 		self.assertEqual(found({"bench": 2}, lots=lots)[("ready", "Bench")]["bills"], ["1", "2"])
 
 	def test_modular_by_range_with_its_sections(self):
-		row = found({"body-1": 1, "body-2": 1, "door-1": 1, "door-2": 1, "tray": 1}, prefer={"body-1": ["tray"]})[("make", "Row")]
+		row = found({"body-1": 1, "body-2": 1, "door-1": 1, "door-2": 1, "tray": 1}, prefer={"body-1": ["tray"]})[("make", "Row wardrobe")]
 		self.assertEqual((len(row["sections"]), row["colour"], row["check"], row["sure"]), (2, "Oak + Grey doors, White body", [], True))
 		self.assertEqual(row["added"], [{"id": "tray", "name": "Row tray", "main": "body-1"}])
 
@@ -80,7 +80,7 @@ class TestArrivals(unittest.TestCase):
 		self.assertEqual([k for k in found({"mirror": 1, "swivel": 1})], [("ready", "Bench mirror"), ("ready", "Swivel")])  # no product here: a line of its own
 
 	def test_parts_outside_the_records_are_shown_to_check(self):
-		row = found({"body-1": 1, "body-2": 1, "door-1": 1, "door-x": 1})[("make", "Row")]
+		row = found({"body-1": 1, "body-2": 1, "door-1": 1, "door-x": 1})[("make", "Row wardrobe")]
 		self.assertEqual((row["check"], row["sure"]), (["Row door x"], False))
 
 	def test_a_section_without_its_doors_waits(self):
@@ -202,6 +202,9 @@ class TestInventory(unittest.TestCase):
 		self.assertEqual(({p: v["qty"] for p, v in chair["places"].items()}, chair["mrp"], chair["places"][W]["cost"], round(chair["places"][W]["gst"], 2)), ({W: 2, D: 1}, 60, 60, 10.8))
 		self.assertEqual((legs["places"][W]["qty"], legs["part"], wrong, len(lines)), (1, 1, [], 2))  # goods in New arrivals are not for sale yet
 		self.assertEqual([p["cost"] for p in chair["parts"]], [10, 10, 10])
+
+	def test_a_range_says_what_it_is(self):
+		self.assertEqual([rules.range_name(p, RECS) for p in ("Row", "Ana")], ["Row wardrobe", "Ana"])
 
 	def test_range_section_and_accessory(self):
 		section = {"modular": 1, "sections": [["body-1", "door-1"]]}

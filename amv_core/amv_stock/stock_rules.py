@@ -129,6 +129,12 @@ def _all_colours(rows, recs):
 	return ", ".join(" + ".join(said[key]) + word for key, word in (("doors", " doors"), ("body", " body")) if said[key]) or " + ".join(said["colour"])
 
 
+def range_name(product, recs):
+	"""A modular range with what it is: "Kreation X3 wardrobe"; the feed says it as a word of its sections."""
+	words = [r.get("words") or {} for r in recs.values() if r["product"] == product]
+	return next((w[k] for k in ("range", "noun") for w in words if w.get(k)), product)
+
+
 def section_of(made, recs):
 	"""The name of a section under its range, as in the rows of the quotation."""
 	return parts.section_name(_rows(made["sections"][0], recs, True)[0], recs)[0]
@@ -252,7 +258,7 @@ class _Arrivals:
 		first = self.recs[ids[0][0]]
 		said = describe(made, self.recs) if kind in ("make", "ready") else {"name": parts.without_colour(first["name"], first["colour"]), "colour": first["colour"] or "", "sure": True}
 		self.out.append({
-			"kind": kind, "made": made, "key": key_of(made), "pieces": n, **said,
+			"kind": kind, "made": made, "key": key_of(made), "pieces": n, **said, **{k: first.get(k) or "" for k in ("brand", "division", "category")},
 			"bills": sorted({b for found in bills.values() for b in found}),
 			"parts": [{"id": i, "code": self.recs[i]["item"], "name": self.recs[i]["name"], "qty": q, "bills": list(dict.fromkeys(bills[i]))} for i, q in count.items()],
 			**more,
@@ -302,7 +308,7 @@ class _Arrivals:
 				sections += [[i] for i in own]
 				made = [{"modular": int(len(s) > 1), "sections": [s]} for s in sections]
 				self._add("make", sections, 1, modular=1, sections=[{"ids": s, "name": section_of(m, self.recs), "colour": describe(m, self.recs)["colour"]} for s, m in zip(sections, made, strict=True)], check=check, added=chosen)
-				self.out[-1]["name"] = product
+				self.out[-1]["name"] = range_name(product, self.recs)
 			for ids, missing in lacking:
 				self._add("wait", [ids], 1, modular=1, missing=missing)
 				self.out[-1]["name"] = describe({"modular": 1, "sections": [ids]}, self.recs, whole=True)["name"]
@@ -458,7 +464,7 @@ def inventory(have, rates, sets, made_of, recs, mrp, gst):
 			line = lines[key] = {"key": key, "made": made, **describe(made, recs), **{k: first.get(k) or "" for k in ("brand", "division", "category", "type")},
 			                     "set": int(not is_single(made)), "part": int(is_single(made) and parts.is_part(first)), "range": "", "places": {}, "mrp": 0, "parts": []}
 			if first["kind"] == parts.MODULAR:
-				line.update({"range": first["product"], "section": section_of(made, recs)})
+				line.update({"range": first["product"], "range_name": range_name(first["product"], recs), "section": section_of(made, recs)})
 			fitted = extras_in(made, recs)
 			line["extras"] = [{"id": i, "name": parts.without_colour(recs[i]["name"], recs[i]["colour"])} for i in fitted]
 			line["undo"] = int(len(made["sections"][0]) - len(fitted) > 1)  # a product of one code with its accessory is not taken apart, the accessory is removed

@@ -1,7 +1,7 @@
 // The page New arrivals: make a product, complete goods, to be assigned, awaiting parts. data = stock.arrivals; on = what the buttons do.
 window.amv_stock = window.amv_stock || {};
 window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
-	const { esc, title, pieces, options, place_options, location, location_pick, style } = window.amv_stock;
+	const { esc, title, brand, pieces, options, place_options, location, location_pick, style } = window.amv_stock;
 	Object.assign(state, { bill: "", location: "", open: {}, place: {}, split: {}, off: {}, ...state });
 	const id = (r) => `${r.at}|${r.kind}|${r.key}|${r.bills.join()}`;
 	const of_bill = (r) => (!state.bill || r.bills.includes(state.bill)) && (!state.location || location(r.at) === state.location);
@@ -51,11 +51,11 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 			: "";
 		const added = (r.added || []).map((a) => `<button class="as-b" data-do="drop" data-key="${esc(k)}" data-part="${esc(a.id)}" data-main="${esc(a.main)}">Without ${esc(a.name)}</button>`).join("");
 		const keep = set ? `<div class="as-act">${added}<button class="as-b" data-do="parts" data-key="${esc(k)}"${ready(r) && data.may_act ? "" : " disabled"}>Keep as parts</button></div>` : "";
-		return `<tr class="as-d"><td colspan="5">${check}${sections}<table><thead><tr><th>${set ? "Parts" : "Code"}</th><th class="l">Bill</th><th>Qty</th></tr></thead><tbody>${r.parts
+		return `<tr class="as-d"><td colspan="6">${check}${sections}<table><thead><tr><th>${set ? "Parts" : "Code"}</th><th class="l">Bill</th><th>Qty</th></tr></thead><tbody>${r.parts
 			.map((p) => `<tr><td>${part_name(r, p)}<small>${esc(p.code)}</small></td><td class="l">${p.bills.map(esc).join("<br>")}</td><td>${p.qty}</td></tr>`).join("")}</tbody></table>${keep}</td></tr>`;
 	};
-	const table = (rows, text, what) => `<div class="as-x"><table><thead><tr><th>Product</th><th class="l">Bill</th><th>Pieces</th><th>Place in</th><th></th></tr></thead><tbody>${rows
-		.map((r) => `<tr><td><button class="as-o" data-open="${esc(id(r))}" aria-expanded="${!!state.open[id(r)]}">${title(r)}</button></td><td class="l">${bills(r)}</td><td>${r.made.modular ? `${ticked(r).length} ${ticked(r).length === 1 ? "section" : "sections"}` : r.pieces}</td><td>${place_box(r)}</td><td>${button(r, text, what)}</td></tr>${state.open[id(r)] ? details(r) : ""}`)
+	const table = (rows, text, what) => `<div class="as-x"><table><thead><tr><th>Product</th><th class="l">Brand</th><th class="l">Bill</th><th>Pieces</th><th>Place in</th><th></th></tr></thead><tbody>${rows
+		.map((r) => `<tr><td><button class="as-o" data-open="${esc(id(r))}" aria-expanded="${!!state.open[id(r)]}">${title(r)}</button></td>${brand(r)}<td class="l">${bills(r)}</td><td>${r.made.modular ? `${ticked(r).length} ${ticked(r).length === 1 ? "section" : "sections"}` : r.pieces}</td><td>${place_box(r)}</td><td>${button(r, text, what)}</td></tr>${state.open[id(r)] ? details(r) : ""}`)
 		.join("")}</tbody></table></div>`;
 	const head = (text, rows, more = "") => `<h2>${text} <span class="as-m">${rows.length}</span>${more}</h2>`;
 
