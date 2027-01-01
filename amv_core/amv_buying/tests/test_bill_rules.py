@@ -107,6 +107,13 @@ class TestView(unittest.TestCase):
 		self.assertEqual(v["stop"], [NO_PDF])
 		self.assertEqual(dict(v["changes"])["Product"], [["HSN · Chair", "94036000", "94016100"]])
 
+	def test_the_accounts_are_named(self):
+		taxes = [{"gst_tax_type": "cgst", "account_head": "Input Tax CGST - AMVL"}, {"gst_tax_type": "sgst", "account_head": "Input Tax SGST - AMVL"}]
+		v = view(bill(taxes=taxes, credit_to="Creditors - AMVL", payment_schedule=[{"due_date": "2026-12-13", "invoice_portion": 100}]), [row(expense_account="Stock In Hand - AMVL")],
+		         free=1000, advance_accounts=["Advances to Suppliers - AMVL"])
+		self.assertEqual([what for _group, rows in v["changes"] for what, _now, _after in rows],
+		                 ["Invoice", "Items", "Stock In Hand", "Input Tax CGST", "Input Tax SGST", "Total ITC", "Stock + GST", "Advances to Suppliers", "Creditors · due 13-12-2026"])
+
 	def test_what_is_left_to_pay_has_its_dates(self):
 		half = [{"due_date": "2026-12-13", "invoice_portion": 50}, {"due_date": "2026-12-28", "invoice_portion": 50}]
 		self.assertEqual(due(100.01, half), [["2026-12-13", 50.01], ["2026-12-28", 50.0]])
@@ -115,7 +122,7 @@ class TestView(unittest.TestCase):
 	def test_pay_later_leaves_the_advance_alone(self):
 		v = view(bill(allocate_advances_automatically=0, payment_schedule=[{"due_date": "2026-12-13", "invoice_portion": 100}]), [row()], free=5000, notes=["Payment terms: x"])
 		self.assertEqual((v["foot"]["paid"], v["foot"]["to_pay"], v["foot"]["advance_left"], v["look"]), (0, 2194.8, 5000, ["Payment terms: x"]))
-		self.assertEqual(dict(v["changes"])["Payment"], [["Advance", "5,000.00", "5,000.00"], ["Due 13-12-2026", "–", "2,194.80"]])
+		self.assertEqual(dict(v["changes"])["Payment"], [["Advance", "5,000.00", "5,000.00"], ["Payable · due 13-12-2026", "–", "2,194.80"]])
 
 	def test_sent_back_or_booked_does_not_wait(self):
 		self.assertEqual((view(bill(lantav_approval=rules.SENT_BACK), [row()])["waiting"], view(bill(docstatus=1), [row()])["changes"]), (False, []))

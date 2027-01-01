@@ -217,14 +217,15 @@ def bill_view(name):
 	doc.check_permission("read")
 	if not MONEY_ROLES & set(frappe.get_roles()):
 		frappe.throw("The cost of a bill is shown to the owner and accounts only.", frappe.PermissionError)
-	free = sum(frappe.get_all("Payment Entry", filters={"party_type": "Supplier", "party": doc.supplier, "company": doc.company, "docstatus": 1, "payment_type": "Pay"},
-	                          pluck="unallocated_amount", limit_page_length=0))
+	advances = frappe.get_all("Payment Entry", filters={"party_type": "Supplier", "party": doc.supplier, "company": doc.company, "docstatus": 1, "payment_type": "Pay"},
+	                          fields=["unallocated_amount", "paid_to"], limit_page_length=0)
+	free = sum(flt(a.unallocated_amount) for a in advances)
 	older = 0
 	if not doc.docstatus:
 		drafts = frappe.get_all(BILL, filters={"supplier": doc.supplier, "company": doc.company, "docstatus": 0, "lantav_bill_total": (">", 0), "allocate_advances_automatically": 1, "name": ("!=", name)},
 		                        fields=["bill_date", "bill_no", "lantav_bill_total"], limit_page_length=0)
 		older = sum(flt(d.lantav_bill_total) for d in drafts if (str(d.bill_date), d.bill_no) < (str(doc.bill_date), doc.bill_no))
-	return {**view(doc.as_dict(), [r.as_dict() for r in doc.items], free, older, _hsn_changes(doc) if not doc.docstatus else (), _other_terms(doc) if not doc.docstatus else ()),
+	return {**view(doc.as_dict(), [r.as_dict() for r in doc.items], free, older, _hsn_changes(doc) if not doc.docstatus else (), _other_terms(doc) if not doc.docstatus else (), [a.paid_to for a in advances if flt(a.unallocated_amount)]),
 	        "may_decide": "System Manager" in frappe.get_roles() and not by_ai(), "modified": str(doc.modified)}
 
 

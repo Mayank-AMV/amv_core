@@ -215,6 +215,9 @@ class TestDecision(BillTest):
 	def test_the_page(self):
 		doc = self.pdf(self.draft(line(lantav_bill_hsn=OTHER_HSN)))
 		v = bill.bill_view(doc.name)
+		named = [what for _group, rows in v["changes"] for what, _now, _after in rows]
+		for account in {doc.items[0].expense_account, *(x.account_head for x in doc.taxes if x.tax_amount)}:  # the accounts ERPNext will book to
+			self.assertIn(account.rsplit(" - ", 1)[0], named)
 		self.assertEqual((v["waiting"], v["may_decide"], v["stop"], v["foot"]["total"], v["foot"]["gst_rate"]), (True, True, [], 296.30, 18))
 		self.assertIn(["HSN · ZZ AMV test bench", HSN, OTHER_HSN], dict(v["changes"])["Product"])
 		frappe.set_user(ai_user())
