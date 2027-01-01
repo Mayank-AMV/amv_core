@@ -15,7 +15,7 @@ from amv_core.amv_selling import choose
 from amv_core.amv_stock import stock_rules as rules
 
 CHANGE, ROW = "AMV Stock Change", "AMV Stock Change Row"
-PLACE_FIELDS = ("brand", "lantav_division", "lantav_category", "item_group")
+PLACE_FIELDS = ("brand", "lantav_division", "lantav_category", "lantav_range", "item_group")
 FIRST_LOCATION = {"warehouse_name": "Karnal 118/4", "city": "Karnal", "state": "Haryana"}
 DELIVERIES = ("Delivery Note", "Sales Invoice")
 
@@ -71,7 +71,7 @@ def ensure_places():
 def _with_place(recs):
 	rows = frappe.get_all(PRODUCT, filters={"name": ("in", list(recs) or [""])}, fields=["name", *PLACE_FIELDS], limit_page_length=0)
 	for r in rows:
-		recs[r.name].update({"brand": r.brand, "division": r.lantav_division, "category": r.lantav_category, "type": r.item_group})
+		recs[r.name].update({"brand": r.brand, "division": r.lantav_division, "category": r.lantav_category, "brand_range": r.lantav_range, "type": r.item_group})
 	return recs
 
 

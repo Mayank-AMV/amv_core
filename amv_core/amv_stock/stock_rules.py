@@ -268,7 +268,7 @@ class _Arrivals:
 		first = self.recs[ids[0][0]]
 		said = describe(made, self.recs) if kind in ("make", "ready") else {"name": parts.without_colour(first["name"], first["colour"]), "colour": first["colour"] or "", "sure": True}
 		self.out.append({
-			"kind": kind, "made": made, "key": key_of(made), "pieces": n, **said, **{k: first.get(k) or "" for k in ("brand", "division", "category")},
+			"kind": kind, "made": made, "key": key_of(made), "pieces": n, **said, **{k: first.get(k) or "" for k in ("brand", "division", "category", "brand_range")},
 			"bills": sorted({b for found in bills.values() for b in found}),
 			"parts": [{"id": i, "code": self.recs[i]["item"], "name": self.recs[i]["name"], "qty": q, "bills": list(dict.fromkeys(bills[i]))} for i, q in count.items()],
 			**more,
@@ -473,7 +473,7 @@ def inventory(have, rates, sets, made_of, recs, mrp, gst):
 		line = lines.get(key)
 		if not line:
 			first = recs[made["sections"][0][0]]
-			line = lines[key] = {"key": key, "made": made, **describe(made, recs), **{k: first.get(k) or "" for k in ("brand", "division", "category", "type")},
+			line = lines[key] = {"key": key, "made": made, **describe(made, recs), **{k: first.get(k) or "" for k in ("brand", "division", "category", "brand_range", "type")},
 			                     "set": int(not is_single(made)), "part": int(is_single(made) and parts.is_part(first)), "range": "", "places": {}, "mrp": 0, "parts": []}
 			if first["kind"] == parts.MODULAR:
 				line.update({"range": first["product"], **about_section(made, recs)})

@@ -147,6 +147,9 @@ class TestFromThePim(ProductTest):
 		self.assertEqual((r["changes"], len(r["flags"])), (["lantav_colour"], 1))
 		self.assertEqual((self.value("item_name"), self.product("item_name")), ("ZZ AMV second name",) * 2)
 		self.assertEqual(self.value("lantav_colour"), "Blue")
+		r = take(line(item_name="ZZ AMV second name", lantav_colour="Blue", item_group="ZZ AMV other group", lantav_range="ZZ range"))  # the type and the range still follow
+		self.assertEqual((r["changes"], r["flags"]), (["item_group", "lantav_range"], []))
+		self.assertEqual((self.value("item_group"), self.value("lantav_range"), self.product("lantav_range")), ("ZZ AMV other group", "ZZ range", "ZZ range"))
 
 	def test_the_owners_switch_is_never_touched(self):
 		self.approved()

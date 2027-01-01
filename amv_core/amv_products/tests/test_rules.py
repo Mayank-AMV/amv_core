@@ -19,7 +19,7 @@ from amv_core.amv_products.rules import (
 
 PIM = {
 	"lantav_id": "ABC-bn-V1-RED", "item_code": "MAKER-CODE-1", "item_name": "Bench - Test - small bench - Red",
-	"item_group": "Benches", "brand": "Test brand", "lantav_kind": "Fixed", "lantav_division": "Home", "lantav_category": "Seats",
+	"item_group": "Benches", "brand": "Test brand", "lantav_kind": "Fixed", "lantav_division": "Home", "lantav_category": "Seats", "lantav_range": "",
 	"lantav_product": "Test", "lantav_variant": "small bench", "lantav_colour": "Red",
 }
 FACTS = {
@@ -114,6 +114,13 @@ class TestPlanProduct(UnitTestCase):
 		self.assertEqual(plan_product(known(), new, lambda: False)[0], {"item_name": "New name", "item_code": "NEW", "lantav_colour": "Blue"})
 		changes, flags = plan_product(known(), new, lambda: True)
 		self.assertEqual((changes, len(flags)), ({"lantav_colour": "Blue"}, 2))
+
+	def test_type_and_range_always_follow_the_pim(self):
+		"""owner 1 Jan 2027: they sort the products, also one that is on a document"""
+		new = {**PIM, "item_group": "Stools", "lantav_range": "Cinq", "item_name": "New name"}
+		changes, flags = plan_product(known(), new, lambda: True)
+		self.assertEqual((changes, len(flags)), ({"item_group": "Stools", "lantav_range": "Cinq"}, 1))
+		self.assertEqual(plan_product(known(), {**PIM, "item_group": "Stools"}, lambda: self.fail("not asked for a type"))[0], {"item_group": "Stools"})
 
 	def test_our_own_number_gives_way_to_the_code(self):
 		"""also when the product stands on a quotation already; its name is still kept"""

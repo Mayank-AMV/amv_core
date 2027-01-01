@@ -5,7 +5,8 @@ Owner's rules (Lantav 15.6 Integrations Rule Book C3 + its Integration Procedure
 - unit, HSN, prices and supply status come separately (sent from the PC, or typed by the owner); they too only wait;
 - the ERPNext item is made when the owner approves, never before; a new HSN or price of an approved product waits again;
 - the two are matched by our own ID, which never changes;
-- code, name, group and brand change only while the item is on no document, else the change is flagged, not made;
+- code, name and brand change only while the item is on no document, else the change is flagged, not made;
+- the type (ERPNext's item group) and the range only sort the products, so they always follow the PIM (owner 1 Jan 2027);
 - an HSN confirmed with the brand's bill or set by the owner cannot be changed by the feed;
 - a new price is a new dated row; an old row is never changed.
 """
@@ -30,10 +31,10 @@ PRICE_NAMES = {"basic": "Price", "mrp": "MRP"}
 # what the item IS: only while it stands on no document
 IDENTITY = ("item_code", "item_name", "item_group", "brand")
 # where the product stands in the PIM: only labels for looking it up, so they always follow the PIM
-PLACE = ("lantav_kind", "lantav_division", "lantav_category", "lantav_product", "lantav_variant", "lantav_colour")
+PLACE = ("lantav_kind", "lantav_division", "lantav_category", "lantav_range", "lantav_product", "lantav_variant", "lantav_colour")
 LABELS = ("lantav_supply_status", "lantav_price_status")
 LEVELS = ("brand", "lantav_division", "lantav_category", "item_group")  # the tree above the product; item group = the type
-MAY_BE_EMPTY = ("lantav_variant", "lantav_colour", "gst_hsn_code", "lantav_hsn_status", "lantav_source_note")
+MAY_BE_EMPTY = ("lantav_range", "lantav_variant", "lantav_colour", "gst_hsn_code", "lantav_hsn_status", "lantav_source_note")
 FROM_PIM = ("lantav_id", *IDENTITY, *PLACE)
 FACTS = ("lantav_id", "stock_uom", "gst_hsn_code", "lantav_hsn_status", "lantav_source_note", *LABELS)
 
@@ -201,6 +202,8 @@ def plan_product(current, new, used):
 	"""What the PIM changes on a known product: (changes, flags). `used` = its item stands on a document (called only if needed)."""
 	changes, flags = _different(current, new, PLACE), []
 	identity = _different(current, new, IDENTITY)
+	if "item_group" in identity:
+		changes["item_group"] = identity.pop("item_group")
 	if "item_code" in identity and current.get("item_code") == current.get("lantav_id"):
 		changes["item_code"] = identity.pop("item_code")  # our own number was only standing in for the brand's code (on quotations at most)
 	if identity and used():
@@ -405,7 +408,7 @@ def browse(items, path):
 		entry = {"name": name, "lines": len(rows), "on": states.count("On"), "waiting": states.count("Waiting"),
 		         "products": len({(r.get("item_group"), r.get("lantav_product")) for r in rows})}
 		if len(path) == len(LEVELS):
-			entry["kind"] = rows[0].get("lantav_kind") or ""
+			entry.update({"kind": rows[0].get("lantav_kind") or "", "range": rows[0].get("lantav_range") or ""})
 			entry["rows"] = sorted(rows, key=lambda r: (r.get("lantav_variant") or "", r.get("lantav_colour") or "", r.get("item_code") or ""))
 		out.append(entry)
 	return out

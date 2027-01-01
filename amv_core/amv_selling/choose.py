@@ -15,7 +15,7 @@ from amv_core.amv_selling.product_lists import narrow
 
 FIELDS = ("name", "item", "item_name", "image", "lantav_product", "lantav_variant", "lantav_colour", "lantav_kind", "lantav_size",
           "lantav_needs", "lantav_goes_with", "lantav_optional", "lantav_accessory_for", "quote_name", "quote_words", "lantav_note")
-PLACE = ("brand", "lantav_division", "lantav_category", "item_group")
+PLACE = ("brand", "lantav_division", "lantav_category", "lantav_range", "item_group")
 FOUND = 20
 
 
@@ -79,7 +79,7 @@ def _startable(filters):
 		if rules.is_loose(rec):
 			continue
 		place = {"brand": row.brand or "", "division": row.lantav_division or "", "category": row.lantav_category or "",
-		         "product": row.lantav_product or "", "group": row.item_group or ""}
+		         "range": row.lantav_range or "", "product": row.lantav_product or "", "group": row.item_group or ""}
 		if rec["kind"] == rules.MODULAR and rules.is_part(rec):
 			key = (place["brand"], place["division"], place["category"], place["product"])
 			if key not in modular:
@@ -92,12 +92,12 @@ def _startable(filters):
 
 
 @frappe.whitelist()
-def lists(brand="", division="", category="", product="", last=""):
+def lists(brand="", division="", category="", range="", product="", last=""):
 	"""The lists of the window for what is chosen so far, and the sizes and colours once the product is known."""
 	_may_quote()
 	rows = _startable([])
-	out = narrow(rows, {"brand": brand, "division": division, "category": category, "product": product}, last)
-	place = {k: out["at"][k] for k in ("brand", "division", "category")}
+	out = narrow(rows, {"brand": brand, "division": division, "category": category, "range": range, "product": product}, last)
+	place = {k: out["at"][k] for k in ("brand", "division", "category", "range")}
 	groups = {r["product"]: r["group"] for r in rows if all(r[k] == v for k, v in place.items() if v)}
 	return {**out, "groups": {p: groups.get(p, "") for p in out["lists"]["product"]}}
 

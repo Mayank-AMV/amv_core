@@ -9,10 +9,10 @@ modules use live in a shared module. One version number for the whole app (the G
 - Three lines in ERPNext's own Stock menu: **Stock Approvals**, **New arrivals**, **Inventory**.
 - **New arrivals**: goods of the booked bills. Parts that go together are offered as a product under our selling name (Make), complete goods are placed (one by one or all
   together), a part that fits several products is assigned, and what still waits for parts says which. Several pieces can be split over the locations.
-- **Inventory**: what we can sell, one line per product and colour, by location, brand, division, category and type; Move, Undo product, parts with their codes. Cost, GST and
+- **Inventory**: what we can sell, one line per product and colour, by location, brand, division, category, type and range; Move, Undo product, parts with their codes. Cost, GST and
   purchase history only for the owner and accounts; they do not leave the server for anyone else. Samples are not for sale.
 - **Three kinds, as on the quotation**: a fixed product is one code; a product with parts holds its codes; of a modular range Inventory shows one line, in it its sections, in them
-  their codes. How sections stand together is decided on the quotation only. The sections stand under their product type (Wardrobe, Dresser, ...) and say Main or Add-on.
+  their codes. How sections stand together is decided on the quotation only. The sections stand under their own category (Wardrobes, Dressers, ...) and say Main or Add-on.
 - **Accessories** keep a line of their own ("Fits: ...") until they are fitted. Add accessory and Remove accessory work on every kind, for what fits by the product records and lies
   in the same place. A product sold without its fitted accessory leaves the accessory behind as its own line.
 - A **location** is an address: a group warehouse of ERPNext, the first one Karnal 118/4. What goods lie there for is the Warehouse Type of the warehouses in it: New arrivals,
@@ -21,6 +21,11 @@ modules use live in a shared module. One version number for the whole app (the G
 - **Deliveries**: a product made from parts leaves Inventory with its Delivery Note (or Sales Invoice that updates stock), and comes back when that is cancelled.
 - New record **AMV Stock Change**: every arrival, move and undone product. Once approved it books ERPNext's own Stock Entry; ERPNext goes on counting and costing by code.
   The AI only prepares one; the owner sees now and after, and approves or sends back.
+
+### Range
+- New field **Range** on AMV Product and Item, from the PIM: products of one design, whatever their type (Cinq, Kreation, Lumin). Empty where a product stands alone. It never changes
+  a product's name. It is a filter in Inventory and on ERPNext's lists, and a step in "Add a product" when there is a range to choose; a range can be chosen first.
+- The type (ERPNext's item group) now always follows the PIM, also for an item that stands on a document; code, name and brand are still kept there.
 
 ### Printed quotation
 - Print format **Lantav Quotation** (print, PDF, email): one row per product with its picture, the brand's logo and division, rate,

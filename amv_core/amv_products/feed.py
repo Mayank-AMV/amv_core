@@ -12,7 +12,7 @@ Unit, HSN, prices and supply status, sent from the PC (role "Price Feed"), up to
 Where a product stands in the brand's own papers, for our questions to it (role "Price Feed"), up to 100 lines:
     POST /api/method/amv_core.amv_products.feed.receive_sources {"lines": [{...}, ...]}
 
-The one thing the PIM door changes in ERPNext: a corrected name, code, group or brand of an item that is on no document yet.
+What the PIM door changes in ERPNext: the item's type (item group) and labels, and a corrected name, code or brand while it is on no document yet.
 The roles themselves have no right on any record: every change goes through the rules in rules.py. An error leaves nothing of its line.
 """
 
@@ -196,7 +196,7 @@ def _code_is_free(code, lantav_id, own_item=None):
 
 
 def _correct_item(name, changes):
-	"""Only for an item on no document (plan_product asked)."""
+	"""What plan_product allowed: name, code and brand only for an item on no document, the type always."""
 	item = frappe.get_doc("Item", name)
 	values = {k: changes[k] for k in IDENTITY if k in changes and k != "item_code"}
 	if values:

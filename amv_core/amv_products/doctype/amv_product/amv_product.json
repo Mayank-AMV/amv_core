@@ -2,7 +2,7 @@
  "actions": [],
  "autoname": "field:lantav_id",
  "creation": "2026-12-21 23:00:00.000000",
- "modified": "2026-12-31 15:00:00.000000",
+ "modified": "2027-01-01 18:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "description": "One sellable line from the PIM. It waits here, also without HSN or price; the ERPNext item is made when the owner approves.",
@@ -24,6 +24,7 @@
   "lantav_division",
   "lantav_category",
   "item_group",
+  "lantav_range",
   "column_break_place",
   "lantav_product",
   "lantav_variant",
@@ -170,6 +171,15 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "search_index": 1
+  },
+  {
+   "fieldname": "lantav_range",
+   "fieldtype": "Data",
+   "label": "Range",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "description": "Products of one design, whatever their type. Empty where a product stands alone."
   },
   {
    "fieldname": "column_break_place",

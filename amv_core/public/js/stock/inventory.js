@@ -3,7 +3,7 @@ window.amv_stock = window.amv_stock || {};
 window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	const { esc, inr, day, title, section, new_type, brand, pieces, place_options, spread, use, location, location_pick, style } = window.amv_stock;
 	Object.assign(state, { place: "", location: "", pick: {}, open: {}, ranges: {}, history: {}, move: {}, todo: false, ...state });
-	const LISTS = [["brand", "All brands"], ["division", "All divisions"], ["category", "All categories"], ["type", "All types"]];
+	const LISTS = [["brand", "All brands"], ["division", "All divisions"], ["category", "All categories"], ["type", "All types"], ["brand_range", "All ranges"]];
 	const money = !!data.money;
 	const at = (x) => Object.entries(x.places).filter(([p]) => (!state.place || use(p) === state.place) && (!state.location || location(p) === state.location)).sort((a, b) => data.places.indexOf(a[0]) - data.places.indexOf(b[0]));
 	const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
@@ -75,6 +75,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		const lines = data.lines.filter((x) => fits(x));
 		const lists = LISTS.map(([k, all], n) => {
 			const found = [...new Set(data.lines.filter((x) => fits(x, n)).map((x) => x[k]).filter(Boolean))].sort();
+			if (!found.length) return "";
 			return `<select data-pick="${k}" aria-label="${all}"><option value="">${all}</option>${found.map((v) => `<option value="${esc(v)}"${v === state.pick[k] ? " selected" : ""}>${esc(v)} (${sum(data.lines.filter((x) => fits(x, n) && x[k] === v), held)})</option>`).join("")}</select>`;
 		}).join("");
 		let group = null;

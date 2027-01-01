@@ -1,4 +1,4 @@
-// 0.6.0: the steps to add a product on the quotation page (quotation_page.js): brand > division > product type > product > its size, colour,
+// 0.6.0: the steps to add a product on the quotation page (quotation_page.js): brand > division > product type > range > product > its size, colour,
 // parts, sections and accessories, or straight by name or code. Shows only what fits (amv_selling/choose.py); the server checks every choice.
 // the first ; is needed: Frappe joins the scripts of all apps, and the one before may end without it
 ;(() => {
@@ -14,14 +14,14 @@
 		el.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), e.stopPropagation(), act()));
 	};
 
-	const LEVELS = ["brand", "division", "category", "product"];
+	const LEVELS = ["brand", "division", "category", "range", "product"];
 
 	class ProductSteps {
 		// add(rows) puts the rows on the quotation; it fails when that is not possible, and the choice then stays
 		constructor(root, add) {
 			this.root = root;
 			this.hand_over = add;
-			this.at = {}; // what is chosen: {brand, division, category, product}
+			this.at = {}; // what is chosen: {brand, division, category, range, product}
 			this.root.innerHTML = `
 				<style>
 					.amv-cp .form-group { margin-bottom: 12px; }
@@ -102,7 +102,7 @@
 		}
 
 		draw_levels() {
-			const title = { brand: __("Brand"), division: __("Division"), category: __("Product type"), product: __("Product") };
+			const title = { brand: __("Brand"), division: __("Division"), category: __("Product type"), range: __("Range"), product: __("Product") };
 			const option = (k, v) => `<option value="${esc(v)}" ${v === this.at[k] ? "selected" : ""}>${esc(v)}</option>`;
 			const list = (k) => {
 				const names = [...new Set(this.lists[k].map((v) => this.groups[v] || ""))].sort();
@@ -110,8 +110,8 @@
 				return names.map((g) => `<optgroup label="${esc(g)}">${this.lists[k].filter((v) => (this.groups[v] || "") === g).map((v) => option(k, v)).join("")}</optgroup>`).join("");
 			};
 			const open = this.at.product && !this.rows.length ? `<div class="text-muted small">${__("This name is in more than one list, choose the empty field above too")}</div>` : "";
-			this.levels.innerHTML = LEVELS.map((k) => field(title[k], `<select class="form-control" data-level="${k}" aria-label="${title[k]}">
-				<option value="">${__("Choose")}</option>${list(k)}</select>${k === "product" ? open : ""}`)).join("");
+			this.levels.innerHTML = LEVELS.filter((k) => k !== "range" || this.lists.range.length).map((k) => field(title[k], `<select class="form-control" data-level="${k}" aria-label="${title[k]}">
+				<option value="">${k === "range" ? __("Any") : __("Choose")}</option>${list(k)}</select>${k === "product" ? open : ""}`)).join("");
 			this.levels.querySelectorAll("[data-level]").forEach((el) => el.addEventListener("change", () => {
 				const k = el.dataset.level;
 				const at = { ...this.at, [k]: el.value };

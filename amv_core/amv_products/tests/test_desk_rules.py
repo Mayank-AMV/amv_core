@@ -116,6 +116,7 @@ class TestDeskRules(UnitTestCase):
 		self.assertEqual([e["name"] for e in browse(items, ["B", "Home", "Seats"])], ["Benches", "Stools"])
 		products = browse(items, ["B", "Home", "Seats", "Benches"])
 		self.assertEqual([(p["name"], [r["item_code"] for r in p["rows"]]) for p in products], [("One", ["1", "2"]), ("Two", ["3"])])
+		self.assertEqual(browse([{**items[0], "lantav_range": "Cinq"}], ["B", "Home", "Seats", "Benches"])[0]["range"], "Cinq")
 		self.assertEqual(browse(items, ["B", "Other"]), [])
 		self.assertRaises(FeedError, browse, items, ["a", "b", "c", "d", "e"])
 

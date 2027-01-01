@@ -12,8 +12,8 @@ Object.assign(window.amv_stock, {
 		const type = (s) => s.section_type || ((s.fits || []).length ? "Accessories" : "Parts");
 		return !n || type(list[n - 1]) !== type(list[n]) ? amv_stock.esc(type(list[n])) : "";
 	},
-	// the brand, and under it the division with its category
-	brand: (x) => `<td class="l as-brand">${amv_stock.esc(x.brand)}<small>${amv_stock.esc(x.division)}${x.category ? ` (${amv_stock.esc(x.category)})` : ""}</small></td>`,
+	// the brand, and under it the division with its category, then the range
+	brand: (x) => `<td class="l as-brand">${amv_stock.esc(x.brand)}<small>${amv_stock.esc(x.division)}${x.category ? ` (${amv_stock.esc(x.category)})` : ""}</small>${x.brand_range ? `<small>${amv_stock.esc(x.brand_range)}</small>` : ""}</td>`,
 	pieces: (n) => `${n} ${n === 1 ? "piece" : "pieces"}`,
 	options: (list, chosen, first) =>
 		(first ? `<option value="">${amv_stock.esc(first)}</option>` : "") +

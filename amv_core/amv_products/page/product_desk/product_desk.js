@@ -194,7 +194,7 @@ class ProductDesk {
 		}
 		const colour = { On: "green", Waiting: "orange", Off: "gray" };
 		return head + entries.map((e) => `<div class="pd-part"><div class="pd-head"><h4>${this.esc(e.name) || __("Not named")}</h4>
-			<span class="text-muted">${this.esc(e.kind)}</span></div>${this.table([{ label: __("Variant") }, { label: __("Colour") }, { label: __("Code") },
+			<span class="text-muted">${this.esc([e.range, e.kind].filter(Boolean).join(" \u00b7 "))}</span></div>${this.table([{ label: __("Variant") }, { label: __("Colour") }, { label: __("Code") },
 				{ label: __("Price"), num: 1 }, { label: __("MRP"), num: 1 }, { label: __("HSN") }, { label: __("Status") }],
 			e.rows.map((r) => `<tr><td>${this.picture(r.image)}${this.esc(r.lantav_variant)}</td><td>${this.esc(r.lantav_colour)}</td>
 				<td><a href="${this.link(r)}">${this.esc(r.item_code)}</a>
