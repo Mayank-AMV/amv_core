@@ -106,7 +106,7 @@ def view(bill, rows, free=0, older=0, hsn_changes=(), notes=(), advance_accounts
 			"packages": sum(x["packets"] for x in lines), "pieces": pieces, "weight": float(sum(dec(r.get("lantav_weight")) for r in rows)),
 			"list_price": float(list_price) if list_price else None, "off_amount": float(list_price - dec(bill["lantav_bill_cost"])) if list_price else None,
 			"off_cpl": float(percent_off(sum(dec(x["cost"]) for x in lines), list_price)) if list_price else None,
-			"paid": paid, "to_pay": to_pay, "advance_left": left, "from_advance": from_advance, "advance_account": book["Advance"], "payable_account": book["Payable"],
+			"paid": paid, "to_pay": to_pay, "advance_left": left, "from_advance": from_advance or paid > 0, "advance_account": book["Advance"], "payable_account": book["Payable"],
 			"payments": sorted({a["reference_name"] for a in bill.get("advances") or [] if a.get("reference_name") and float(a.get("allocated_amount") or 0)}), "terms": bill.get("payment_terms_template") or "", "due": dues,
 			"cost": float(bill["lantav_bill_cost"]), "total": float(total),
 			"taxes": taxes,

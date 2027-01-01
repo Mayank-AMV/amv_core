@@ -107,6 +107,10 @@ class TestView(unittest.TestCase):
 		self.assertEqual(v["stop"], [NO_PDF])
 		self.assertEqual(dict(v["changes"])["Product"], [["HSN · Chair", "94036000", "94016100"]])
 
+	def test_an_advance_chosen_by_hand(self):
+		v = view(bill(allocate_advances_automatically=0, total_advance=1000, advances=[{"reference_name": "PAY-2", "allocated_amount": 1000}]), [row()], free=5000)["foot"]
+		self.assertEqual((v["from_advance"], v["payments"], v["paid"], v["to_pay"], v["advance_left"]), (True, ["PAY-2"], 1000, 1194.8, 4000))
+
 	def test_the_accounts_are_named(self):
 		taxes = [{"gst_tax_type": "cgst", "account_head": "Input Tax CGST - AMVL"}, {"gst_tax_type": "sgst", "account_head": "Input Tax SGST - AMVL"}]
 		v = view(bill(taxes=taxes, credit_to="Creditors - AMVL", payment_schedule=[{"due_date": "2026-12-13", "invoice_portion": 100}]), [row(expense_account="Stock In Hand - AMVL")],

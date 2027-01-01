@@ -27,6 +27,10 @@ frappe.ui.form.on("Purchase Invoice", {
 				if (!from_advance) frm.clear_table("advances");
 				frm.set_value("allocate_advances_automatically", from_advance ? 1 : 0).then(() => frm.save());
 			},
+			by_hand() {
+				// ERPNext's own table of advances: which payment entry, how much of it; saved, it stays as the person set it
+				frm.set_value("allocate_advances_automatically", 0).then(() => frm.scroll_to_field("advances"));
+			},
 			approve() {
 				if (frm.is_dirty()) return frappe.msgprint(__("Save the bill first, then look at it once more."));
 				frappe.confirm(__("Approve bill {0}? It is booked, and its pieces come to New arrivals.", [frappe.utils.escape_html(frm.doc.bill_no)]), () => call("approve"));

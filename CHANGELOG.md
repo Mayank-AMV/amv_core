@@ -63,7 +63,7 @@ modules use live in a shared module. One version number for the whole app (the G
 ### Module AMV Buying (new): a supplier's bill on ERPNext's own Purchase Invoice
 - The bill stands on the form as one page: item, product, MRP, CPL, dealer price, the three discounts, cost, GST and total of each line; packages with their codes; the original PDF.
 - Under the lines stand Stock (items, packages), the price block (CPL, discount, cost, GST, total) and Payment; the effect of an approval is grouped: Accounting, Stock, GST, Total, Payment, Product, with the names of the accounts the bill is booked to, and the supplier beside advances and creditors. The words are kept to the minimum.
-- Payment on the bill: the account is chosen (the advances account, or creditors to pay later); supplier and payment entry stand beside it. Payment terms and due dates are ERPNext's own (supplier, order or bill); terms other than the supplier's usual ones are shown.
+- Payment on the bill: the account is chosen (the advances account, or creditors to pay later); supplier and payment entry stand beside it. "Choose" opens ERPNext's own table of advances, to pick payment entry and amount by hand. Payment terms and due dates are ERPNext's own (supplier, order or bill); terms other than the supplier's usual ones are shown.
   ERPNext's own fields are folded away below it and open with one click.
 - Cost, GST and total equal the printed bill to the paisa, or nothing is saved. The app works out the GST line by line; one paisa of difference on a line is set to the bill's figure and noted.
   Only bills with a printed total are treated so; sales bills and other purchase invoices keep ERPNext's own sums, and no setting of the site is changed.

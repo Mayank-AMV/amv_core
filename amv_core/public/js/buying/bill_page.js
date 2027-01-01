@@ -103,7 +103,7 @@ window.amv_bill_page = (() => {
 				<table class="sum"><tbody>${f.list_price === null ? "" : `<tr><td>CPL</td><td>${money(f.list_price)}</td></tr><tr><td>Discount ${f.off_cpl.toFixed(2)}%</td><td>− ${money(f.off_amount)}</td></tr>`}
 				<tr class="cost"><td>Cost</td><td>${money(f.cost)}</td></tr>${f.taxes.map(([name, amount]) => `<tr><td>${esc(name)}${half}</td><td>${money(amount)}</td></tr>`).join("")}
 				<tr class="big"><td>Total</td><td>₹${money(f.total)}</td></tr></tbody></table></div>
-			${group("Payment", (v.draft ? fact("Account", choice) : "") + fact("Supplier", esc(v.supplier)) + (f.payments.length ? fact("Payment entry", f.payments.map((p) => `<a href="/desk/payment-entry/${encodeURIComponent(p)}" target="_blank" rel="noopener">${esc(p)}</a>`).join(", ")) : "") + fact("From advance", money(f.paid)) + fact("Payable", money(f.to_pay)) + (f.terms ? fact("Terms", esc(f.terms)) : "")
+			${group("Payment", (v.draft ? fact("Account", choice) : "") + fact("Supplier", esc(v.supplier)) + (f.payments.length ? fact("Payment entry", f.payments.map((p) => `<a href="/desk/payment-entry/${encodeURIComponent(p)}" target="_blank" rel="noopener">${esc(p)}</a>`).join(", ")) : "") + (v.draft && v.may_decide ? fact("By hand", `<a class="by-hand" role="button" tabindex="0">Choose</a>`) : "") + fact("From advance", money(f.paid)) + fact("Payable", money(f.to_pay)) + (f.terms ? fact("Terms", esc(f.terms)) : "")
 				+ f.due.filter(([d]) => d).map(([d, amount]) => fact(f.due.length > 1 ? `Due ${day(d)}` : "Due", f.due.length > 1 ? money(amount) : day(d))).join("") + fact("Advance left", money(f.advance_left)))}
 			${v.waiting ? `<p class="checked">Checked: ${v.checks.map(esc).join(" · ")}</p>` : ""}
 			${[...v.look, ...(v.waiting ? v.stop : [])].length ? `<ul class="look">${[...v.look, ...(v.waiting ? v.stop : [])].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
@@ -112,12 +112,14 @@ window.amv_bill_page = (() => {
 				<input class="why" hidden aria-label="Reason" placeholder="Reason"></div>` : ""}</div>`;
 	};
 
-	// on: {approve(), send_back(reason), received(date), settle(from the advance?)}
+	// on: {approve(), send_back(reason), received(date), settle(from the advance?), by_hand()}
 	const draw = (place, v, on) => {
 		place.innerHTML = html(v);
 		const at = (what) => place.querySelector(what);
 		at(".received")?.addEventListener("change", (e) => on.received(e.target.value));
 		at(".settle")?.addEventListener("change", (e) => on.settle(e.target.value === "1"));
+		at(".by-hand")?.addEventListener("click", () => on.by_hand());
+		at(".by-hand")?.addEventListener("keydown", (e) => e.key === "Enter" && on.by_hand());
 		const why = at(".why"), back = at(".back");
 		if (!why) return;
 		at(".yes").addEventListener("click", () => on.approve());
