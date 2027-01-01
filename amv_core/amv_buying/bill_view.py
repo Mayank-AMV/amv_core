@@ -56,7 +56,7 @@ def effects(pieces, cost, taxes, paid, before, dues, hsn_changes):
 		["Accounting", [["Invoice", "Draft", "Booked"]]],
 		["GST", gst],
 		["Payment", payment],
-		["Stock", [["Pieces", "–", f"+ {pieces:g}"], ["Value", "–", f"+ {inr(cost)}"]]],
+		["Stock", [["Items", "–", f"+ {pieces:g}"], ["Value", "–", f"+ {inr(cost)}"]]],
 		["Product", [[f"HSN · {item}", now or "None", new] for item, now, new in hsn_changes]],
 	]
 	return [g for g in groups if g[1]]
@@ -81,7 +81,7 @@ def view(bill, rows, free=0, older=0, hsn_changes=(), notes=()):
 	waiting = draft and bill.get("lantav_approval") == WAITING
 	taxes = [[t.upper(), float(bill[f"lantav_bill_{t}"])] for t in GST if bill.get(f"lantav_bill_{t}")]
 	dues = due(to_pay, bill.get("payment_schedule"))
-	list_price = sum((dec(x["cpl"]) * dec(x["qty"]) for x in with_cpl), Decimal(0))
+	list_price = sum((dec(x["cpl"]) * dec(x["qty"]) for x in with_cpl), Decimal(0)) if len(with_cpl) == len(lines) else 0  # CPL - discount = cost only holds for the whole bill
 	return {
 		"bill_no": bill.get("bill_no") or "", "bill_date": str(bill.get("bill_date") or ""), "supplier": bill.get("supplier_name") or bill.get("supplier") or "",
 		"orders": list(dict.fromkeys(x["order"] for x in lines if x["order"])), "pdf": bill.get("lantav_bill_pdf") or "", "irn": bill.get("lantav_irn") or "",
@@ -89,8 +89,8 @@ def view(bill, rows, free=0, older=0, hsn_changes=(), notes=()):
 		"approval": bill.get("lantav_approval") or "", "sent_back": bill.get("lantav_sent_back") or "", "lines": lines,
 		"foot": {
 			"packages": sum(x["packets"] for x in lines), "pieces": pieces, "weight": float(sum(dec(r.get("lantav_weight")) for r in rows)),
-			"list_price": float(list_price) if with_cpl else None,
-			"off_cpl": float(percent_off(sum(dec(x["cost"]) for x in with_cpl), list_price)) if with_cpl else None,
+			"list_price": float(list_price) if list_price else None, "off_amount": float(list_price - dec(bill["lantav_bill_cost"])) if list_price else None,
+			"off_cpl": float(percent_off(sum(dec(x["cost"]) for x in lines), list_price)) if list_price else None,
 			"paid": paid, "to_pay": to_pay, "advance_left": left, "from_advance": from_advance, "terms": bill.get("payment_terms_template") or "", "due": dues,
 			"cost": float(bill["lantav_bill_cost"]), "total": float(total),
 			"taxes": taxes,

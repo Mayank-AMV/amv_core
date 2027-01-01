@@ -34,8 +34,7 @@ window.amv_bill_page = (() => {
 		.amv-bill summary::-webkit-details-marker { display: none; }
 		.amv-bill summary::after { content: " +"; }
 		.amv-bill details[open] summary::after { content: " \\2013"; }
-		.amv-bill .end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 24px; margin-top: 20px; }
-		.amv-bill .groups { flex: 1 1 340px; }
+		.amv-bill .end { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 24px; margin-top: 20px; }
 		.amv-bill .group { margin-bottom: 18px; }
 		.amv-bill .group .facts { margin: 0; }
 		.amv-bill h4, .amv-bill .after th[scope="rowgroup"] { font-size: 13px; font-weight: 600; color: var(--ink); }
@@ -45,6 +44,7 @@ window.amv_bill_page = (() => {
 		.amv-bill .sum { width: 270px; font-size: 13px; }
 		.amv-bill .sum td { border: 0; padding: 4px 0; }
 		.amv-bill .sum td:first-child { text-align: left; color: var(--grey); }
+		.amv-bill .sum .cost td { border-top: 1px solid var(--line); font-weight: 600; color: var(--ink); }
 		.amv-bill .sum .big td { border-top: 1px solid var(--ink); padding-top: 10px; font-weight: 600; font-size: 15px; color: var(--ink); }
 		.amv-bill .checked { font-size: 13px; color: var(--grey); margin: 22px 0 8px; }
 		.amv-bill .look { font-size: 13px; color: var(--todo); margin: 0 0 8px; padding-left: 18px; }
@@ -99,13 +99,12 @@ window.amv_bill_page = (() => {
 				${fact("IRN", v.irn ? `<span title="${esc(v.irn)}">${esc(v.irn.slice(0, 12))}…</span>` : none)}${fact("Received", received)}</div>
 			<div class="wide"><table class="lines"><thead><tr><th>Item</th><th>Product</th><th>MRP</th><th>CPL</th><th>Dealer<br>price</th>
 				<th>Discount</th><th>Qty</th><th>Cost</th><th>GST</th><th>Total</th></tr></thead><tbody>${v.lines.map(line).join("")}</tbody></table></div>
-			<div class="end"><div class="groups">
-				${group("Goods", fact("Packages", f.packages) + fact("Pieces", short(f.pieces)) + (f.weight ? fact("Weight", `${short(f.weight)} kg`) : ""))}
-				${group("Price", fact("CPL", f.list_price === null ? none : money(f.list_price)) + fact("Discount", f.off_cpl === null ? none : `${f.off_cpl.toFixed(2)}%`))}
-				${group("Payment", (v.draft ? fact("Settlement", choice) : "") + fact("From advance", money(f.paid)) + fact("Payable", money(f.to_pay)) + (f.terms ? fact("Terms", esc(f.terms)) : "")
-					+ f.due.filter(([d]) => d).map(([d, amount]) => fact(f.due.length > 1 ? `Due ${day(d)}` : "Due", f.due.length > 1 ? money(amount) : day(d))).join(""))}</div>
-				<table class="sum"><tbody><tr><td>Cost</td><td>${money(f.cost)}</td></tr>${f.taxes.map(([name, amount]) => `<tr><td>${esc(name)}${half}</td><td>${money(amount)}</td></tr>`).join("")}
+			<div class="end">${group("Stock", fact("Items", short(f.pieces)) + fact("Packages", f.packages) + (f.weight ? fact("Weight", `${short(f.weight)} kg`) : ""))}
+				<table class="sum"><tbody>${f.list_price === null ? "" : `<tr><td>CPL</td><td>${money(f.list_price)}</td></tr><tr><td>Discount ${f.off_cpl.toFixed(2)}%</td><td>− ${money(f.off_amount)}</td></tr>`}
+				<tr class="cost"><td>Cost</td><td>${money(f.cost)}</td></tr>${f.taxes.map(([name, amount]) => `<tr><td>${esc(name)}${half}</td><td>${money(amount)}</td></tr>`).join("")}
 				<tr class="big"><td>Total</td><td>₹${money(f.total)}</td></tr></tbody></table></div>
+			${group("Payment", (v.draft ? fact("Settlement", choice) : "") + fact("From advance", money(f.paid)) + fact("Payable", money(f.to_pay)) + (f.terms ? fact("Terms", esc(f.terms)) : "")
+				+ f.due.filter(([d]) => d).map(([d, amount]) => fact(f.due.length > 1 ? `Due ${day(d)}` : "Due", f.due.length > 1 ? money(amount) : day(d))).join("") + fact("Advance left", money(f.advance_left)))}
 			${v.waiting ? `<p class="checked">Checked: ${v.checks.map(esc).join(" · ")}</p>` : ""}
 			${[...v.look, ...(v.waiting ? v.stop : [])].length ? `<ul class="look">${[...v.look, ...(v.waiting ? v.stop : [])].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
 			${v.changes.length ? `<table class="after"><thead><tr><th>On approval</th><th>Now</th><th>After</th></tr></thead>${v.changes.map(([name, rows]) => `<tbody><tr><th colspan="3" scope="rowgroup">${esc(name)}</th></tr>${rows.map((c) => `<tr>${c.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody>`).join("")}</table>` : ""}
