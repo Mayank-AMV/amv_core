@@ -134,15 +134,15 @@ def _word(rec, key):
 
 
 def about_section(made, recs):
-	"""{section, section_type, unit} in the words of AMV Products: its name, its product type, and is it a main unit (stands alone) or an add-on."""
+	"""{section, section_type, unit} in the words of AMV Products: its name, its own category, and is it a main unit (stands alone) or an add-on."""
 	first = recs[made["sections"][0][0]]
-	return {"section": section_of(made, recs), "section_type": _word(first, "product_type"), "unit": _word(first, "unit")}
+	return {"section": section_of(made, recs), "section_type": _word(first, "category"), "unit": _word(first, "unit")}
 
 
 def _in_range(rec, about):
-	"""The order under a range: the product type its category is called after first, parts and accessories last; main units before add-ons."""
+	"""The order under a range: the category of the product first, parts and accessories last; main units before add-ons."""
 	kind = about["section_type"]
-	return (not kind, not (rec.get("category") or "").startswith(kind), kind, about["unit"] == "Add-on", about["section"])
+	return (not kind, kind != rec.get("category"), kind, about["unit"] == "Add-on", about["section"])
 
 
 def section_of(made, recs):
