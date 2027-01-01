@@ -29,8 +29,8 @@ def _bought(items, company):
 	heads = {h.name: h for h in frappe.get_all("Purchase Invoice", filters={"docstatus": 1, "update_stock": 1, "is_return": 0, "company": company},
 	         fields=["name", "bill_no", "bill_date", "posting_date"], limit_page_length=0)}
 	rows = frappe.get_all("Purchase Invoice Item", filters={"parenttype": "Purchase Invoice", "docstatus": 1, "item_code": ("in", list(items) or [""])},
-	                      fields=["parent", "item_code", "qty", "base_net_amount", "cgst_amount", "sgst_amount", "igst_amount", "lantav_order_no"], limit_page_length=0)
-	out = [{"item": r.item_code, "bill": h.bill_no or h.name, "entry": h.name, "date": str(h.bill_date or h.posting_date), "since": str(h.posting_date), "order": r.lantav_order_no or "",
+	                      fields=["parent", "item_code", "qty", "base_net_amount", "cgst_amount", "sgst_amount", "igst_amount", "lantav_order_no", "warehouse"], limit_page_length=0)
+	out = [{"item": r.item_code, "bill": h.bill_no or h.name, "entry": h.name, "date": str(h.bill_date or h.posting_date), "since": str(h.posting_date), "order": r.lantav_order_no or "", "warehouse": r.warehouse,
 	        "qty": flt(r.qty), "cost": flt(r.base_net_amount), "gst": flt(r.cgst_amount) + flt(r.sgst_amount) + flt(r.igst_amount)} for r in rows if (h := heads.get(r.parent))]
 	return sorted(out, key=lambda x: (x["since"], x["bill"]))
 
@@ -52,25 +52,38 @@ def _waiting(company):
 	taken = {}
 	for name in names:
 		for r in changes.approved_rows(company, name):
-			if r["from"] == rules.NEW_ARRIVALS:
+			if rules.use_of(r["from"]) == rules.NEW_ARRIVALS:
 				for i, q in rules.pieces_of(r["made"]).items():
-					taken[i] = taken.get(i, 0) + q * r["pieces"]
+					taken[(i, r["from"])] = taken.get((i, r["from"]), 0) + q * r["pieces"]
 	return len(names), taken
 
 
 @frappe.whitelist()
 def arrivals(prefer=None):
-	"""The page New arrivals. prefer = {main part: [parts the person chose for it]}"""
+	"""The page New arrivals. prefer = {main part: [parts the person chose for it]}. Parts go together only when they lie at the same location."""
 	_may_read()
-	company = changes.company_of()
-	here = {item: qty for (item, place), (qty, _rate) in changes.bins(company).items() if place == rules.NEW_ARRIVALS and qty > 0}
-	recs = changes.products_of(items=list(here), linked=True)
-	id_of = {r["item"]: i for i, r in recs.items() if r["item"] in here}
+	company, prefer = changes.company_of(), frappe.parse_json(prefer or "{}")
+	at, rows = changes.places(company), []
+	arrived = {k: qty for k, (qty, _rate) in changes.bins(company).items() if rules.use_of(k[1]) == rules.NEW_ARRIVALS and qty > 0}
+	recs = changes.products_of(items=list({item for item, _place in arrived}), linked=True)
 	waiting, taken = _waiting(company)
-	bought = _bought(here, company)
-	lots = {id_of[item]: _still_here([b for b in bought if b["item"] == item], qty) for item, qty in here.items()}
-	free = {id_of[item]: qty - taken.get(id_of[item], 0) for item, qty in here.items()}
-	return {"rows": rules.suggest(free, recs, lots, frappe.parse_json(prefer or "{}")), "places": list(rules.PLACES), "waiting": waiting, "may_act": _may_act()}
+	bought = _bought({item for item, _place in arrived}, company)
+	for place in dict.fromkeys(place for _item, place in arrived):
+		here = {item: qty for (item, p), qty in arrived.items() if p == place}
+		id_of = {r["item"]: i for i, r in recs.items() if r["item"] in here}
+		lots = {id_of[item]: _still_here([b for b in bought if b["item"] == item and b["warehouse"] == at.get(place)], qty) for item, qty in here.items()}
+		free = {id_of[item]: qty - taken.get((id_of[item], place), 0) for item, qty in here.items()}
+		rows += [{**r, "at": place} for r in rules.suggest(free, recs, lots, prefer)]
+	return {"rows": rows, "places": _ours(at), "locations": _names(company), "waiting": waiting, "may_act": _may_act()}
+
+
+def _ours(at):
+	"""The places goods are put in, without New arrivals."""
+	return [p for p in at if rules.use_of(p) in rules.PLACES]
+
+
+def _names(company):
+	return [x["warehouse_name"] for x in changes.locations(company)]
 
 
 @frappe.whitelist()
@@ -90,12 +103,12 @@ def inventory():
 		qty[i], gst[i] = qty.get(i, 0) + b["qty"], gst.get(i, 0) + b["gst"]
 	lines, wrong = rules.inventory({(id_of[i], p): q for (i, p), (q, _r) in stock.items()}, {(id_of[i], p): r for (i, p), (_q, r) in stock.items()}, sets, made_of, recs,
 	                               {i: current_price(prices.get((r["item"], "mrp"), []), today()) or 0 for i, r in recs.items()}, {i: gst[i] / n for i, n in qty.items() if n})
-	each = {i: (stock.get((r["item"], rules.NEW_ARRIVALS), (0, 0))[1], gst[i] / qty[i] if qty.get(i) else 0) for i, r in recs.items()}
+	each = {(i, p): (rate, gst[i] / qty[i] if qty.get(i) else 0) for (item, p), (_q, rate) in stock.items() if (i := id_of.get(item))}
 	return page_of(lines, wrong, bought if money else [], money, open_goods(arrivals()["rows"], each if money else {}), _may_act(),
-	               sorted({p for (_i, p), (q, _r) in stock.items() if q > 0 and p not in (rules.NEW_ARRIVALS, *rules.PLACES)}))
+	               sorted({p for (_i, p), (q, _r) in stock.items() if q > 0 and rules.use_of(p) not in rules.USES}), _ours(changes.places(company)), _names(company))
 
 
-def page_of(lines, wrong, bought, money, still_open, may_act, elsewhere=()):
+def page_of(lines, wrong, bought, money, still_open, may_act, elsewhere=(), places=rules.PLACES, locations=()):
 	"""What the page gets: without the right to see it, no cost leaves the server."""
 	for line in lines:
 		codes = {p["code"] for p in line["parts"]}
@@ -104,17 +117,17 @@ def page_of(lines, wrong, bought, money, still_open, may_act, elsewhere=()):
 			for part in (*line["parts"], *line["places"].values()):
 				part.pop("cost", None)
 				part.pop("gst", None)
-	return {"lines": lines, "wrong": wrong, "open": still_open, "elsewhere": list(elsewhere), "money": int(money), "may_act": int(may_act), "places": list(rules.PLACES), "for_sale": list(rules.FOR_SALE)}
+	return {"lines": lines, "wrong": wrong, "open": still_open, "elsewhere": list(elsewhere), "money": int(money), "may_act": int(may_act), "places": list(places), "locations": list(locations), "for_sale": [p for p in places if rules.use_of(p) in rules.FOR_SALE]}
 
 
 def open_goods(rows, each):
-	"""What still lies in New arrivals, for the line To do. each = {id: (cost, GST)}, empty for a person who may not see it."""
+	"""What still lies in New arrivals, for the line To do. each = {(id, place): (cost, GST)}, empty for a person who may not see it."""
 	out = []
 	for r in rows:
 		line = {k: r.get(k) for k in ("kind", "name", "colour", "pieces", "missing")}
 		if each:
 			count = rules.pieces_of(r["made"]).items()
-			line.update({word: r["pieces"] * sum(each[i][n] * q for i, q in count) for n, word in enumerate(("cost", "gst"))})
+			line.update({word: r["pieces"] * sum(each[(i, r["at"])][n] * q for i, q in count) for n, word in enumerate(("cost", "gst"))})
 		out.append(line)
 	return out
 
@@ -130,8 +143,8 @@ def _rows(rows):
 
 @frappe.whitelist(methods=["POST"])
 def place(rows):
-	"""Goods from New arrivals to their location; parts become one product. rows = [{made, to, pieces}]"""
-	return changes.record(rules.ARRIVAL, [{**r, "from": rules.NEW_ARRIVALS} for r in _rows(rows)])
+	"""Goods from New arrivals to their location; parts become one product. rows = [{made, to, pieces, from}]; from = at which location they arrived."""
+	return changes.record(rules.ARRIVAL, [{**r, "from": r.get("from") or rules.NEW_ARRIVALS} for r in _rows(rows)])
 
 
 @frappe.whitelist(methods=["POST"])
@@ -142,7 +155,7 @@ def move(made, pieces, source, target):
 @frappe.whitelist(methods=["POST"])
 def undo(made, pieces, source):
 	"""The product is taken apart again: its parts go back to New arrivals."""
-	return changes.record(rules.UNDO, [{"made": frappe.parse_json(made), "pieces": pieces, "from": source, "to": rules.NEW_ARRIVALS}])
+	return changes.record(rules.UNDO, [{"made": frappe.parse_json(made), "pieces": pieces, "from": source, "to": rules.beside(source, rules.NEW_ARRIVALS)}])
 
 
 @frappe.whitelist(methods=["POST"])
@@ -160,7 +173,7 @@ def change_view(name):
 	doc.check_permission("read")
 	rows = changes.approved_rows(doc.company, name)
 	recs = changes.products_of(ids={i for r in rows for i in rules.pieces_of(r["made"])}, linked=True)
-	return {**change_lines(doc.kind, rows, recs), "status": doc.status, "sent_back": doc.sent_back, "draft": int(not doc.docstatus), "stock_entry": doc.stock_entry,
+	return {**change_lines(doc.kind, rows, recs), "status": doc.status, "sent_back": doc.sent_back, "draft": int(not doc.docstatus), "stock_entry": doc.stock_entry, "source_type": doc.source_type, "source_name": doc.source_name,
 	        "may_decide": int(not doc.docstatus and doc.status == rules.WAITING and "System Manager" in frappe.get_roles() and not changes.by_ai()), "modified": str(doc.modified)}
 
 

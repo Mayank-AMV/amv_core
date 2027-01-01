@@ -49,7 +49,7 @@ def prepare(doc, method=None):
 			frappe.throw("A bill for goods that the AI enters needs its printed cost, GST and total.", title="Printed total missing")
 		return
 	_check_dates_and_number(doc)
-	place = receiving_place(doc.company)
+	place = receiving_place(doc.company, doc.get("set_warehouse"))
 	if not place:
 		frappe.throw(f"The place {NEW_ARRIVALS} is missing for {doc.company}. It is made by the next update of the app.")
 	doc.update({"update_stock": 1, "set_warehouse": place, "disable_rounded_total": 1, "ignore_pricing_rule": 1})

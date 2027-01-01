@@ -11,7 +11,10 @@ modules use live in a shared module. One version number for the whole app (the G
   together), a part that fits several products is assigned, and what still waits for parts says which. Several pieces can be split over the locations.
 - **Inventory**: what we can sell, one line per product and colour, by location, brand, division, category and type; Move, Undo product, parts with their codes. Cost, GST and
   purchase history only for the owner and accounts; they do not leave the server for anyone else. Samples are not for sale.
-- Locations Warehouse, Display, Display sample and R&D sample are made for every company as ERPNext warehouses.
+- A **location** is an address: a group warehouse of ERPNext, the first one Karnal 118/4. What goods lie there for is the Warehouse Type of the warehouses in it: New arrivals,
+  Warehouse, Display, Display sample, R&D sample. They are made for every company; the place New arrivals moves into the location with its goods. A second location is added in
+  ERPNext; the pages then offer the choice. Goods move between locations of one state only.
+- **Deliveries**: a product made from parts leaves Inventory with its Delivery Note (or Sales Invoice that updates stock), and comes back when that is cancelled.
 - New record **AMV Stock Change**: every arrival, move and undone product. Once approved it books ERPNext's own Stock Entry; ERPNext goes on counting and costing by code.
   The AI only prepares one; the owner sees now and after, and approves or sends back.
 

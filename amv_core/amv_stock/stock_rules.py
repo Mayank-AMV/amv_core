@@ -2,7 +2,10 @@
 
 Owner's rules (Lantav 4 Procurement Rule Book C4, C5, 1 Jan 2027):
 - ERPNext counts and costs every code in every place; a product made of several codes is only held together here, so it can be undone;
-- New arrivals offers what fits, a person decides; Inventory shows what we can sell, under the name of the quotation.
+- New arrivals offers what fits, a person decides; Inventory shows what we can sell, under the name of the quotation;
+- a location is an address (Karnal 118/4); what goods lie there for is its use: New arrivals, Warehouse, Display, Display sample, R&D sample.
+
+A place is written "location · use", and only by its use while the company has one location.
 
 "made" says what one piece is: {"modular": 0, "sections": [[main, part, ...], ...]} with the IDs of AMV Products. A modular product has several
 sections; anything else has one; an item that is sold as it is has one ID. Which parts fit is data from the feed, never written here."""
@@ -18,8 +21,22 @@ NEW_ARRIVALS, WAREHOUSE, DISPLAY = "New arrivals", "Warehouse", "Display"
 SAMPLES = ("Display sample", "R&D sample")
 FOR_SALE = (WAREHOUSE, DISPLAY)
 PLACES = (*FOR_SALE, *SAMPLES)
-ARRIVAL, MOVE, UNDO, OFF = "Arrivals", "Move", "Undo product", "Take off the list"
-SET = "set-"
+USES = (NEW_ARRIVALS, *PLACES)
+ARRIVAL, MOVE, UNDO, OFF, SOLD = "Arrivals", "Move", "Undo product", "Take off the list", "Delivered"
+SET, SEP = "set-", " · "
+
+
+def use_of(place):
+	return (place or "").rpartition(SEP)[2]
+
+
+def location_of(place):
+	return (place or "").rpartition(SEP)[0]
+
+
+def beside(place, use):
+	"""The same location, another use."""
+	return f"{location_of(place)}{SEP}{use}" if location_of(place) else use
 
 
 class StockError(ValueError):
@@ -259,39 +276,59 @@ def sets_after(rows, sets=None):
 	out = Counter(sets or {})
 	for r in rows:
 		if r["key"].startswith(SET):
-			if r["from"] and r["from"] != NEW_ARRIVALS:
+			if r["from"] and use_of(r["from"]) != NEW_ARRIVALS:
 				out[(r["key"], r["from"])] -= r["pieces"]
-			if r["to"] and r["to"] != NEW_ARRIVALS:
+			if r["to"] and use_of(r["to"]) != NEW_ARRIVALS:
 				out[(r["key"], r["to"])] += r["pieces"]
 	return Counter({k: n for k, n in out.items() if n})
 
 
-def change_problems(kind, rows, have, sets, made_of, names):
-	"""[sentence] for rows [{key, made, pieces, from, to}]. have = {(id, place): pieces in ERPNext}; sets = sets_after(all approved); made_of = {key: made}."""
+def sold(gone, sets, made_of):
+	"""[(key, place, pieces)]: the products made from parts that a delivery took along. gone = {(id, place): pieces}. The largest product first: a chair
+	with its swivel is not taken for the chair without it. Parts sold alone take no product off; Inventory then says what is no longer complete."""
+	left, out = Counter(gone), []
+	for (key, place), n in sorted(sets.items(), key=lambda x: (-sum(pieces_of(made_of[x[0][0]]).values()), x[0])):
+		parts_of_it = pieces_of(made_of[key])
+		took = min(n, *(int(left[(i, place)] // q) for i, q in parts_of_it.items()))
+		if took > 0:
+			out.append((key, place, took))
+			for i, q in parts_of_it.items():
+				left[(i, place)] -= q * took
+	return out
+
+
+def change_problems(kind, rows, have, sets, made_of, names, states=None):
+	"""[sentence] for rows [{key, made, pieces, from, to}]. have = {(id, place): pieces in ERPNext}; sets = sets_after(all approved); made_of = {key: made};
+	states = {location: its state}: goods sent to another state need a tax invoice, never only a move."""
 	have, sets, out = Counter(have), Counter(sets), []
-	allowed = {ARRIVAL: lambda f, t: f == NEW_ARRIVALS and t in PLACES, MOVE: lambda f, t: f in PLACES and t in (*PLACES, NEW_ARRIVALS) and f != t,
-	           UNDO: lambda f, t: f in PLACES and t == NEW_ARRIVALS, OFF: lambda f, t: f in PLACES and not t}[kind]
+	off = lambda f, t: use_of(f) in PLACES and not t
+	allowed = {ARRIVAL: lambda f, t: use_of(f) == NEW_ARRIVALS and use_of(t) in PLACES, MOVE: lambda f, t: use_of(f) in PLACES and (use_of(t) in PLACES or t == beside(f, NEW_ARRIVALS)) and f != t,
+	           UNDO: lambda f, t: use_of(f) in PLACES and t == beside(f, NEW_ARRIVALS), OFF: off, SOLD: off}[kind]
 	for r in rows:
 		name, a_set = names[r["key"]], r["key"].startswith(SET)
 		if r["pieces"] != int(r["pieces"]) or r["pieces"] < 1:
 			out.append(f"{name}: how many pieces?")
 			continue
-		if not allowed(r["from"], r["to"]) or (kind in (UNDO, OFF) and not a_set) or (kind == MOVE and a_set and r["to"] == NEW_ARRIVALS):
+		if not allowed(r["from"], r["to"]) or (kind in (UNDO, OFF, SOLD) and not a_set) or (kind == MOVE and a_set and use_of(r["to"]) == NEW_ARRIVALS):
 			out.append(f"{name}: not possible from {r['from'] or 'nowhere'} to {r['to'] or 'nowhere'}.")
 			continue
-		if a_set and r["from"] != NEW_ARRIVALS:
+		there, here = ((states or {}).get(location_of(p)) for p in (r["to"], r["from"]))
+		if r["to"] and location_of(r["to"]) != location_of(r["from"]) and (not here or here != there):
+			out.append(f"{name}: a move to another location needs the same state on both, and the state is written on each location.")
+			continue
+		if a_set and use_of(r["from"]) != NEW_ARRIVALS:
 			here = sets[(r["key"], r["from"])]
 			if here < r["pieces"]:
 				out.append(f"{name}: {here} in {r['from']}, {r['pieces']} asked.")
 				continue
-		if kind != OFF:
+		if kind not in (OFF, SOLD):
 			bound = Counter()  # parts of other products in this place are not free
 			for (key, place), n in sets.items():
 				if place == r["from"]:
 					for i, q in pieces_of(made_of[key]).items():
 						bound[i] += q * n
 			for i, q in pieces_of(r["made"]).items():
-				free = have[(i, r["from"])] - (0 if a_set and r["from"] != NEW_ARRIVALS else bound[i])
+				free = have[(i, r["from"])] - (0 if a_set and use_of(r["from"]) != NEW_ARRIVALS else bound[i])
 				if free < q * r["pieces"]:
 					out.append(f"{name}: only {max(int(free), 0)} of {names.get(i, i)} in {r['from']}.")
 				have[(i, r["from"])] -= q * r["pieces"]
@@ -305,7 +342,7 @@ def change_problems(kind, rows, have, sets, made_of, names):
 def inventory(have, rates, sets, made_of, recs, mrp, gst):
 	"""(lines, not matching): one line per product and colour. have / rates = {(id, place): pieces / average cost of ERPNext}; mrp, gst = {id: each}.
 	A product whose parts are no longer all there (sold or moved in ERPNext itself) is not counted, but said."""
-	free, lines, wrong = Counter({k: n for k, n in have.items() if k[1] in PLACES and n > 0}), {}, []
+	free, lines, wrong = Counter({k: n for k, n in have.items() if use_of(k[1]) in PLACES and n > 0}), {}, []
 
 	def add(made, place, n):
 		key = key_of(made)

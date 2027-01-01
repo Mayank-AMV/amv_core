@@ -16,6 +16,8 @@ from amv_core.amv_stock import stock_rules as rules
 
 CHANGE, ROW = "AMV Stock Change", "AMV Stock Change Row"
 PLACE_FIELDS = ("brand", "lantav_division", "lantav_category", "item_group")
+FIRST_LOCATION = {"warehouse_name": "Karnal 118/4", "city": "Karnal", "state": "Haryana"}
+DELIVERIES = ("Delivery Note", "Sales Invoice")
 
 
 def by_ai():
@@ -26,21 +28,41 @@ def company_of(asked=None):
 	return asked or frappe.defaults.get_user_default("Company") or frappe.db.get_value("Company", {"is_group": 0}, "name")
 
 
+def locations(company):
+	"""[{name, warehouse_name, state, uses: {use: ERPNext's warehouse}}], the first one first. A location is a group warehouse of ERPNext; its uses are the
+	warehouses in it, told by ERPNext's own field Warehouse Type. Of two with the same use the older one counts."""
+	rows = frappe.get_all("Warehouse", filters={"company": company, "is_group": 0, "disabled": 0, "warehouse_type": ("in", rules.USES)}, fields=["name", "warehouse_type", "parent_warehouse"],
+	                      order_by="creation asc", limit_page_length=0)
+	out = {g.name: {**g, "uses": {}} for g in frappe.get_all("Warehouse", filters={"name": ("in", [r.parent_warehouse for r in rows] or [""])}, fields=["name", "warehouse_name", "state"], order_by="creation asc")}
+	for r in rows:
+		out[r.parent_warehouse]["uses"].setdefault(r.warehouse_type, r.name)
+	return list(out.values())
+
+
 def places(company):
-	"""{our word: ERPNext's warehouse}"""
-	rows = frappe.get_all("Warehouse", filters={"company": company, "is_group": 0, "warehouse_name": ("in", [NEW_ARRIVALS, *rules.PLACES])}, fields=["warehouse_name", "name"])
-	return {r.warehouse_name: r.name for r in rows}
+	"""{our word: ERPNext's warehouse}. With one location a place is called by its use alone."""
+	found = locations(company)
+	return {(use if len(found) == 1 else f"{x['warehouse_name']}{rules.SEP}{use}"): x["uses"][use] for x in found for use in rules.USES if use in x["uses"]}
 
 
 def ensure_places():
-	"""The four locations for every company, under its top place, as New arrivals (amv_buying). An existing one is left as it is."""
+	"""The first location with its uses for every company that has none yet. The place New arrivals (amv_buying) moves into it with its goods;
+	nothing else that exists is changed. A further location is added by hand: a group warehouse with its state, and in it one warehouse for each use."""
 	made = []
+	for use in rules.USES:
+		if not frappe.db.exists("Warehouse Type", use):
+			frappe.get_doc({"doctype": "Warehouse Type", "name": use}).insert(ignore_permissions=True)
 	for company in frappe.get_all("Company", filters={"is_group": 0}, pluck="name"):
 		top = frappe.db.get_value("Warehouse", {"company": company, "is_group": 1, "parent_warehouse": ("in", ("", None))}, "name")
-		for word in rules.PLACES if top else ():
-			if not frappe.db.exists("Warehouse", {"warehouse_name": word, "company": company}):
-				frappe.get_doc({"doctype": "Warehouse", "warehouse_name": word, "company": company, "parent_warehouse": top}).insert(ignore_permissions=True)
-				made.append(f"{company}: location {word} made")
+		if not top or locations(company):
+			continue
+		at = frappe.get_doc({"doctype": "Warehouse", **FIRST_LOCATION, "company": company, "parent_warehouse": top, "is_group": 1}).insert(ignore_permissions=True).name
+		for use in rules.USES:
+			name = frappe.db.get_value("Warehouse", {"warehouse_name": use, "company": company, "is_group": 0}, "name")
+			doc = frappe.get_doc("Warehouse", name) if name else frappe.get_doc({"doctype": "Warehouse", "warehouse_name": use, "company": company})
+			doc.update({"parent_warehouse": at, "warehouse_type": use})
+			doc.save(ignore_permissions=True)
+		made.append(f"{company}: location {at} made, with {', '.join(rules.USES)}")
 	return made
 
 
@@ -137,13 +159,15 @@ def check(doc, recs):
 	id_of = {r["item"]: i for i, r in recs.items() if r["item"]}
 	have = {(id_of[item], place): qty for (item, place), (qty, _rate) in bins(doc.company).items() if item in id_of}
 	names = {**{i: r["name"] for i, r in recs.items()}, **{r.line_key: r.product_name for r in doc.rows}}
-	problems = rules.change_problems(doc.kind, rows, have, sets, {**made_of, **{r["key"]: r["made"] for r in rows}}, names)
+	problems = rules.change_problems(doc.kind, rows, have, sets, {**made_of, **{r["key"]: r["made"] for r in rows}}, names, {x["warehouse_name"]: x["state"] for x in locations(doc.company)})
 	if problems:
 		frappe.throw("<ul>" + "".join(f"<li>{frappe.utils.escape_html(p)}</li>" for p in problems) + "</ul>", title="Stock")
 
 
 def check_submit(doc):
 	keep_from_ai(doc)
+	if doc.kind == rules.SOLD and not doc.flags.by_delivery:
+		frappe.throw("Products leave by a delivery in ERPNext, not by hand.", title="Stock")
 	if doc.status in (rules.WAITING, rules.SENT_BACK):
 		frappe.only_for("System Manager")
 		if doc.status == rules.SENT_BACK:
@@ -158,7 +182,7 @@ def keep_from_ai(doc):
 
 def book(doc):
 	"""on_submit: ERPNext's own Stock Entry, one line per code. What is only taken off the list moves nothing."""
-	if doc.kind == rules.OFF:
+	if doc.kind in (rules.OFF, rules.SOLD):
 		return
 	moved = {}
 	recs = products_of(ids={i for r in doc.rows for i in rules.pieces_of(json.loads(r.made))})
@@ -175,6 +199,12 @@ def book(doc):
 	entry.insert()
 	entry.submit()
 	doc.db_set("stock_entry", entry.name)
+
+
+def check_cancel(doc):
+	keep_from_ai(doc)
+	if doc.kind == rules.SOLD and not doc.flags.by_delivery and frappe.db.get_value(doc.source_type, doc.source_name, "docstatus") == 1:
+		frappe.throw(f"{doc.source_type} {doc.source_name} took these products along. Cancel that one.", title="Stock")
 
 
 def take_back(doc):
@@ -194,6 +224,40 @@ def keep_entry(doc, method=None):
 	change = frappe.db.get_value(CHANGE, {"stock_entry": doc.name, "docstatus": 1}, "name")
 	if change:
 		frappe.throw(f"This entry belongs to {change}. Cancel that one.", title="Stock")
+
+
+# ---------- deliveries (hooks.py doc_events, Delivery Note and Sales Invoice) ----------
+
+def delivered(doc, method=None):
+	"""on_submit: ERPNext has taken the codes out of stock; the products made from them leave Inventory with them."""
+	if doc.get("is_return"):
+		return  # goods that come back are parts again
+	sets, made_of = sets_now(doc.company)
+	if not sets:
+		return
+	at = places(doc.company)
+	word = {v: k for k, v in at.items()}
+	recs = products_of(ids={i for m in made_of.values() for i in rules.pieces_of(m)})
+	id_of, gone = {r["item"]: i for i, r in recs.items() if r["item"]}, {}
+	for r in frappe.get_all("Stock Ledger Entry", filters={"voucher_type": doc.doctype, "voucher_no": doc.name, "is_cancelled": 0, "actual_qty": ("<", 0)}, fields=["item_code", "warehouse", "actual_qty"], limit_page_length=0):
+		if r.item_code in id_of and r.warehouse in word:
+			key = (id_of[r.item_code], word[r.warehouse])
+			gone[key] = gone.get(key, 0) - flt(r.actual_qty)
+	took = rules.sold(gone, sets, made_of)
+	if took:
+		change = frappe.get_doc({"doctype": CHANGE, "kind": rules.SOLD, "company": doc.company, "source_type": doc.doctype, "source_name": doc.name,
+		                         "rows": [{"made": json.dumps(made_of[key]), "pieces": n, "from_place": at[place]} for key, place, n in took]})
+		change.flags.update({"ignore_permissions": True, "by_delivery": True})  # the right to submit the delivery decides
+		change.insert()
+		change.submit()
+
+
+def delivery_cancelled(doc, method=None):
+	"""on_cancel: the goods are back, and so are the products."""
+	for name in frappe.get_all(CHANGE, filters={"docstatus": 1, "source_type": doc.doctype, "source_name": doc.name}, pluck="name"):
+		change = frappe.get_doc(CHANGE, name)
+		change.flags.update({"ignore_permissions": True, "by_delivery": True})
+		change.cancel()
 
 
 # ---------- made by the pages and by the AI ----------

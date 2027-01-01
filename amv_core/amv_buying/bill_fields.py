@@ -73,7 +73,11 @@ def line_fields():
 	], "page_break", {"read_only": 1})
 
 
-def receiving_place(company):
+def receiving_place(company, asked=None):
+	"""Where the goods of a bill arrive: the place asked for when it is one of ours (its Warehouse Type is New arrivals), else the company's first one."""
+	ours = frappe.get_all("Warehouse", filters={"warehouse_type": NEW_ARRIVALS, "company": company, "is_group": 0, "disabled": 0}, pluck="name", order_by="creation asc")
+	if ours:
+		return asked if asked in ours else ours[0]
 	return frappe.db.get_value("Warehouse", {"warehouse_name": NEW_ARRIVALS, "company": company, "is_group": 0}, "name")
 
 

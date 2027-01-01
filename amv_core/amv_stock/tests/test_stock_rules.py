@@ -118,6 +118,30 @@ class TestChanges(unittest.TestCase):
 		self.assertEqual(self.problems(rules.OFF, [row(CHAIR, 1, W, "")], {}, sets), [])  # its parts are gone: only the list changes
 		self.assertEqual(self.problems(rules.MOVE, [row(CHAIR, 0, W, D)], have, sets), ["Ana chair: how many pieces?"])
 
+	def test_a_second_location(self):
+		here, there = "Karnal · ", "Panipat · "
+		have, sets = {("back-a", here + W): 1, ("seat-r", here + W): 1, ("legs", here + W): 1, ("bench", here + A): 1}, {(KEY, here + W): 1}
+		ask = lambda kind, r, **states: rules.change_problems(kind, [r], have, sets, {KEY: CHAIR}, NAMES, states)
+		self.assertEqual(ask(rules.MOVE, row(CHAIR, 1, here + W, here + D)), [])
+		self.assertEqual(ask(rules.MOVE, row(CHAIR, 1, here + W, there + D), Karnal="Haryana", Panipat="Haryana"), [])
+		for states in ({}, {"Karnal": "Haryana", "Panipat": "Delhi"}, {"Karnal": "Haryana"}):
+			self.assertIn("same state", ask(rules.MOVE, row(CHAIR, 1, here + W, there + D), **states)[0])
+		self.assertEqual(ask(rules.UNDO, row(CHAIR, 1, here + W, here + A)), [])
+		self.assertIn("not possible", ask(rules.UNDO, row(CHAIR, 1, here + W, there + A), Karnal="Haryana", Panipat="Haryana")[0])
+		bench = row(rules.single("bench"), 1, here + A, there + W)
+		self.assertEqual(ask(rules.ARRIVAL, bench, Karnal="Haryana", Panipat="Haryana"), [])
+		self.assertEqual(rules.sets_after([row(CHAIR, 1, here + A, here + W), row(CHAIR, 1, here + W, there + D)]), {(KEY, there + D): 1})
+
+	def test_a_delivery_takes_the_product_along(self):
+		swivel = {"modular": 0, "sections": [["back-a", "seat-r", "legs", "swivel"]]}
+		made, sets = {KEY: CHAIR, rules.key_of(swivel): swivel}, {(KEY, D): 2, (rules.key_of(swivel), D): 1, (KEY, W): 1}
+		gone = lambda n, *ids: {(i, D): n for i in ids}
+		self.assertEqual(rules.sold(gone(1, "back-a", "seat-r", "legs"), sets, made), [(KEY, D, 1)])
+		self.assertEqual(rules.sold(gone(1, "back-a", "seat-r", "legs", "swivel"), sets, made), [(rules.key_of(swivel), D, 1)])
+		self.assertEqual(rules.sold({**gone(3, "back-a", "seat-r", "legs"), ("swivel", D): 1}, sets, made), [(rules.key_of(swivel), D, 1), (KEY, D, 2)])
+		self.assertEqual(rules.sold(gone(1, "seat-r"), sets, made), [])  # a part sold alone
+		self.assertEqual(self.problems(rules.SOLD, [row(CHAIR, 1, D, "")], {}, {(KEY, D): 1}), [])
+
 	def test_what_was_sent_is_checked(self):
 		for wrong in (None, {}, {"sections": []}, {"sections": [["nobody"]]}, {"sections": [["back-a", "legs"]]}, {"sections": [["bench"], ["legs"]]}, {"modular": 1, "sections": [["body-1"], ["bench"]]}):
 			with self.assertRaises(rules.StockError):

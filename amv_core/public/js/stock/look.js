@@ -9,6 +9,25 @@ Object.assign(window.amv_stock, {
 	options: (list, chosen, first) =>
 		(first ? `<option value="">${amv_stock.esc(first)}</option>` : "") +
 		list.map((x) => `<option${x === chosen ? " selected" : ""}>${amv_stock.esc(x)}</option>`).join(""),
+	// a place is "location · use", or its use alone while there is one location
+	use: (p) => p.slice(p.lastIndexOf(" \u00b7 ") < 0 ? 0 : p.lastIndexOf(" \u00b7 ") + 3),
+	location: (p) => p.slice(0, Math.max(p.lastIndexOf(" \u00b7 "), 0)),
+	place_options(list, chosen, first) {
+		const { esc, use, location } = window.amv_stock;
+		const names = [...new Set(list.map(location))];
+		const option = (p) => `<option value="${esc(p)}"${p === chosen ? " selected" : ""}>${esc(use(p))}</option>`;
+		return (first ? `<option value="">${esc(first)}</option>` : "") + names.map((n) => {
+			const inside = list.filter((p) => location(p) === n).map(option).join("");
+			return n ? `<optgroup label="${esc(n)}">${inside}</optgroup>` : inside;
+		}).join("");
+	},
+	// where and how many: "Warehouse 4 · Display 2", one line for each location
+	spread(entries, count) {
+		const { esc, use, location } = window.amv_stock;
+		return [...new Set(entries.map(([p]) => location(p)))].map((n) => `${n ? `<span class="as-m">${esc(n)}</span> ` : ""}${entries.filter(([p]) => location(p) === n).map(([p, q]) => (count ? `${esc(use(p))} ${q}` : esc(use(p)))).join(" &middot; ")}`).join("<br>");
+	},
+	// one location: its name; several: a choice
+	location_pick: (names, chosen) => (names.length > 1 ? `<select data-location aria-label="Location">${window.amv_stock.options(names, chosen, "All locations")}</select>` : names.length ? `<span class="as-where">${window.amv_stock.esc(names[0])}</span>` : ""),
 	style: `<style>
 		.as { font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; color: var(--text-color, #1c1c1c); padding: 15px; }
 		.as h2 { font-size: 16px; font-weight: 600; margin: 34px 0 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -40,6 +59,7 @@ Object.assign(window.amv_stock, {
 		.as .as-note { color: #8a5300; font-size: 13px; margin: 0 0 10px; }
 		.as .as-split { display: inline-grid; grid-template-columns: auto auto; gap: 4px 8px; align-items: center; margin-top: 6px; font-size: 13px; }
 		.as .as-none { color: var(--text-muted, #6f6f6f); margin: 24px 0; }
+		.as .as-where { font-weight: 600; margin-right: 6px; }
 		.as .as-top { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; align-items: center; }
 		.as .as-pill { border: 1px solid var(--border-color, #e7e5e1); border-radius: 99px; padding: 5px 15px; color: var(--text-muted, #6f6f6f); }
 		.as .as-pill[aria-pressed=true] { background: var(--text-color, #1c1c1c); border-color: var(--text-color, #1c1c1c); color: var(--bg-color, #fff); }

@@ -16,7 +16,7 @@ class AMVStockChange(Document):
 		changes.book(self)
 
 	def before_cancel(self):
-		changes.keep_from_ai(self)
+		changes.check_cancel(self)
 
 	def on_cancel(self):
 		changes.take_back(self)

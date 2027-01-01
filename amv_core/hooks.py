@@ -188,6 +188,13 @@ doc_events = {
 	},
 	"Sales Invoice": {
 		"validate": "amv_core.amv_products.order_stop.check",
+		"on_submit": "amv_core.amv_stock.changes.delivered",
+		"on_cancel": "amv_core.amv_stock.changes.delivery_cancelled",
+	},
+	# 0.6.0: a product made from parts leaves Inventory with its delivery, and comes back when that is cancelled
+	"Delivery Note": {
+		"on_submit": "amv_core.amv_stock.changes.delivered",
+		"on_cancel": "amv_core.amv_stock.changes.delivery_cancelled",
 	},
 	"Purchase Order": {
 		"validate": "amv_core.amv_products.order_stop.check",

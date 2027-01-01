@@ -18,7 +18,8 @@ MADE = rules.single(ID)
 class TestSetup(UnitTestCase):
 	def test_every_company_has_the_locations(self):
 		for company in frappe.get_all("Company", filters={"is_group": 0}, pluck="name"):
-			self.assertEqual(set(changes.places(company)), {rules.NEW_ARRIVALS, *rules.PLACES}, company)
+			self.assertEqual(set(changes.places(company)), set(rules.USES), company)
+			self.assertEqual([(x["warehouse_name"], x["state"]) for x in changes.locations(company)], [("Karnal 118/4", "Haryana")], company)
 
 	def test_pages_are_there_and_read(self):
 		for page in ("new-arrivals", "inventory"):
@@ -85,6 +86,67 @@ class TestOwner(StockTest):
 		lines = json.dumps(stock.page_of(stock.inventory()["lines"], [], [], False, [], False))
 		self.assertNotIn('"cost"', lines)
 		self.assertNotIn('"gst"', lines)
+
+
+class TestLocation(StockTest):
+	def second(self, state):
+		top = frappe.db.get_value("Warehouse", {"company": self.company.name, "is_group": 1, "parent_warehouse": ("in", ("", None))}, "name")
+		at = frappe.get_doc({"doctype": "Warehouse", "warehouse_name": "ZZ AMV second", "state": state, "company": self.company.name, "parent_warehouse": top, "is_group": 1}).insert().name
+		for use in (rules.NEW_ARRIVALS, rules.DISPLAY):
+			frappe.get_doc({"doctype": "Warehouse", "warehouse_name": f"ZZ AMV second {use}", "warehouse_type": use, "company": self.company.name, "parent_warehouse": at}).insert()
+		return "ZZ AMV second · "
+
+	def test_a_second_location_in_the_same_state(self):
+		first, second = changes.FIRST_LOCATION["warehouse_name"] + rules.SEP, self.second("Haryana")
+		page = stock.arrivals()
+		self.assertEqual((self.mine(page["rows"])["at"], page["locations"]), (first + rules.NEW_ARRIVALS, [first[:-3], second[:-3]]))
+		stock.place(json.dumps([{"made": MADE, "from": first + rules.NEW_ARRIVALS, "to": second + rules.DISPLAY, "pieces": 1}, {"made": MADE, "from": first + rules.NEW_ARRIVALS, "to": first + rules.WAREHOUSE, "pieces": 2}]))
+		self.assertEqual({p: v["qty"] for p, v in self.mine(stock.inventory()["lines"])["places"].items()}, {second + rules.DISPLAY: 1, first + rules.WAREHOUSE: 2})
+
+	def test_another_state_needs_an_invoice(self):
+		first, second = changes.FIRST_LOCATION["warehouse_name"] + rules.SEP, self.second("Delhi")
+		self.refused("same state", stock.place, json.dumps([{"made": MADE, "from": first + rules.NEW_ARRIVALS, "to": second + rules.DISPLAY, "pieces": 1}]))
+
+
+class TestDelivery(StockTest):
+	"""With a product made from parts that lies in this sandbox; there is none before the first bill with parts is approved."""
+
+	def setUp(self):
+		super().setUp()
+		row = next((r for r in stock.arrivals()["rows"] if r["kind"] == "make"), None)
+		if row:
+			stock.place(json.dumps([{"made": row["made"], "from": row["at"], "to": rules.DISPLAY, "pieces": 1}]))
+		line = next((x for x in stock.inventory()["lines"] if x["set"]), None)
+		if not line:
+			self.skipTest("no product made from parts on this site yet")
+		self.key, self.parts, self.place = line["key"], line["parts"], next(iter(line["places"]))
+
+	def pieces(self):
+		page = stock.inventory()
+		self.assertEqual(page["wrong"], [])
+		return next((x["places"].get(self.place, {}).get("qty", 0) for x in page["lines"] if x["key"] == self.key), 0)
+
+	def deliver(self, parts):
+		customer = frappe.get_doc({"doctype": "Customer", "customer_name": "ZZ AMV stock test", "customer_type": "Individual"}).insert().name
+		doc = frappe.get_doc({"doctype": "Delivery Note", "customer": customer, "company": self.company.name,
+		                      "items": [{"item_code": p["code"], "qty": p["qty"], "rate": 100, "warehouse": self.at[self.place]} for p in parts]}).insert()
+		doc.submit()
+		return doc
+
+	def test_it_leaves_with_the_delivery_and_comes_back(self):
+		before = self.pieces()
+		doc = self.deliver(self.parts)
+		self.assertEqual(self.pieces(), before - 1)
+		change = frappe.get_doc(changes.CHANGE, {"source_name": doc.name})
+		self.assertEqual((change.kind, change.docstatus, change.stock_entry), (rules.SOLD, 1, None))
+		self.refused("took these products along", change.cancel)
+		doc.reload()
+		doc.cancel()
+		self.assertEqual(self.pieces(), before)
+
+	def test_nobody_takes_products_off_as_delivered_by_hand(self):
+		made = next(x["made"] for x in stock.inventory()["lines"] if x["key"] == self.key)
+		self.refused("by a delivery", changes.record, rules.SOLD, [{"made": made, "pieces": 1, "from": self.place, "to": ""}])
 
 
 class TestAI(StockTest):
