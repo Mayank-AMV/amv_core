@@ -45,7 +45,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		const split = at(x), many = Object.keys(x.places).length > 1 && !state.place, n = available(x);
 		const where = spread(split.map(([p, v]) => [p, v.qty]), many || split.some(([, v]) => v.qty > 1));
 		const fits = x.fits.length ? `<small class="as-under">Accessory &middot; Fits: ${esc(x.fits.slice(0, 4).join(", "))}${x.fits.length > 4 ? ` and ${x.fits.length - 4} more` : ""}</small>` : "";
-		return `<tr><td><button class="as-o" data-open="${esc(x.key)}" aria-expanded="${!!state.open[x.key]}">${title(x.range ? { ...x, name: x.section } : x)}</button>${fits}</td>${x.range ? "" : brand(x)}<td class="l">${where}</td><td class="${n ? "as-av" : "as-m"}">${n || "Not for sale"}</td><td>${x.mrp ? inr(x.mrp) : `<span class="as-m">To be confirmed</span>`}</td></tr>${state.open[x.key] ? details(x) : ""}`;
+		return `<tr>${x.range ? "<td>" : `${brand(x)}<td class="as-name">`}<button class="as-o" data-open="${esc(x.key)}" aria-expanded="${!!state.open[x.key]}">${title(x.range ? { ...x, name: x.section } : x)}</button>${fits}</td><td class="l">${where}</td><td class="${n ? "as-av" : "as-m"}">${n || "Not for sale"}</td><td>${x.mrp ? inr(x.mrp) : `<span class="as-m">To be confirmed</span>`}</td></tr>${state.open[x.key] ? details(x) : ""}`;
 	};
 
 	// a modular range is one line; inside stand its sections, each with its parts. How they stand together is decided on the quotation
@@ -53,7 +53,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		const held_in = {}, n = sum(list, available), colours = [...new Set(list.map((x) => x.colour).filter(Boolean))], key = `${list[0].type}|${name}`;
 		list.forEach((x) => at(x).forEach(([p, v]) => (held_in[p] = (held_in[p] || 0) + v.qty)));
 		const inside = `<tr class="as-d"><td colspan="5"><div class="as-x"><table><thead><tr><th>Section</th><th class="l">In</th><th>Available</th><th>MRP</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table></div></td></tr>`;
-		return `<tr><td><button class="as-o" data-range="${esc(key)}" aria-expanded="${!!state.ranges[key]}">${title({ name: list[0].range_name, colour: colours.length > 2 ? `${colours.length} colours` : colours.join(" / ") })}</button></td>${brand(list[0])}<td class="l">${spread(Object.entries(held_in), true)}</td><td class="${n ? "as-av" : "as-m"}">${n ? `${n} ${n === 1 ? "section" : "sections"}` : "Not for sale"}</td><td><span class="as-m">By section</span></td></tr>${state.ranges[key] ? inside : ""}`;
+		return `<tr>${brand(list[0])}<td class="as-name"><button class="as-o" data-range="${esc(key)}" aria-expanded="${!!state.ranges[key]}">${title({ name: list[0].range_name, colour: colours.length > 2 ? `${colours.length} colours` : colours.join(" / ") })}</button></td><td class="l">${spread(Object.entries(held_in), true)}</td><td class="${n ? "as-av" : "as-m"}">${n ? `${n} ${n === 1 ? "section" : "sections"}` : "Not for sale"}</td><td><span class="as-m">By section</span></td></tr>${state.ranges[key] ? inside : ""}`;
 	};
 
 	const todo = () => {
@@ -89,7 +89,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		root.innerHTML = `${style}<div class="as">
 			<div class="as-top">${location_pick(data.locations, state.location)}${["", ...new Set(data.places.map(use))].map((p) => `<button class="as-pill" data-at="${esc(p)}" aria-pressed="${p === state.place}">${esc(p || "All")}</button>`).join("")}</div>
 			<div class="as-top">${lists}</div>${todo()}
-			${lines.length ? `<div class="as-x"><table><thead><tr><th>Product</th><th class="l">Brand</th><th class="l">In</th><th>Available</th><th>MRP</th></tr></thead><tbody>${body}</tbody></table></div>` : `<p class="as-none">Nothing here.</p>`}
+			${lines.length ? `<div class="as-x"><table><thead><tr><th>Brand</th><th class="l">Product</th><th class="l">In</th><th>Available</th><th>MRP</th></tr></thead><tbody>${body}</tbody></table></div>` : `<p class="as-none">Nothing here.</p>`}
 			<div class="as-foot"><div><span>Products</span>${rows.length}</div><div><span>Pieces</span>${sum(lines, held)}</div>${money ? `<div><span>Stock value excl. GST</span><b>${inr(cost)}</b></div><div><span>GST</span>${inr(gst)}</div><div><span>With GST</span>${inr(cost + gst)}</div>` : ""}</div>
 		</div>`;
 	};

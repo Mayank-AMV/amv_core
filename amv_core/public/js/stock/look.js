@@ -50,7 +50,8 @@ Object.assign(window.amv_stock, {
 		.as .as-b.main { background: var(--text-color, #1c1c1c); border-color: var(--text-color, #1c1c1c); color: var(--bg-color, #fff); }
 		.as button:disabled { opacity: .35; cursor: default; }
 		.as button:focus-visible, .as select:focus-visible, .as input:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-		.as td.as-brand { white-space: normal; }
+		.as td.as-brand { white-space: normal; width: 17%; }
+		.as td.as-name { white-space: normal; text-align: left; }
 		.as .as-under { padding-left: 18px; }
 		.as .as-o { display: block; width: 100%; padding-left: 18px; text-indent: -18px; }
 		.as .as-o::before { content: "+"; display: inline-block; width: 18px; text-indent: 0; color: var(--text-muted, #6f6f6f); }
