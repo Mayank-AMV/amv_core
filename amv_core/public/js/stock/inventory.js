@@ -1,7 +1,7 @@
 // The page Inventory: what we can sell, under our own names. data = stock.inventory (without cost when the person may not see it); on = the buttons.
 window.amv_stock = window.amv_stock || {};
 window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
-	const { esc, inr, day, title, brand, pieces, place_options, spread, use, location, location_pick, style } = window.amv_stock;
+	const { esc, inr, day, title, section, new_type, brand, pieces, place_options, spread, use, location, location_pick, style } = window.amv_stock;
 	Object.assign(state, { place: "", location: "", pick: {}, open: {}, ranges: {}, history: {}, move: {}, todo: false, ...state });
 	const LISTS = [["brand", "All brands"], ["division", "All divisions"], ["category", "All categories"], ["type", "All types"]];
 	const money = !!data.money;
@@ -45,15 +45,15 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		const split = at(x), many = Object.keys(x.places).length > 1 && !state.place, n = available(x);
 		const where = spread(split.map(([p, v]) => [p, v.qty]), many || split.some(([, v]) => v.qty > 1));
 		const fits = x.fits.length ? `<small class="as-under">Accessory &middot; Fits: ${esc(x.fits.slice(0, 4).join(", "))}${x.fits.length > 4 ? ` and ${x.fits.length - 4} more` : ""}</small>` : "";
-		return `<tr>${x.range ? "<td>" : `${brand(x)}<td class="as-name">`}<button class="as-o" data-open="${esc(x.key)}" aria-expanded="${!!state.open[x.key]}">${title(x.range ? { ...x, name: x.section } : x)}</button>${fits}</td><td class="l">${where}</td><td class="${n ? "as-av" : "as-m"}">${n || "Not for sale"}</td><td>${x.mrp ? inr(x.mrp) : `<span class="as-m">To be confirmed</span>`}</td></tr>${state.open[x.key] ? details(x) : ""}`;
+		return `<tr>${x.range ? "<td>" : `${brand(x)}<td class="as-name">`}<button class="as-o" data-open="${esc(x.key)}" aria-expanded="${!!state.open[x.key]}">${x.range ? section(x, x.section) : title(x)}</button>${fits}</td><td class="l">${where}</td><td class="${n ? "as-av" : "as-m"}">${n || "Not for sale"}</td><td>${x.mrp ? inr(x.mrp) : `<span class="as-m">To be confirmed</span>`}</td></tr>${state.open[x.key] ? details(x) : ""}`;
 	};
 
 	// a modular range is one line; inside stand its sections, each with its parts. How they stand together is decided on the quotation
 	const range = (name, list) => {
 		const held_in = {}, n = sum(list, available), colours = [...new Set(list.map((x) => x.colour).filter(Boolean))], key = `${list[0].type}|${name}`;
 		list.forEach((x) => at(x).forEach(([p, v]) => (held_in[p] = (held_in[p] || 0) + v.qty)));
-		const inside = `<tr class="as-d"><td colspan="5"><div class="as-x"><table><thead><tr><th>Section</th><th class="l">In</th><th>Available</th><th>MRP</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table></div></td></tr>`;
-		return `<tr>${brand(list[0])}<td class="as-name"><button class="as-o" data-range="${esc(key)}" aria-expanded="${!!state.ranges[key]}">${title({ name: list[0].range_name, colour: colours.length > 2 ? `${colours.length} colours` : colours.join(" / ") })}</button></td><td class="l">${spread(Object.entries(held_in), true)}</td><td class="${n ? "as-av" : "as-m"}">${n ? `${n} ${n === 1 ? "section" : "sections"}` : "Not for sale"}</td><td><span class="as-m">By section</span></td></tr>${state.ranges[key] ? inside : ""}`;
+		const inside = `<tr class="as-d"><td colspan="5"><div class="as-x"><table><thead><tr><th>Section</th><th class="l">In</th><th>Available</th><th>MRP</th></tr></thead><tbody>${list.map((x, n) => (new_type(list, n) && `<tr class="as-g"><td colspan="4">${new_type(list, n)}</td></tr>`) + row(x)).join("")}</tbody></table></div></td></tr>`;
+		return `<tr>${brand(list[0])}<td class="as-name"><button class="as-o" data-range="${esc(key)}" aria-expanded="${!!state.ranges[key]}">${title({ name: list[0].range_name, colour: colours.length > 2 ? `${colours.length} colours` : colours.join(" / ") })}</button><small class="as-under">Modular range</small></td><td class="l">${spread(Object.entries(held_in), true)}</td><td class="${n ? "as-av" : "as-m"}">${n ? `${n} ${n === 1 ? "section" : "sections"}` : "Not for sale"}</td><td><span class="as-m">By section</span></td></tr>${state.ranges[key] ? inside : ""}`;
 	};
 
 	const todo = () => {

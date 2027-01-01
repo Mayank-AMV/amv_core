@@ -1,7 +1,7 @@
 // The page New arrivals: make a product, complete goods, to be assigned, awaiting parts. data = stock.arrivals; on = what the buttons do.
 window.amv_stock = window.amv_stock || {};
 window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
-	const { esc, title, brand, pieces, options, place_options, location, location_pick, style } = window.amv_stock;
+	const { esc, title, section, new_type, brand, pieces, options, place_options, location, location_pick, style } = window.amv_stock;
 	Object.assign(state, { bill: "", location: "", open: {}, place: {}, split: {}, off: {}, ...state });
 	const id = (r) => `${r.at}|${r.kind}|${r.key}|${r.bills.join()}`;
 	const of_bill = (r) => (!state.bill || r.bills.includes(state.bill)) && (!state.location || location(r.at) === state.location);
@@ -47,7 +47,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		const k = id(r), set = r.parts.length > 1 || r.made.modular;
 		const check = (r.check || []).length ? `<p class="as-note">Please check: by the product records these parts do not belong to a section here: ${r.check.map(esc).join(", ")}.</p>` : "";
 		const sections = r.made.modular
-			? `<div class="as-sections"><small>Sections</small>${r.sections.map((s, n) => `<label><input type="checkbox" data-tick="${esc(k)}" data-n="${n}"${(state.off[k] || {})[n] ? "" : " checked"}> ${title(s)}</label>`).join("")}</div>`
+			? `<div class="as-sections">${r.sections[0].section_type ? "" : "<small>Sections</small>"}${r.sections.map((s, n) => `${new_type(r.sections, n) && `<small>${new_type(r.sections, n)}</small>`}<label><input type="checkbox" data-tick="${esc(k)}" data-n="${n}"${(state.off[k] || {})[n] ? "" : " checked"}> ${section(s, s.name)}</label>`).join("")}</div>`
 			: "";
 		const added = (r.added || []).map((a) => `<button class="as-b" data-do="drop" data-key="${esc(k)}" data-part="${esc(a.id)}" data-main="${esc(a.main)}">Without ${esc(a.name)}</button>`).join("");
 		const keep = set ? `<div class="as-act">${added}<button class="as-b" data-do="parts" data-key="${esc(k)}"${ready(r) && data.may_act ? "" : " disabled"}>Keep as parts</button></div>` : "";
@@ -55,7 +55,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 			.map((p) => `<tr><td>${part_name(r, p)}<small>${esc(p.code)}</small></td><td class="l">${p.bills.map(esc).join("<br>")}</td><td>${p.qty}</td></tr>`).join("")}</tbody></table>${keep}</td></tr>`;
 	};
 	const table = (rows, text, what) => `<div class="as-x"><table><thead><tr><th>Brand</th><th class="l">Product</th><th class="l">Bill</th><th>Pieces</th><th>Place in</th><th></th></tr></thead><tbody>${rows
-		.map((r) => `<tr>${brand(r)}<td class="as-name"><button class="as-o" data-open="${esc(id(r))}" aria-expanded="${!!state.open[id(r)]}">${title(r)}</button></td><td class="l">${bills(r)}</td><td>${r.made.modular ? `${ticked(r).length} ${ticked(r).length === 1 ? "section" : "sections"}` : r.pieces}</td><td>${place_box(r)}</td><td>${button(r, text, what)}</td></tr>${state.open[id(r)] ? details(r) : ""}`)
+		.map((r) => `<tr>${brand(r)}<td class="as-name"><button class="as-o" data-open="${esc(id(r))}" aria-expanded="${!!state.open[id(r)]}">${title(r)}</button>${r.made.modular ? `<small class="as-under">Modular range</small>` : ""}</td><td class="l">${bills(r)}</td><td>${r.made.modular ? `${ticked(r).length} ${ticked(r).length === 1 ? "section" : "sections"}` : r.pieces}</td><td>${place_box(r)}</td><td>${button(r, text, what)}</td></tr>${state.open[id(r)] ? details(r) : ""}`)
 		.join("")}</tbody></table></div>`;
 	const head = (text, rows, more = "") => `<h2>${text} <span class="as-m">${rows.length}</span>${more}</h2>`;
 

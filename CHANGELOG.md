@@ -12,7 +12,7 @@ modules use live in a shared module. One version number for the whole app (the G
 - **Inventory**: what we can sell, one line per product and colour, by location, brand, division, category and type; Move, Undo product, parts with their codes. Cost, GST and
   purchase history only for the owner and accounts; they do not leave the server for anyone else. Samples are not for sale.
 - **Three kinds, as on the quotation**: a fixed product is one code; a product with parts holds its codes; of a modular range Inventory shows one line, in it its sections, in them
-  their codes. How sections stand together is decided on the quotation only.
+  their codes. How sections stand together is decided on the quotation only. The sections stand under their product type (Wardrobe, Dresser, ...) and say Main or Add-on.
 - **Accessories** keep a line of their own ("Fits: ...") until they are fitted. Add accessory and Remove accessory work on every kind, for what fits by the product records and lies
   in the same place. A product sold without its fitted accessory leaves the accessory behind as its own line.
 - A **location** is an address: a group warehouse of ERPNext, the first one Karnal 118/4. What goods lie there for is the Warehouse Type of the warehouses in it: New arrivals,

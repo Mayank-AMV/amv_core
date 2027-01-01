@@ -129,10 +129,34 @@ def _all_colours(rows, recs):
 	return ", ".join(" + ".join(said[key]) + word for key, word in (("doors", " doors"), ("body", " body")) if said[key]) or " + ".join(said["colour"])
 
 
+SECTION_TYPES = (("dresser", "Dresser"), ("chest of drawers", "Chest of drawers"), ("display unit", "Display and storage unit"))  # by the name of the section
+
+
+def _types(rec):
+	"""The main product type of a modular range with several of them ("Wardrobe" of Kreation X3), else "": the range "Upmods Sofas" says itself what it is."""
+	noun = (rec.get("category") or "").split(" ")[0].removesuffix("s")
+	return "" if noun.lower() in rec["product"].lower() else noun
+
+
 def range_name(product, recs):
-	"""A modular range with what it is: "Kreation X3 wardrobe"; the feed says it as a word of its sections."""
-	words = [r.get("words") or {} for r in recs.values() if r["product"] == product]
-	return next((w[k] for k in ("range", "noun") for w in words if w.get(k)), product)
+	"""A modular range: "Kreation X3" has several product types, which stand over its sections; "Upmods sofa" is called so by the feed."""
+	mine = [r for r in recs.values() if r["product"] == product]
+	if any(r["kind"] == parts.MODULAR and _types(r) for r in mine):
+		return product
+	return next((r["words"][k] for k in ("range", "noun") for r in mine if (r.get("words") or {}).get(k)), product)
+
+
+def about_section(made, recs):
+	"""{section, section_type, unit}: its name, its product type under the range, and is it a main unit (stands alone) or an add-on (joined to another)."""
+	first, name = recs[made["sections"][0][0]], section_of(made, recs)
+	main, part = _types(first), (first.get("words") or {}).get("part") or ""
+	return {"section": name, "section_type": main and next((t for word, t in SECTION_TYPES if word in name.lower()), main),
+	        "unit": next((u for u in ("Main", "Add-on") if part.startswith(f"{u} body")), "")}
+
+
+def _in_range(rec, about):
+	"""The order under a range: its main product type first, main units before add-ons."""
+	return (about["section_type"] != _types(rec), about["section_type"], about["unit"] == "Add-on", about["section"])
 
 
 def section_of(made, recs):
@@ -307,7 +331,9 @@ class _Arrivals:
 			if sections:
 				sections += [[i] for i in own]
 				made = [{"modular": int(len(s) > 1), "sections": [s]} for s in sections]
-				self._add("make", sections, 1, modular=1, sections=[{"ids": s, "name": section_of(m, self.recs), "colour": describe(m, self.recs)["colour"]} for s, m in zip(sections, made, strict=True)], check=check, added=chosen)
+				about = sorted(((about_section(m, self.recs), m) for m in made), key=lambda x: _in_range(self.recs[x[1]["sections"][0][0]], x[0]))
+				sections = [m["sections"][0] for _a, m in about]
+				self._add("make", sections, 1, modular=1, sections=[{"ids": m["sections"][0], "name": a["section"], **a, "colour": describe(m, self.recs)["colour"]} for a, m in about], check=check, added=chosen)
 				self.out[-1]["name"] = range_name(product, self.recs)
 			for ids, missing in lacking:
 				self._add("wait", [ids], 1, modular=1, missing=missing)
@@ -464,7 +490,7 @@ def inventory(have, rates, sets, made_of, recs, mrp, gst):
 			line = lines[key] = {"key": key, "made": made, **describe(made, recs), **{k: first.get(k) or "" for k in ("brand", "division", "category", "type")},
 			                     "set": int(not is_single(made)), "part": int(is_single(made) and parts.is_part(first)), "range": "", "places": {}, "mrp": 0, "parts": []}
 			if first["kind"] == parts.MODULAR:
-				line.update({"range": first["product"], "range_name": range_name(first["product"], recs), "section": section_of(made, recs)})
+				line.update({"range": first["product"], "range_name": range_name(first["product"], recs), **about_section(made, recs)})
 			fitted = extras_in(made, recs)
 			line["extras"] = [{"id": i, "name": parts.without_colour(recs[i]["name"], recs[i]["colour"])} for i in fitted]
 			line["undo"] = int(len(made["sections"][0]) - len(fitted) > 1)  # a product of one code with its accessory is not taken apart, the accessory is removed
@@ -497,5 +523,5 @@ def inventory(have, rates, sets, made_of, recs, mrp, gst):
 	for line in lines.values():
 		for place, held in line["places"].items():
 			held["add"] = [{"id": a["key"], "name": a["name"], "qty": a["places"][place]["qty"]} for a in spare if a is not line and place in a["places"] and may_add(line["made"]["sections"][0], a["key"], recs)]
-	order = lambda x: (x["division"], x["category"], x["type"], x["name"], x["colour"])
+	order = lambda x: (x["division"], x["category"], x["type"], x["range"] or x["name"], *(_in_range(recs[x["made"]["sections"][0][0]], x) if x["range"] else ()), x["name"], x["colour"])
 	return sorted(lines.values(), key=order), wrong

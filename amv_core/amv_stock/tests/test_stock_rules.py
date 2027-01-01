@@ -21,8 +21,8 @@ RECS = {r["id"]: r for r in (
 	rec("seat-g", "Seat", "Green", variant="part: Seat", product="Chair parts"),
 	rec("legs", "Legs", variant="part: Legs", product="Chair parts"),
 	rec("swivel", "Swivel", variant="part: Swivel", product="Chair parts", words={"with": "swivel"}),
-	rec("body-1", "Row body 1", kind="Modular", product="Row", variant="part: body 1", goes_with="door-1", optional="tray", words={"range": "Row wardrobe", "short": "90W", "section": "Unit", "body": "White"}),
-	rec("body-2", "Row body 2", kind="Modular", product="Row", variant="part: body 2", goes_with="door-2", words={"range": "Row wardrobe", "short": "45W", "section": "Unit", "body": "White"}),
+	rec("body-1", "Row body 1", kind="Modular", product="Row", variant="part: body 1", goes_with="door-1", optional="tray", words={"range": "Row wardrobe", "short": "90W", "section": "Unit", "body": "White", "part": "Main body (White)"}, category="Wardrobes"),
+	rec("body-2", "Row body 2", kind="Modular", product="Row", variant="part: body 2", goes_with="door-2", words={"range": "Row wardrobe", "short": "45W", "section": "Dresser 1", "body": "White", "part": "Add-on body (White)"}, category="Wardrobes"),
 	rec("door-1", "Row door 1", kind="Modular", product="Row", variant="part: door 1", words={"doors": "Oak"}),
 	rec("door-2", "Row door 2", kind="Modular", product="Row", variant="part: door 2", words={"doors": "Grey"}),
 	rec("mirror", "Bench mirror", kind="Fixed", variant="part: mirror", accessory_for="bench", product="Bench", words={"with": "mirror"}),
@@ -68,7 +68,7 @@ class TestArrivals(unittest.TestCase):
 		self.assertEqual(found({"bench": 2}, lots=lots)[("ready", "Bench")]["bills"], ["1", "2"])
 
 	def test_modular_by_range_with_its_sections(self):
-		row = found({"body-1": 1, "body-2": 1, "door-1": 1, "door-2": 1, "tray": 1}, prefer={"body-1": ["tray"]})[("make", "Row wardrobe")]
+		row = found({"body-1": 1, "body-2": 1, "door-1": 1, "door-2": 1, "tray": 1}, prefer={"body-1": ["tray"]})[("make", "Row")]
 		self.assertEqual((len(row["sections"]), row["colour"], row["check"], row["sure"]), (2, "Oak + Grey doors, White body", [], True))
 		self.assertEqual(row["added"], [{"id": "tray", "name": "Row tray", "main": "body-1"}])
 
@@ -80,7 +80,7 @@ class TestArrivals(unittest.TestCase):
 		self.assertEqual([k for k in found({"mirror": 1, "swivel": 1})], [("ready", "Bench mirror"), ("ready", "Swivel")])  # no product here: a line of its own
 
 	def test_parts_outside_the_records_are_shown_to_check(self):
-		row = found({"body-1": 1, "body-2": 1, "door-1": 1, "door-x": 1})[("make", "Row wardrobe")]
+		row = found({"body-1": 1, "body-2": 1, "door-1": 1, "door-x": 1})[("make", "Row")]
 		self.assertEqual((row["check"], row["sure"]), (["Row door x"], False))
 
 	def test_a_section_without_its_doors_waits(self):
@@ -204,7 +204,17 @@ class TestInventory(unittest.TestCase):
 		self.assertEqual([p["cost"] for p in chair["parts"]], [10, 10, 10])
 
 	def test_a_range_says_what_it_is(self):
-		self.assertEqual([rules.range_name(p, RECS) for p in ("Row", "Ana")], ["Row wardrobe", "Ana"])
+		self.assertEqual([rules.range_name(p, RECS) for p in ("Row", "Ana")], ["Row", "Ana"])
+		one = {"s": rec("s", "Seat", kind="Modular", product="Up Sofas", category="Sofas and recliners", words={"range": "Up sofa", "section": "2 seater"})}
+		self.assertEqual((rules.range_name("Up Sofas", one), rules.about_section(rules.single("s"), one)), ("Up sofa", {"section": "2 seater", "section_type": "", "unit": ""}))
+
+	def test_sections_stand_under_their_product_type(self):
+		said = [(s["ids"][0], s["section_type"], s["unit"]) for s in found({"body-1": 1, "body-2": 1, "door-1": 1, "door-2": 1})[("make", "Row")]["sections"]]
+		self.assertEqual(said, [("body-1", "Wardrobe", "Main"), ("body-2", "Dresser", "Add-on")])
+		made = [{"modular": 1, "sections": [[f"body-{n}", f"door-{n}"]]} for n in (2, 1)]
+		have = {(i, D): 1 for m in made for i in rules.pieces_of(m)}
+		lines, _wrong = rules.inventory(have, have, {(rules.key_of(m), D): 1 for m in made}, {rules.key_of(m): m for m in made}, RECS, {}, {})
+		self.assertEqual([(x["range_name"], x["section_type"], x["unit"]) for x in lines], [("Row", "Wardrobe", "Main"), ("Row", "Dresser", "Add-on")])
 
 	def test_range_section_and_accessory(self):
 		section = {"modular": 1, "sections": [["body-1", "door-1"]]}
