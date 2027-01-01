@@ -50,7 +50,8 @@ window.amv_bill_page = (() => {
 		.amv-bill .how[hidden], .amv-bill .how label[hidden] { display: none; }
 		.amv-bill .how label { margin: 0; font-weight: 400; }
 		.amv-bill .how :is(input, select) { width: 118px; }
-		.amv-bill .how [data-pay="account"] { width: 210px; }
+		.amv-bill .how [data-pay="account"] { width: 245px; }
+		.amv-bill .how [data-pay="mode"] { width: 140px; }
 		.amv-bill .pay-it { border: 1px solid var(--ink); border-radius: 6px; background: var(--ink); color: #fff; padding: 4px 16px; }
 		.amv-bill .pay-it:disabled { color: #a5a29c; background: #fff; border-color: #cfccc6; }
 		.amv-bill .sum { width: 270px; font-size: 13px; }
