@@ -77,8 +77,7 @@ window.amv_bill_page = (() => {
 
 	const packets = (x) => {
 		if (!x.packets) return small("No package");
-		const words = `${x.packets} package${x.packets > 1 ? "s" : ""}`;
-		return small(words) + (x.packet_codes.length ? small(x.packet_codes.map((c, n) => `${n + 1} &middot; ${esc(c.code)}${c.name ? `<br>${esc(c.name)}` : ""}`).join("<br>")) : "");
+		return small(`${x.packets} package${x.packets > 1 ? "s" : ""}${x.packets > x.qty && !x.packet_codes.length ? ", codes not on bill" : ""}`);
 	};
 
 	// every code of a line is shown; the cost stands only where the bill gives it, it is divided in Stock
@@ -86,6 +85,7 @@ window.amv_bill_page = (() => {
 		const all = x.parts.reduce((n, p) => n + p.qty, 0);
 		return all ? small(`${all} parts`) + x.parts.map((p) => small(`${p.qty > 1 ? `${p.qty} &times; ` : ""}${esc(p.name)} &middot; ${esc(p.code)}`)).join("") : "";
 	};
+	const pieces = (x) => x.packet_codes.map((c, n) => small(`Piece ${n + 1} of ${x.packet_codes.length}${c.name ? ` &middot; ${esc(c.name)}` : ""}<br>${esc(c.code)}`)).join("");
 
 	// the brand rounds its dealer price to whole rupees, so 18% comes out as 17.99: one decimal is enough
 	const discount = (x) => {
@@ -95,7 +95,7 @@ window.amv_bill_page = (() => {
 	};
 
 	const line = (x) => `<tr>
-		<td>${esc(x.item)}${x.colour ? small(esc(x.colour)) : ""}${small(esc(x.code))}${parts(x)}</td>
+		<td>${esc(x.item)}${x.colour ? small(esc(x.colour)) : ""}${small(esc(x.code))}${parts(x)}${pieces(x)}</td>
 		<td>${x.bill_name ? esc(x.bill_name) : none}${small(`HSN ${esc(x.hsn)}`)}${x.order ? small(`Order ${esc(x.order)}`) : ""}${packets(x)}</td>
 		<td><span class="l${x.role === "You decide" ? " todo" : ""}">${esc(x.role)}</span>${esc(x.belongs)}</td>
 		<td>${x.mrp ? money(x.mrp) : none}</td><td>${x.cpl ? list_price(x.cpl) : none}</td><td>${x.dealer_price ? list_price(x.dealer_price) : none}</td>
