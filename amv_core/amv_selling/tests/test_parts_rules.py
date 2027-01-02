@@ -239,9 +239,10 @@ class TestNames(unittest.TestCase):
 
 	def test_a_part_is_called_without_the_product_it_belongs_to(self):
 		"""Names of 2 Jan 2027: the product first, a comma, then the part."""
-		doors = [part("D1", "Slimline 2 Door wardrobe, set of doors", colour="Dark Wood"), part("D2", "Slimline 2 Door wardrobe, set of doors", colour="Portabella")]
+		doors = [rec(i, i, "part: Slimline 2 Door wardrobe, " + part, product="Slimline 2 Door") for i, part in (("D1", "set of doors"), ("D2", "set of doors"))]
 		self.assertEqual(rules.label(doors), "Set of doors")
-		self.assertEqual(rules.part_word(part("X", "swivel mechanism")), "swivel mechanism")
+		self.assertEqual(rules.part_word(rec("X", "X", "part: swivel mechanism")), "swivel mechanism")
+		self.assertEqual(rules.part_word(rec("S", "S", "L-shape sofa, left")), "L-shape sofa, left")  # a product of its own keeps its whole name
 
 	def test_a_product_of_one_section_has_no_row_for_it(self):
 		one = {"lantav_set": "a", "lantav_set_name": "Sofa", "lantav_set_qty": 1, "lantav_section_name": "", "lantav_section_qty": 1}

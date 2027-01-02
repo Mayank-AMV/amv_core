@@ -59,8 +59,9 @@ def plain_variant(rec):
 def part_word(rec):
 	"""Only the part: "Slimline 2 Door wardrobe, set of doors" -> "Set of doors" (the feed says first what it belongs to, then the part)."""
 	said = plain_variant(rec)
-	part = said.partition(", ")[2] if is_part(rec) else ""
-	return part[:1].upper() + part[1:] or said
+	whole, _comma, part = said.partition(", ")
+	known = f"{rec.get('product') or ''} {rec.get('brand_range') or ''}".split()
+	return part[:1].upper() + part[1:] if part and is_part(rec) and whole.split()[0] in known else said  # "Gas lift, 100 kg" names no product
 
 
 def steps(rec, accessories=()):
