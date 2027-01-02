@@ -78,8 +78,12 @@ def arrivals(prefer=None):
 	if _sees_cost():
 		prices = price_rows([r["item"] for r in recs.values() if r["item"]])
 		every = {r["item"]: i for i, r in recs.items() if r["item"]}
-		add_cost(rows, recs, {(every[item], p): rate for (item, p), (_q, rate) in bins.items() if item in every}, _in_force(prices, "basic", recs))
-	return {"rows": rows, "places": _ours(at), "locations": _names(company), "waiting": waiting, "may_act": _may_act()}
+		there = {}
+		for (item, _place), (qty, _rate) in bins.items():
+			there[every.get(item)] = there.get(every.get(item), 0) + qty
+		add_cost(rows, recs, {(every[item], p): rate for (item, p), (_q, rate) in bins.items() if item in every}, _in_force(prices, "basic", recs),
+		         rules.gst_share([(every[b["item"]], b["qty"], b["cost"], b["gst"]) for b in bought if b["item"] in every], there))
+	return {"rows": rows, "places": _ours(at), "for_sale": [p for p in _ours(at) if rules.use_of(p) in rules.FOR_SALE], "locations": _names(company), "waiting": waiting, "may_act": _may_act()}
 
 
 def _in_force(prices, kind, recs):
@@ -87,12 +91,14 @@ def _in_force(prices, kind, recs):
 	return {i: current_price(prices.get((r["item"], kind), []), today()) or 0 for i, r in recs.items()}
 
 
-def add_cost(rows, recs, rates, cpl):
-	"""New arrivals for the owner and accounts: the cost of one piece of every part, and of the parts inside a complete code. rates = {(id, place): cost each}."""
+def add_cost(rows, recs, rates, cpl, gst):
+	"""New arrivals for the owner and accounts: cost and GST of one piece of every part, and of the parts inside a complete code. rates = {(id, place): cost each};
+	gst = {id: share of the cost}."""
 	for r in rows:
 		for p in r["parts"]:
 			p["cost"] = rates.get((p["id"], r["at"])) or 0
-			p.update(rules.inside(p["id"], recs, cpl, p["cost"]))
+			p["gst"] = p["cost"] * (gst.get(p["id"]) or 0)
+			p.update(rules.inside(p["id"], recs, cpl, p["cost"], p["gst"]))
 
 
 def _ours(at):
@@ -158,6 +164,16 @@ def _rows(rows):
 def place(rows):
 	"""Goods from New arrivals to their location, as products or as single parts. rows = [{made, to, pieces, from}]; from = at which location they arrived."""
 	return changes.record(rules.ARRIVAL, [{**r, "from": r.get("from") or rules.NEW_ARRIVALS} for r in _rows(rows)])
+
+
+@frappe.whitelist()
+def place_view(makes, free, at):
+	"""The window Place of New arrivals for one line of that page: makes = [[product, how many are proposed]], free = {part: pieces that came}, at = where they lie."""
+	_may_read()
+	makes, free = frappe.parse_json(makes), {i: frappe.utils.cint(n) for i, n in frappe.parse_json(free).items()}
+	company = changes.company_of()
+	recs = changes.products_of(ids={*free, *(i for m, _n in makes for i in rules.pieces_of(m))}, linked=True)
+	return rules.place_view(makes, free, recs, [p for p in _ours(changes.places(company)) if rules.location_of(p) == rules.location_of(at)])
 
 
 @frappe.whitelist(methods=["POST"])

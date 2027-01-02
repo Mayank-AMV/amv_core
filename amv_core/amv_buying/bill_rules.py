@@ -32,14 +32,14 @@ def paisa(value):
 
 
 def inr(value):
-	"""1467829.89 -> 14,67,829.89"""
+	"""1467829.89 -> ₹14,67,829.89: every amount is said with its rupee sign"""
 	whole, _dot, part = f"{abs(paisa(value)):.2f}".partition(".")
 	head, tail = whole[:-3], whole[-3:]
 	groups = []
 	while head:
 		groups.insert(0, head[-2:])
 		head = head[:-2]
-	return ("-" if paisa(value) < 0 else "") + ",".join([*groups, tail]) + "." + part
+	return ("-" if paisa(value) < 0 else "") + "₹" + ",".join([*groups, tail]) + "." + part
 
 
 def gst_of(cost, rate, printed):

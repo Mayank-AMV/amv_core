@@ -2,7 +2,8 @@
 window.amv_stock = window.amv_stock || {};
 Object.assign(window.amv_stock, {
 	esc: (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]),
-	inr: (v) => Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+	// every amount is written with its rupee sign, everywhere
+	inr: (v) => `${v < 0 ? "-" : ""}\u20b9${Math.abs(Number(v || 0)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
 	// the full name; what else it is, small in brackets (Main, Add-on, Part, Accessory); its colour
 	title: (x) => `${amv_stock.esc(x.name)}${x.tag ? ` <span class="as-tag">(${amv_stock.esc(x.tag)})</span>` : ""}${x.colour ? `<span class="as-m"> &middot; ${amv_stock.esc(x.colour)}</span>` : ""}`,
 	// a section by its full name: "Kreation X3 Dresser 1, 45W x 58D, 258H (Add-on) · Magnolia doors"; over the first one of a product type stands that type
@@ -19,6 +20,17 @@ Object.assign(window.amv_stock, {
 	done_text: (rows, name) => (rows.length && rows.length < 7 ? rows.filter((r) => r.to).map((r) => `${r.to}: ${r.pieces} &times; ${amv_stock.esc(r.what)}`).join("<br>") : `${rows.length} lines`) + `<br><small>${amv_stock.esc(name)}</small>`,
 	// the brand's codes of the pieces in the packages of one code: small lines under it, without a price
 	piece_codes: (p) => (p.pieces || []).map((c, n) => `<small>Piece ${n + 1} of ${p.pieces.length} &middot; ${c.name ? `${amv_stock.esc(c.name)} &middot; ` : ""}${amv_stock.esc(c.code)}</small>`).join(""),
+	// a code with the GST rate as it was paid on its bills
+	coded: (code, p) => `<span class="as-m">${amv_stock.esc(code)}${p.cost && p.gst != null ? ` &middot; GST&nbsp;${+((p.gst / p.cost) * 100).toFixed(1)}&nbsp;%` : ""}</span>`,
+	// the headings stay at the top while the list scrolls: below the title bar of ERPNext; a table wider than the window scrolls in its own frame, with the headings at its top
+	freeze(root) {
+		const bar = (root.closest(".page-container") || document.createElement("i")).querySelector(".page-head"), look = bar && getComputedStyle(bar);
+		root.style.setProperty("--as-top", `${look && ["sticky", "fixed"].includes(look.position) ? bar.offsetHeight + (parseFloat(look.top) || 0) : 0}px`);
+		root.querySelectorAll(".as-x:has(> .as-v)").forEach((f) => {
+			f.classList.remove("as-free", "as-frame");
+			f.classList.add(f.scrollWidth > f.clientWidth + 1 ? "as-frame" : "as-free");
+		});
+	},
 	pieces: (n) => `${n} ${n === 1 ? "piece" : "pieces"}`,
 	options: (list, chosen, first) =>
 		(first ? `<option value="">${amv_stock.esc(first)}</option>` : "") +
@@ -43,7 +55,7 @@ Object.assign(window.amv_stock, {
 	// one location: its name; several: a choice
 	location_pick: (names, chosen) => (names.length > 1 ? `<select data-location aria-label="Location">${window.amv_stock.options(names, chosen, "All locations")}</select>` : names.length ? `<span class="as-where">${window.amv_stock.esc(names[0])}</span>` : ""),
 	style: `<style>
-		.as { --ink: var(--text-color, #1b1b1b); --bg: var(--bg-color, #fff); --soft: color-mix(in srgb, var(--ink) 62%, var(--bg)); --line: color-mix(in srgb, var(--ink) 10%, transparent); --tint: color-mix(in srgb, var(--ink) 3.5%, var(--bg));
+		.as { --ink: var(--text-color, #1b1b1b); --bg: var(--bg-color, #fff); --soft: color-mix(in srgb, var(--ink) 62%, var(--bg)); --line: color-mix(in srgb, var(--ink) 10%, transparent); --tick: color-mix(in srgb, var(--ink) 28%, transparent); --tick-in: color-mix(in srgb, var(--ink) 13%, transparent); --tint: color-mix(in srgb, var(--ink) 3.5%, var(--bg));
 			container: stock / inline-size; font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; color: var(--ink); padding: 8px 15px 24px; }
 		.as h2 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; margin: 32px 0 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 		.as h2 select { margin-left: auto; font-weight: 400; letter-spacing: 0; }
@@ -90,9 +102,34 @@ Object.assign(window.amv_stock, {
 		.as .as-top > select { height: 36px; border-radius: 10px; font-size: 12.5px; }
 		.as .as-top > select { field-sizing: content; padding-left: 12px; }
 		.as input[type=search] { display: block; width: 100%; height: 42px; border-radius: 11px; margin-bottom: 10px; font-size: 13.5px; padding-left: 36px; background: var(--control-bg, #fff) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' fill='none' stroke='%23808080' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='6.5' cy='6.5' r='5'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E") no-repeat 12px center; }
-		.as .as-sums { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 20px; }
+		/* the top of Inventory: the three big sums, and under them one line for each kind of stock */
+		.as .as-own { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 22px; }
+		.as .as-sums, .as .as-split { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr) minmax(0, 1fr); }
+		.as .as-sums { border-bottom: 1px solid var(--line); }
+		.as .as-kinds { padding: 10px 0; }
+		.as .as-split { font-weight: 500; }
+		.as .as-split > div { padding: 5px 20px; text-align: right; white-space: nowrap; }
+		.as .as-split > div:first-child { display: flex; justify-content: space-between; gap: 8px; }
+		.as .as-split > div:last-child { font-weight: 600; }
+		.as .as-split.as-in2 { font-size: 12px; font-weight: 400; color: var(--soft); }
+		.as .as-split.as-in2 > div { padding-top: 2px; padding-bottom: 2px; }
+		.as .as-split.as-in2 > div:first-child { padding-left: 34px; }
+		.as .as-split.as-in2 > div:last-child { font-weight: 500; }
+		.as .as-split.as-no { font-weight: 400; color: var(--soft); }
+		/* short light lines: darker where a group of numbers begins, very light between the numbers of one group; never from top to bottom */
+		.as :is(.as-sums, .as-split) > div, .as .as-v :is(.as-e, .as-kw, .as-kq, .as-kc, .as-kt) { position: relative; }
+		.as .as-sums > div:nth-child(2)::before, .as .as-split > div + div::before, .as .as-v .as-e::before, .as .as-v td:is(.as-kw, .as-kq, .as-kc, .as-kt)::before { content: ""; position: absolute; left: 0; width: 1px; background: var(--tick); }
+		.as .as-sums > div:nth-child(2)::before { top: calc(50% - 15px); height: 30px; }
+		.as .as-split > div + div::before { top: calc(50% - 6px); height: 12px; }
+		.as .as-split.as-in2 > div + div::before { background: var(--tick-in); }
+		.as .as-v td:is(.as-kw, .as-kq, .as-kc, .as-kt)::before { top: 18px; height: 10px; background: var(--tick-in); }
+		.as .as-v tr.as-c > td::before { top: 15px !important; }
+		.as .as-v tr:is(.as-p, .as-in) > td::before { top: 13px !important; }
+		.as .as-v td.as-e::before { margin-top: -2px; height: 14px; background: var(--tick); }
+		.as .as-v th.as-e::before { bottom: 9px; height: 14px; }
+		.as .as-v th.as-over.as-e::before { top: 10px; bottom: 0; height: auto; }
+		.as .as-v .as-two > th.as-e::before { top: 0; bottom: 9px; height: auto; }
 		.as .as-sums > div { padding: 15px 20px; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
-		.as .as-sums > div + div { border-left: 1px solid var(--line); }
 		.as .as-sums span { display: block; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--soft); margin-bottom: 3px; }
 		.as .as-sums > div:last-child { background: var(--ink); color: var(--bg); font-size: 20px; line-height: 1.2; }
 		.as .as-sums > div:last-child span { color: inherit; opacity: .75; line-height: 1.45; }
@@ -124,7 +161,6 @@ Object.assign(window.amv_stock, {
 		.as .as-v > tbody > tr > td { vertical-align: baseline; padding: 13px 12px; }
 		.as .as-v > tbody > tr:first-child > td { border-top: 0; }
 		.as .as-v td.l { white-space: normal; max-width: 230px; }
-		.as .as-v .as-e { border-left: 1px solid var(--line); }
 		.as .as-v small { font-size: 12px; }
 		.as .as-v > tbody > tr > td:first-child { padding-left: calc(6px + var(--d, 0) * 12px); font-size: 13.5px; font-weight: 500; }
 		.as .as-v > tbody > tr > td:first-child:not(:has(> .as-o)) { padding-left: calc(28px + var(--d, 0) * 12px); }
@@ -145,6 +181,10 @@ Object.assign(window.amv_stock, {
 		.as .as-v .as-btn > .as-b { min-width: 70px; }
 		.as .as-v .as-move { display: block; margin-left: auto; }
 		.as .as-v .as-b + .as-move { margin-top: 6px; }
+		.as .as-v .as-side { white-space: nowrap; }
+		.as .as-v .as-side > .as-b + .as-move { display: inline-block; margin: 0 0 0 6px; }
+		.as .as-worth.as-flush { margin-left: 0; }
+		.as .as-v .as-bill { margin-top: 2px; }
 		.as .as-w .as-x { margin-top: 10px; }
 		.as .as-w > td > :is(.as-m, .as-b) { display: inline-block; position: sticky; left: 34px; }
 		.as .as-free { overflow: visible; }
@@ -175,9 +215,10 @@ Object.assign(window.amv_stock, {
 			.as .as-v > tbody > tr:has(> .as-btn > .as-b) > td { height: 44px; }
 		}
 		@container stock (max-width: 770px) and (min-width: 640px) {
-			.as .as-v > thead > tr > th:not(:first-child), .as .as-v > tbody > tr:not(.as-w) > td:not(:first-child) { padding-left: 3px; padding-right: 3px; font-size: 11px; }
+			.as .as-v > thead > tr > th:not(:first-child), .as .as-v > tbody > tr:not(.as-w) > td:not(:first-child) { padding-left: 5px; padding-right: 4px; font-size: 11px; }
 			.as .as-v > thead > tr > th:not(:first-child) { font-size: 10.5px; }
 			.as .as-v > thead > tr:first-child > th:first-child { min-width: 150px; }
+			.as .as-v > thead > tr > th.as-kavg, .as .as-v > tbody > tr:not(.as-w) > td.as-kavg { padding-right: 9px; }
 			.as .as-v :is(.as-av, td:not(:first-child) small) { font-size: 11px; letter-spacing: -.01em; }
 		}
 		/* a phone: no columns. A group is one line (name, pieces, total); a product says each number with its word; its parts are lines again */
@@ -187,7 +228,8 @@ Object.assign(window.amv_stock, {
 			.as .as-v > tbody > tr { display: flex; align-items: baseline; gap: 4px 8px; border-top: 1px solid var(--line); padding: 11px 0; }
 			.as .as-v > tbody > tr:first-child { border-top: 0; }
 			.as .as-v > tbody > tr > td { display: none; border: 0; padding: 0; min-width: 0; }
-			.as .as-v .as-e { border-left: 0; }
+			.as .as-v tr:not(.as-item) > td::before { display: none !important; }
+			.as .as-v tr.as-item > td[data-h]::before { position: static !important; width: auto !important; height: auto !important; margin: 0 !important; background: none !important; }
 			.as .as-v > tbody > tr:is(.as-c, .as-p, .as-item) > td { padding-top: 0; padding-bottom: 0; }
 			.as .as-v > tbody > tr > td.as-kq { display: block; min-width: 24px; }
 			.as .as-v > tbody > tr > td.as-kt { display: block; min-width: 84px; }
@@ -204,7 +246,9 @@ Object.assign(window.amv_stock, {
 			.as .as-v > tbody > tr.as-item > td[data-h]::before { content: attr(data-h); display: block; font-size: 11.5px; font-weight: 400; color: var(--soft); }
 			.as .as-v > tbody > tr.as-item > td.as-kq { order: 3; grid-column: 3; text-align: right; }
 			.as .as-v > tbody > tr.as-item > td.as-kavg { order: 4; grid-column: 1 / 3; }
-			.as .as-v > tbody > tr.as-item > td.as-kt { order: 5; text-align: right; }
+			.as .as-v > tbody > tr.as-item > td.as-kt { order: 5; grid-column: 3; text-align: right; }
+			.as .as-new > tbody > tr.as-item:not(.as-open) > td.as-kq { grid-column: 1 / 3; text-align: left; }
+			.as .as-v .as-side > .as-b + .as-move { display: block; margin: 6px 0 0 auto; }
 			.as .as-v > tbody > tr.as-item > td.as-kfor { grid-column: 1 / 3; }
 			.as .as-v > tbody > tr.as-item:not(.as-open) > td.as-kc { display: none; }
 			.as .as-v > tbody > tr.as-open > td.as-kc { order: 4; }
@@ -221,7 +265,12 @@ Object.assign(window.amv_stock, {
 		@container stock (max-width: 560px) {
 			.as .as-sums { grid-template-columns: 1fr 1fr; }
 			.as .as-sums > div { padding: 12px 14px; }
-			.as .as-sums > div:last-child { grid-column: 1 / -1; border-left: 0; }
+			.as .as-sums > div:last-child { grid-column: 1 / -1; }
+			/* a phone: the name and its total; cost and GST stand in the three big sums */
+			.as .as-split { grid-template-columns: 1fr auto; }
+			.as .as-split > div { padding-left: 14px; padding-right: 14px; }
+			.as .as-split.as-in2 > div:first-child { padding-left: 28px; }
+			.as .as-split > div:nth-child(2), .as .as-split > div:first-child > span + span, .as .as-split > div::before { display: none; }
 			.as .as-picks { overflow-x: auto; scrollbar-width: none; }
 			.as .as-picks > * { flex: none; }
 			.as .as-pill { padding: 8px 12px; }

@@ -427,6 +427,17 @@ class TestMove(unittest.TestCase):
 		self.assertEqual(len(bad), 1)
 
 
+class TestPlace(unittest.TestCase):
+	def test_what_came_and_what_it_can_become(self):
+		view = rules.place_view([(CHAIR, 2)], {"back-a": 2, "seat-r": 2, "legs": 3}, RECS, rules.PLACES)
+		self.assertEqual((view["start"], view["free"], view["places"]), ([[KEY, 2], ["legs", 1]], {"back-a": 2, "seat-r": 2, "legs": 3}, [W, D]))
+		self.assertEqual((view["options"][0], set(view["options"]) >= {"back-a", "seat-r", "legs"}, view["now"]), (KEY, True, []))
+
+	def test_a_part_alone(self):
+		view = rules.place_view([], {"legs": 4}, RECS, rules.PLACES)
+		self.assertEqual((view["start"], view["options"]), ([["legs", 4]], ["legs"]))
+
+
 class TestInventory(unittest.TestCase):
 	def lines(self, have, sets):
 		rates = {k: 10 for k in have}

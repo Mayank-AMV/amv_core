@@ -6,7 +6,7 @@
 	const METHOD = "amv_core.amv_selling.options.";
 	const ESTIMATE = "Lantav Estimate";
 	const esc = (v) => frappe.utils.escape_html(String(v ?? ""));
-	const money = (v) => (Number(v) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+	const money = (v) => `₹${(Number(v) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 	const post = (what, args, message) => frappe.call({ method: METHOD + what, args, freeze: true, freeze_message: message }).then((r) => r.message);
 	const STYLE = `
 		.amv-qp .options:empty { display: none; }
@@ -27,7 +27,7 @@
 		const here = x.name === frm.docname;
 		const design = here ? frm.doc.lantav_design || frm.doc.lantav_curation : x.design;
 		const total = here ? frm.doc.rounded_total || frm.doc.grand_total : x.total;
-		const text = `<b>${__("Option {0}", [x.number])}</b>${design ? ` <span class="text-muted">${esc(design)}</span>` : ""}<div>₹ ${money(total)}</div><div class="text-muted small">${esc(state_of(x, some))}</div>`;
+		const text = `<b>${__("Option {0}", [x.number])}</b>${design ? ` <span class="text-muted">${esc(design)}</span>` : ""}<div>${money(total)}</div><div class="text-muted small">${esc(state_of(x, some))}</div>`;
 		return here ? `<div class="card-of here" aria-current="true">${text}</div>` : `<a class="card-of" href="${frappe.utils.get_form_link("Quotation", x.name)}">${text}</a>`;
 	}
 

@@ -2,9 +2,9 @@
 // Used by bill_form.js on ERPNext's own Purchase Invoice.
 window.amv_bill_page = (() => {
 	const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-	const money = (v) => Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+	const money = (v) => `${Number(v) < 0 ? "-" : ""}₹${Math.abs(Number(v)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; // every amount with its rupee sign
 	const short = (v) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 }); // 18,415 and 21,729.7 as in a price list
-	const list_price = (v) => (Number(v) % 1 ? money(v) : short(v));
+	const list_price = (v) => (Number(v) % 1 ? money(v) : `₹${short(v)}`);
 	const percent = (v) => `${Number(Number(v).toFixed(2))}%`;
 	const day = (v) => String(v || "").split("-").reverse().join("-");
 	const small = (v) => `<span class="l">${v}</span>`;
@@ -184,7 +184,7 @@ window.amv_bill_page = (() => {
 			<div class="end">${group("Stock", fact("Items", v.lines.length) + fact("Qty", short(f.pieces)) + fact("Packages", f.packages))}
 				<table class="sum"><tbody>${f.list_price === null ? "" : `<tr><td>CPL</td><td>${money(f.list_price)}</td></tr><tr><td>Discount ${f.off_cpl.toFixed(2)}%</td><td>− ${money(f.off_amount)}</td></tr>`}
 				<tr class="cost"><td>Cost</td><td>${money(f.cost)}</td></tr>${f.taxes.map(([name, amount]) => `<tr><td>${esc(name)}${half}</td><td>${money(amount)}</td></tr>`).join("")}
-				<tr class="big"><td>Total</td><td>₹${money(f.total)}</td></tr></tbody></table></div>
+				<tr class="big"><td>Total</td><td>${money(f.total)}</td></tr></tbody></table></div>
 			<h4>Payment</h4><div class="wide">${payment(v, state)}</div>
 			${v.waiting ? `<p class="checked">Checked: ${v.checks.map(esc).join(" · ")}</p>` : ""}
 			${[...v.look, ...(v.waiting ? v.stop : [])].length ? `<ul class="look">${[...v.look, ...(v.waiting ? v.stop : [])].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}

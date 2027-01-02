@@ -600,6 +600,22 @@ def move_view(asked, have, sets, made_of, recs, places):
 	        "places": [p for p in places if use_of(p) in FOR_SALE or any(p in stands[k] for k in keys)]}
 
 
+def place_view(makes, free, recs, places):
+	"""The same window for goods from New arrivals. makes = [(made, how many are proposed)], free = {id: pieces that came}. start = what they become as proposed,
+	the parts no product takes as parts; options = everything that can be made of them, and every part alone."""
+	pool = Counter({i: int(n) for i, n in free.items() if n > 0})
+	start = [[key_of(m), int(n)] for m, n in makes if n > 0]
+	left = Counter(pool)
+	for m, n in makes:
+		left.subtract({i: q * int(n) for i, q in pieces_of(m).items()})
+	start += [[i, n] for i, n in left.items() if n > 0]
+	made = {**{key_of(m): m for m, _n in makes}, **{key_of(m): m for i in pool if _required(recs[i]) for m in makeable(i, pool, recs)}, **{i: single(i) for i in pool}}
+	things = {k: _thing(m, recs) for k, m in made.items()}
+	first = [k for k, _n in start]
+	return {"things": things, "now": [], "free": dict(pool), "start": start, "asked": first,
+	        "options": sorted(things, key=lambda k: (things[k]["part"], k not in first, things[k]["name"], things[k]["colour"])), "places": [p for p in places if use_of(p) in FOR_SALE]}
+
+
 def _read_side(rows, places):
 	out, made = Counter(), {}
 	try:

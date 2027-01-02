@@ -5,7 +5,7 @@
 	frappe.provide("amv_core.selling");
 	const API = "amv_core.amv_selling.choose.";
 	const esc = (v) => frappe.utils.escape_html(String(v ?? ""));
-	const money = (v) => (v ? Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : __("price to be confirmed"));
+	const money = (v) => (v ? `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : __("price to be confirmed"));
 	const ask = (method, args) => frappe.call({ method: API + method, args }).then((r) => r.message);
 	const field = (label, input) => `<div class="form-group"><label class="control-label">${label}</label>${input}</div>`;
 	const kind_of = (r) => (r.modular ? __("Choose its sections") : r.variant || r.name);
@@ -268,7 +268,7 @@
 				<div class="sum"><label class="control-label">${__("Name on the quotation")}</label>
 					<textarea class="form-control name" rows="2" ${this.complete() ? "" : "disabled"}></textarea>
 					<div class="text-muted small hint"></div>
-					<div style="margin-top:8px">${__("Before GST")} <b>₹ ${total ? money(total) : 0}</b>${this.qty > 1 ? ` x ${this.qty} = <b>₹ ${money(total * this.qty)}</b>` : ""}</div></div>`;
+					<div style="margin-top:8px">${__("Before GST")} <b>${total ? money(total) : "₹0"}</b>${this.qty > 1 ? ` x ${this.qty} = <b>${money(total * this.qty)}</b>` : ""}</div></div>`;
 			this.listen();
 			this.preview();
 		}

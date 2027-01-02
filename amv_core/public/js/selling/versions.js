@@ -4,7 +4,7 @@
 ;(() => {
 	const METHOD = "amv_core.amv_selling.versions.";
 	const esc = (v) => frappe.utils.escape_html(String(v ?? ""));
-	const money = (v) => (Number(v) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+	const money = (v) => `₹${(Number(v) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 	function state_of(row, newest) {
 		if (row.docstatus === 2) return newest ? __("Cancelled") : __("Closed");

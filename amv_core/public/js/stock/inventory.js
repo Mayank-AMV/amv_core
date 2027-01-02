@@ -1,7 +1,7 @@
 // The page Inventory: what we can sell, under our own names. data = stock.inventory (without cost when the person may not see it); on = the buttons.
 window.amv_stock = window.amv_stock || {};
 window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
-	const { esc, inr, title, new_type, pieces, use, location, location_pick, piece_codes, style } = window.amv_stock;
+	const { esc, inr, title, new_type, pieces, use, location, location_pick, piece_codes, coded, freeze, style } = window.amv_stock;
 	Object.assign(state, { place: "", location: "", pick: {}, open: {}, ranges: {}, shut: {}, todo: false, search: "", ...state });
 	const LISTS = [["brand", "All brands"], ["division", "All divisions"], ["category", "All categories"], ["type", "All types"], ["brand_range", "All ranges"]];
 	const money = !!data.money;
@@ -33,7 +33,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	const amount = (head, f, show) => ({ head, x: (x) => show(worth(x, f)), r: (list) => show(sum(list, (x) => worth(x, f))), g: (list) => show(sum(list, (x) => worth(x, f))), p: (p, x) => light(f(p) * held(x)), h: (h, p, x) => (h.cost == null || h.gst == null ? "" : light(f(h) * p.qty * held(x))) });
 	const dark = (n) => `<b class="as-av">${inr(n)}</b>`, light = (n) => small(inr(n)); // the total stands out, cost and GST are small
 	const AVERAGE = money ? [{ head: "Avg. cost<br>with GST", label: "Avg. cost with GST", key: "avg", x: (x) => dark(worth(x, (v) => v.cost + v.gst) / held(x)), p: (p) => light((p.cost + p.gst) / p.qty), h: (h) => (h.cost == null || h.gst == null ? "" : light((h.cost + h.gst) / h.qty)) }] : [];
-	const COST = money ? [{ ...amount("Cost", (v) => v.cost, light), key: "c" }, { ...amount("GST", (v) => v.gst, light), key: "c" }, { ...amount("Total", (v) => v.cost + v.gst, dark), key: "t", label: "Total with GST" }].map((c) => ({ ...c, over: "Amount" })) : [];
+	const COST = money ? [{ ...amount("Cost", (v) => v.cost, light), key: "c", label: "Cost" }, { ...amount("GST", (v) => v.gst, light), key: "c", label: "GST" }, { ...amount("Total", (v) => v.cost + v.gst, dark), key: "t", label: "Total with GST" }].map((c) => ({ ...c, over: "Amount" })) : [];
 	const for_sale = () => [
 		...AVERAGE,
 		...SALE.map((u) => ({ ...number(esc(u), (x) => held(x, u), () => !!state.place), use: u, over: "Qty", key: state.place ? "q" : "w" })),
@@ -53,7 +53,6 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	const wide = (level, html, more = " as-in") => `<tr class="as-w as-l${level}${more}" style="--d:${deep + level}"><td colspan="${cols.length + 1}">${html}</td></tr>`;
 
 	// the details: one line for each part, with its colour, its code and GST rate (as paid on its bills), how many stand where, and its cost
-	const coded = (code, p) => `<span class="as-m">${esc(code)}${p.cost && p.gst != null ? ` &middot; GST&nbsp;${+((p.gst / p.cost) * 100).toFixed(1)}&nbsp;%` : ""}</span>`;
 	const part_line = (level, name, colour, code, more, inside) => `<tr class="as-l${level} as-p" style="--d:${deep + level}"><td><div><span>${esc(name)} <span class="as-m">${esc(colour)}</span></span>${code}</div>${more}</td>${inside}</tr>`;
 	const held_codes = (p, x, level) => p.holds.map((h) => part_line(level, h.name, h.colour, coded(h.code, h), "", cells("h", h, p, x))).join("");
 	const details = (x, level) => {
@@ -129,15 +128,6 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		return `<button class="as-o as-note" data-do="todo" aria-expanded="${state.todo}">To do: ${words.join(" &middot; ")}</button>${inside}`;
 	};
 
-	// the headings stay at the top while the list scrolls: below the title bar of ERPNext; a table wider than the window scrolls in its own frame, with the headings at its top
-	const freeze = () => {
-		const bar = (root.closest(".page-container") || document.createElement("i")).querySelector(".page-head"), look = bar && getComputedStyle(bar);
-		root.style.setProperty("--as-top", `${look && ["sticky", "fixed"].includes(look.position) ? bar.offsetHeight + (parseFloat(look.top) || 0) : 0}px`);
-		frames().forEach((f) => {
-			f.classList.remove("as-free", "as-frame");
-			f.classList.add(f.scrollWidth > f.clientWidth + 1 ? "as-frame" : "as-free");
-		});
-	};
 	const frames = () => [...root.querySelectorAll(".as-x:has(> .as-v)")];
 	const draw = () => {
 		const stood = frames().map((f) => [f.scrollLeft, f.scrollTop]);
@@ -151,23 +141,30 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 			return `<select data-pick="${k}" aria-label="${all}"><option value="">${all}</option>${found.map((v) => `<option value="${esc(v)}"${v === state.pick[k] ? " selected" : ""}>${esc(v)} (${sum(data.lines.filter((x) => fits(x, n) && x[k] === v), (x) => held(x))})</option>`).join("")}</select>`;
 		}).join("");
 		const chosen = data.lines.filter((x) => found(x) && LISTS.every(([k]) => !state.pick[k] || x[k] === state.pick[k]));
+		const narrowed = state.search.trim() || state.location || LISTS.some(([k]) => state.pick[k]); // the top says what each kind of stock costs; a block says it only for a part of it
 		// a block: its heading opens and closes it and always says how many pieces, and under it what they cost: all for what is searched for and chosen; then its buttons and its list
 		const block = (name, uses, more, list) => {
 			const [n, cost, gst] = ["qty", "cost", "gst"].map((what) => total(uses, chosen, what));
-			const value = money && n ? `<div class="as-worth">Cost ${inr(cost)} &middot; GST ${inr(gst)} &middot; Total <b>${inr(cost + gst)}</b></div>` : "";
+			const value = money && n && narrowed ? `<div class="as-worth">Cost ${inr(cost)} &middot; GST ${inr(gst)} &middot; Total <b>${inr(cost + gst)}</b></div>` : "";
 			return `<div class="as-top as-head"><h2><button class="as-o" data-block="${esc(name)}" aria-expanded="${!shut(name)}">${esc(name)} <span class="as-m">${n ? pieces(n) : "None"}</span></button></h2>${more}</div>${value}${shut(name) ? "" : list}`;
 		};
 		const pills = ["", ...SALE].map((p) => `<button class="as-pill" data-at="${esc(p)}" aria-pressed="${p === state.place}">${esc(p || "All")}</button>`).join("");
 		const blocks = block("Saleable inventory", uses, shut("Saleable inventory") ? "" : `<div class="as-pills">${pills}</div>`, table(uses, for_sale().filter((c) => !c.use || !state.place || c.use === state.place), "Product"))
 			+ SAMPLES.map((u) => block(`${u}s`, [u], u === "Display sample" ? `<span class="as-m">On-order products</span>` : "", table([u], samples(u), "Product"))).join("");
 		const [cost, gst] = ["cost", "gst"].map((what) => sum(data.lines, (x) => sum(Object.values(x.places), (v) => v[what] || 0))); // the top: always the whole stock, whatever is searched for or chosen
+		const own = (uses, what) => sum(data.lines, (x) => sum(Object.entries(x.places).filter(([p]) => uses.includes(use(p))), ([, v]) => v[what] || 0));
+		const split = (name, uses, inside) => {
+			const [c, g] = ["cost", "gst"].map((what) => own(uses, what)), say = (v) => (c ? inr(v) : "&ndash;");
+			return `<div class="as-split${inside ? " as-in2" : ""}${c ? "" : " as-no"}"><div><span>${esc(name)}</span><span>${say(c)}</span></div><div>${say(g)}</div><div>${say(c + g)}</div></div>`;
+		};
+		const kinds = () => split("Saleable inventory", SALE) + SALE.map((u) => split(u, [u], true)).join("") + SAMPLES.map((u) => split(`${u}s`, [u])).join("");
 		root.innerHTML = `${style}<div class="as">
-			${money ? `<div class="as-sums"><div><span>Stock value</span>${inr(cost)}</div><div><span>GST</span>${inr(gst)}</div><div><span>Total with GST</span>${inr(cost + gst)}</div></div>` : ""}
+			${money ? `<div class="as-own"><div class="as-sums"><div><span>Stock value</span>${inr(cost)}</div><div><span>GST</span>${inr(gst)}</div><div><span>Total with GST</span>${inr(cost + gst)}</div></div><div class="as-kinds">${kinds()}</div></div>` : ""}
 			<input type="search" id="as-search" value="${esc(state.search)}" placeholder="Search product, colour or code" aria-label="Search">
 			<div class="as-top as-picks">${location_pick(data.locations, state.location)}${lists}</div>${todo()}
 			${blocks}
 		</div>`;
-		freeze();
+		freeze(root);
 		frames().forEach((f, n) => stood[n] && ([f.scrollLeft, f.scrollTop] = stood[n]));
 		const again = focus && document.getElementById(focus);
 		if (again) again.focus();
@@ -212,6 +209,6 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	};
 	draw();
 	if (root.as_width) root.as_width.disconnect();
-	root.as_width = new ResizeObserver(() => requestAnimationFrame(freeze));
+	root.as_width = new ResizeObserver(() => requestAnimationFrame(() => freeze(root)));
 	root.as_width.observe(root);
 };

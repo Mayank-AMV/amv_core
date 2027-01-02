@@ -8,7 +8,7 @@
 	const OWN_FIELDS = ["naming_series", "quotation_to", "is_export_with_gst", "order_type", "company", "amended_from", "customer_name"];
 	const esc = (v) => frappe.utils.escape_html(String(v ?? ""));
 	const num = (v) => Number(v) || 0;
-	const money = (v) => num(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+	const money = (v) => `${num(v) < 0 ? "-" : ""}₹${Math.abs(num(v)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 	const OPEN = () => `<span class="text-muted">${__("price to be confirmed")}</span>`;
 	const STYLE = `
 		.amv-qp { container-type: inline-size; }
@@ -237,7 +237,7 @@
 				row(__("Before GST"), money(doc.net_total)),
 				(doc.taxes || []).length ? row(__("GST"), money(doc.total_taxes_and_charges)) : `<div class="text-warning"><span>${__("GST is not set yet, see ERPNext's own fields below")}</span></div>`,
 				Math.abs(round) > 0.004 ? row(__("Round off"), (round < 0 ? "- " : "+ ") + money(Math.abs(round))) : "",
-				row(__("Grand total"), "₹ " + money(pay), "total"),
+				row(__("Grand total"), money(pay), "total"),
 				open ? `<div class="text-muted">${__("{0} without a price yet", [open])}</div>` : "",
 				held.length ? `<div class="text-muted">${__("Includes {0} at the list price, which is not final: the customer's copy leaves it out.", [held.map((p) => esc(p.name)).join(", ")])}</div>` : "",
 			].join("") : "");

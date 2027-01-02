@@ -29,7 +29,7 @@ class TestMoney(unittest.TestCase):
 		self.assertEqual(rules.gst_of(50.5, 9, 4.55), (Decimal("4.55"), 0))  # 4.545
 
 	def test_rupees(self):
-		self.assertEqual([rules.inr(x) for x in (0, 999, 1000, 1467829.89, -12345.5)], ["0.00", "999.00", "1,000.00", "14,67,829.89", "-12,345.50"])
+		self.assertEqual([rules.inr(x) for x in (0, 999, 1000, 1467829.89, -12345.5)], ["₹0.00", "₹999.00", "₹1,000.00", "₹14,67,829.89", "-₹12,345.50"])
 
 
 class TestPayNow(unittest.TestCase):
@@ -137,9 +137,9 @@ class TestView(unittest.TestCase):
 		self.assertAlmostEqual(v["foot"]["list_price"] - v["foot"]["off_amount"], v["foot"]["cost"], 2)
 		self.assertEqual((v["lines"][0]["each"], v["lines"][0]["gst"], v["lines"][0]["packet_codes"]), (930, 334.8, [{"code": "B1", "name": "Body"}, {"code": "B2", "name": ""}]))
 		self.assertEqual((v["stop"], v["orders"], [name for name, _rows in v["changes"]]), ([], ["W1"], ["Stock", "GST", "Total", "Payment"]))
-		self.assertEqual(dict(v["changes"])["GST"], [["CGST", "–", "167.40"], ["SGST", "–", "167.40"], ["Total ITC", "–", "334.80"]])
-		self.assertEqual(dict(v["changes"])["Total"], [["Stock + GST", "–", "2,194.80"]])
-		self.assertEqual(dict(v["changes"])["Payment"], [["Advance\n(S)", "5,000.00", "2,805.20"]])
+		self.assertEqual(dict(v["changes"])["GST"], [["CGST", "–", "₹167.40"], ["SGST", "–", "₹167.40"], ["Total ITC", "–", "₹334.80"]])
+		self.assertEqual(dict(v["changes"])["Total"], [["Stock + GST", "–", "₹2,194.80"]])
+		self.assertEqual(dict(v["changes"])["Payment"], [["Advance\n(S)", "₹5,000.00", "₹2,805.20"]])
 		self.assertEqual(v["foot"]["advance_left"], 2805.2)
 
 	def test_without_pdf_no_approval_and_a_new_hsn_is_shown(self):
@@ -178,7 +178,7 @@ class TestView(unittest.TestCase):
 	def test_pay_later_leaves_the_advance_alone(self):
 		v = view(bill(allocate_advances_automatically=0, payment_schedule=[{"due_date": "2026-12-13", "invoice_portion": 100}]), [row()], free=5000, notes=["Payment terms: x"])
 		self.assertEqual((v["foot"]["paid"], v["foot"]["to_pay"], v["foot"]["advance_left"], v["look"]), (0, 2194.8, 5000, ["Payment terms: x"]))
-		self.assertEqual(dict(v["changes"])["Payment"], [["Advance\n(S)", "5,000.00", "5,000.00"], ["Payable · due 13-12-2026\n(S)", "–", "2,194.80"]])
+		self.assertEqual(dict(v["changes"])["Payment"], [["Advance\n(S)", "₹5,000.00", "₹5,000.00"], ["Payable · due 13-12-2026\n(S)", "–", "₹2,194.80"]])
 
 	def test_sent_back_or_booked_does_not_wait(self):
 		self.assertEqual((view(bill(lantav_approval=rules.SENT_BACK), [row()])["waiting"], view(bill(docstatus=1), [row()])["changes"]), (False, []))
