@@ -22,13 +22,15 @@ window.amv_bill_page = (() => {
 		.amv-bill table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 		.amv-bill th { font-size: 12px; font-weight: 400; color: var(--grey); text-align: right; vertical-align: bottom; padding: 0 0 8px 9px; border-bottom: 1px solid var(--line); }
 		.amv-bill td { text-align: right; vertical-align: top; padding: 12px 0 12px 9px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-		.amv-bill .lines { min-width: 790px; }
+		.amv-bill .lines { min-width: 850px; font-size: clamp(9.5px, 1.05cqi, 12.5px); } .amv-bill .lines th { font-size: .96em; } .amv-bill .lines .l { font-size: .92em; } .amv-bill .lines .one { white-space: nowrap; }
+		.amv-bill .lines :is(th, td) { padding-left: 5px; padding-right: 5px; } .amv-bill .lines :is(th, td):not(:first-child) { border-left: 1px solid var(--line); }
+		.amv-bill .lines :is(th, td):last-child { padding-right: 0; }
 		.amv-bill .lines :is(th, td):nth-child(-n+3) { text-align: left; white-space: normal; }
 		.amv-bill :is(th, td):first-child { padding-left: 0; }
-		.amv-bill .lines td:first-child { width: 19%; }
-		.amv-bill .lines td:nth-child(2) { width: 15%; }
-		.amv-bill .lines td:nth-child(3) { width: 13%; }
-		.amv-bill .off { display: block; font-size: 16px; font-weight: 600; }
+		.amv-bill .lines td:first-child { width: 20%; }
+		.amv-bill .lines td:nth-child(2) { width: 19%; }
+		.amv-bill .lines td:nth-child(3) { width: 12%; }
+		.amv-bill .off { display: block; font-size: 1.28em; font-weight: 600; }
 		.amv-bill .cost { font-weight: 600; }
 		.amv-bill .todo { color: var(--todo); }
 		.amv-bill summary { cursor: pointer; list-style: none; }
@@ -71,13 +73,11 @@ window.amv_bill_page = (() => {
 		.amv-bill .decide .yes { background: var(--ink); border-color: var(--ink); color: #fff; }
 		.amv-bill .decide button:disabled { color: #a5a29c; background: #fff; border-color: #cfccc6; cursor: default; }
 		.amv-bill .decide input { flex: 1 1 220px; padding: 6px 10px; }
-		@container (max-width: 1000px) { .amv-bill .lines { font-size: 11.5px; } .amv-bill .lines th { font-size: 11px; } .amv-bill .lines .l { font-size: 10.5px; } .amv-bill .lines .off { font-size: 13.5px; }
-			.amv-bill .lines :is(th, td):not(:first-child) { padding-left: 7px; } .amv-bill .lines td:first-child { width: 17%; } .amv-bill .lines td:nth-child(2) { width: 14%; } .amv-bill .lines td:nth-child(3) { width: 12%; } }
 		@container (max-width: 700px) { .amv-bill h3 { font-size: 17px; } .amv-bill .sum { width: 100%; } }`;
 
 	const packets = (x) => {
 		if (!x.packets) return small("No package");
-		return small(`${x.packets} package${x.packets > 1 ? "s" : ""}${x.packets > x.qty && !x.packet_codes.length ? ", codes not on bill" : ""}`) + x.packet_codes.map((c, n) => small(`${n + 1} &middot; ${esc(c.code)}`)).join("");
+		return small(`${x.packets} package${x.packets > 1 ? "s" : ""}${x.packets > x.qty && !x.packet_codes.length ? ", codes not on bill" : ""}`) + x.packet_codes.map((c) => small(esc(c.code))).join("");
 	};
 
 	// every code of a line is shown; the cost stands only where the bill gives it, it is divided in Stock
@@ -85,7 +85,7 @@ window.amv_bill_page = (() => {
 		const all = x.parts.reduce((n, p) => n + p.qty, 0);
 		return all ? small(`${all} parts`) + x.parts.map((p) => small(`${p.qty > 1 ? `${p.qty} &times; ` : ""}${esc(p.name)} &middot; ${esc(p.code)}`)).join("") : "";
 	};
-	const pieces = (x) => x.packet_codes.map((c, n) => small(`Piece ${n + 1} of ${x.packet_codes.length}${c.name ? ` &middot; ${esc(c.name)}` : ""}<br>${esc(c.code)}`)).join("");
+	const pieces = (x) => x.packet_codes.map((c) => `<span class="l one">${c.name ? `${esc(c.name)} &middot; ` : ""}${esc(c.code)}</span>`).join("");
 
 	// the brand rounds its dealer price to whole rupees, so 18% comes out as 17.99: one decimal is enough
 	const discount = (x) => {
