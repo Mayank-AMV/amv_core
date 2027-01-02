@@ -375,7 +375,7 @@ class TestMove(unittest.TestCase):
 		page = self.view(rules.single("bench"), have={("bench", W): 4, ("legs", W): 1}, sets={})
 		self.assertEqual((page["options"], len(page["now"])), (["bench"], 1))
 		page = self.view(rules.single("bench"), have={("bench", rules.SAMPLES[1]): 1, ("mirror", W): 1}, sets={})
-		self.assertEqual(([page["things"][k]["name"] for k in page["options"]], page["places"]), (["Bench", "Bench with mirror", "Bench mirror"], [W, D, rules.SAMPLES[1]]))
+		self.assertEqual(([page["things"][k]["name"] for k in page["options"]], page["places"]), (["Bench", "Bench with mirror", "Bench mirror"], list(rules.PLACES)))
 
 	def test_a_part_finds_the_products_it_completes(self):
 		have = {("back-a", W): 1, ("back-b", D): 1, ("seat-g", W): 1, ("legs", D): 1}
@@ -425,6 +425,23 @@ class TestMove(unittest.TestCase):
 			rules.check_now(side(4, 2), side(3, 3), self.HAVE, self.SETS, self.MADE_OF, rules.PLACES)
 		_rows, bad = self.steps([(CHAIR, {W: 5})], [(CHAIR, {W: 4, D: 1})], sets={(KEY, W): 0})
 		self.assertEqual(len(bad), 1)
+
+
+class TestSamples(unittest.TestCase):
+	S = rules.SAMPLES[1]
+
+	def test_the_sample_places_are_offered(self):
+		page = rules.move_view([CHAIR], TestMove.HAVE, TestMove.SETS, TestMove.MADE_OF, RECS, rules.PLACES, {"back-a": 10, "legs": 5})
+		self.assertEqual((page["places"], page["every"], "seat-r" in page["unpriced"], "legs" in page["unpriced"]), ([W, D], list(rules.PLACES), True, False))
+
+	def test_back_to_sale_only_with_an_mrp(self):
+		side = lambda place: [{"made": CHAIR, "at": {place: 1}}]
+		whole = {"back-a": 10, "seat-r": 10, "legs": 5}
+		self.assertIsNone(rules.check_sale(side(self.S), side(W), rules.PLACES, whole, RECS))
+		for a, b in ((W, self.S), (W, D), (self.S, rules.SAMPLES[0])):  # no MRP needed to become a sample or to move among the same kind
+			self.assertIsNone(rules.check_sale(side(a), side(b), rules.PLACES, {}, RECS))
+		with self.assertRaisesRegex(rules.StockError, "MRP missing in AMV Products: Seat"):
+			rules.check_sale(side(self.S), side(D), rules.PLACES, {**whole, "seat-r": 0}, RECS)
 
 
 class TestPlace(unittest.TestCase):

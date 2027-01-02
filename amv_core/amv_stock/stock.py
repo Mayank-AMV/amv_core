@@ -181,7 +181,12 @@ def move_view(made):
 	"""The window Move of Inventory for these products: how everything that belongs to them stands now, and what can be made of it. made = [product]."""
 	_may_read()
 	asked = frappe.parse_json(made)
-	return rules.move_view(asked, *_stand(ids={i for m in asked for i in rules.pieces_of(m)}))
+	stand = _stand(ids={i for m in asked for i in rules.pieces_of(m)})
+	return rules.move_view(asked, *stand, mrp=_mrp(stand[3]))
+
+
+def _mrp(recs):
+	return _in_force(price_rows([r["item"] for r in recs.values() if r["item"]]), "mrp", recs)
 
 
 def _stand(ids=()):
@@ -195,13 +200,21 @@ def _stand(ids=()):
 	return {(id_of[item], p): qty for (item, p), qty in stock.items() if item in id_of}, sets, made_of, recs, places
 
 
+def _ids_in(*sides):
+	try:
+		return {i for side in sides for r in side for i in rules.pieces_of(r["made"])}
+	except (KeyError, TypeError):
+		return set()  # the check after it says what is wrong
+
+
 @frappe.whitelist(methods=["POST"])
 def arrange(before, after):
 	"""Button Move of that window: from how it stood to how it should be, as one change. before / after = [{made, at: {place: pieces}}]."""
 	before, after = _rows(before), _rows(after)
-	have, sets, made_of, _recs, places = _stand()
+	have, sets, made_of, recs, places = _stand(ids=_ids_in(before, after))
 	try:
 		rules.check_now(before, after, have, sets, made_of, places)
+		rules.check_sale(before, after, places, _mrp(recs), recs)
 		rows = rules.arranging(before, after, places)
 	except rules.StockError as e:
 		frappe.throw(str(e), title="Stock")

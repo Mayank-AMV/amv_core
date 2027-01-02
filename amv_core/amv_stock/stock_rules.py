@@ -575,10 +575,11 @@ def _thing(made, recs):
 	        "parts": [{"id": i, **_word_of(recs[i]), "code": recs[i]["item"], "qty": q} for i, q in pieces_of(made).items()]}
 
 
-def move_view(asked, have, sets, made_of, recs, places):
-	"""The window Move for these products or parts: {asked: [key], things: {key: see _thing}, now: [{key, at: {place: pieces}}], options: [key], places}.
+def move_view(asked, have, sets, made_of, recs, places, mrp=None):
+	"""The window Move for these products or parts: {asked: [key], things: {key: see _thing}, now: [{key, at: {place: pieces}}], options: [key], places, every, unpriced}.
 	now = they themselves, the other products that start with the same part, and the single parts that fit them. options = only what can be made from
-	what stands in now, and its single parts. A place for samples is shown only when something of it stands there."""
+	what stands in now, and its single parts. places = shown at once: the places for samples only when something of it stands in one; every = with them.
+	unpriced = the parts without an MRP: a sample of them cannot return to sale (see check_sale)."""
 	whole, free, _wrong = standing(have, sets, made_of)
 	stands = {}
 	for (key, place), n in (*sorted(whole.items()), *sorted(free.items())):
@@ -602,9 +603,10 @@ def move_view(asked, have, sets, made_of, recs, places):
 			pool[i] += q * sum(stands[k].values())
 	made = {**{k: every[k] for k in keys}, **{key_of(m): m for i in mains if pool[i] for m in makeable(i, pool, recs)}, **{i: single(i) for i in pool}}
 	things = {k: _thing(m, recs) for k, m in made.items()}
-	return {"asked": mine, "things": things, "now": [{"key": k, "at": stands[k]} for k in keys],
+	sampled = any(use_of(p) in SAMPLES for k in keys for p in stands[k])
+	return {"asked": mine, "things": things, "every": list(places), "unpriced": [i for i in pool if mrp is not None and not mrp.get(i)], "now": [{"key": k, "at": stands[k]} for k in keys],
 	        "options": sorted(things, key=lambda k: (things[k]["part"], k not in mine, things[k]["name"], things[k]["colour"])),
-	        "places": [p for p in places if use_of(p) in FOR_SALE or any(p in stands[k] for k in keys)]}
+	        "places": [p for p in places if sampled or use_of(p) in FOR_SALE]}
 
 
 def place_view(makes, free, recs, places):
@@ -645,6 +647,20 @@ def check_now(before, after, have, sets, made_of, places):
 	whole, free, _wrong = standing(have, sets, made_of)
 	if any(was[(key, p)] != whole.get((key, p), free.get((key, p), 0)) for key in {**old, **now} for p in places):
 		raise StockError("Stock changed while this window was open. Close it and select Move again.")
+
+
+def check_sale(before, after, places, mrp, recs):
+	"""A sample returns to sale only with an MRP in AMV Products (owner 3 Jan 2027): without it nobody can quote it."""
+	(was, old), (new, now) = _read_side(before, places), _read_side(after, places)
+	made, more = {**old, **now}, Counter()
+	for side, sign in ((new, 1), (was, -1)):
+		for (key, place), n in side.items():
+			if use_of(place) in FOR_SALE:
+				for i, q in pieces_of(made[key]).items():
+					more[i] += sign * q * n
+	lacks = [recs[i]["name"] for i, n in more.items() if n > 0 and not mrp.get(i)]
+	if lacks:
+		raise StockError(f"MRP missing in AMV Products: {', '.join(lacks)}. Without it a sample cannot return to Saleable inventory.")
 
 
 def _from_to(gone, come):
