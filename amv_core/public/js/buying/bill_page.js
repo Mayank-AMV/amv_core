@@ -77,7 +77,8 @@ window.amv_bill_page = (() => {
 
 	const packets = (x) => {
 		if (!x.packets) return small("No package");
-		return small(`${x.packets} package${x.packets > 1 ? "s" : ""}${x.packets > x.qty && !x.packet_codes.length ? ", codes not on bill" : ""}`);
+		return small(`${x.packets} package${x.packets > 1 ? "s" : ""}${x.packets > x.qty && !x.packet_codes.length ? ", codes not on bill" : ""}`)
+			+ x.packet_codes.map((c, n) => small(`${n + 1} &middot; ${esc(c.code)}`)).join("");
 	};
 
 	// every code of a line is shown; the cost stands only where the bill gives it, it is divided in Stock
