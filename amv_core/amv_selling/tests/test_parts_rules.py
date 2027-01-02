@@ -242,7 +242,7 @@ class TestNames(unittest.TestCase):
 		doors = [rec(i, i, "part: Slimline 2 Door wardrobe, " + part, product="Slimline 2 Door") for i, part in (("D1", "set of doors"), ("D2", "set of doors"))]
 		self.assertEqual(rules.label(doors), "Set of doors")
 		self.assertEqual(rules.part_word(rec("X", "X", "part: swivel mechanism")), "swivel mechanism")
-		self.assertEqual(rules.part_word(rec("S", "S", "L-shape sofa, left")), "L-shape sofa, left")  # a product of its own keeps its whole name
+		self.assertEqual(rules.part_word(rec("S", "S", "L-shape sofa, LH")), "L-shape sofa, LH")  # a product of its own keeps its whole name
 
 	def test_a_product_of_one_section_has_no_row_for_it(self):
 		one = {"lantav_set": "a", "lantav_set_name": "Sofa", "lantav_set_qty": 1, "lantav_section_name": "", "lantav_section_qty": 1}
