@@ -9,7 +9,7 @@ from frappe.utils import flt, getdate, nowdate
 from amv_core.amv_ai_approvals.ai_requests import ai_user
 from amv_core.amv_buying import bill_rules as rules
 from amv_core.amv_buying.bill_fields import BILL, NEW_ARRIVALS, receiving_place
-from amv_core.amv_buying.bill_view import NO_PDF, view
+from amv_core.amv_buying.bill_view import NO_PDF, named_now, view
 from amv_core.amv_products.products import hsn_from_bill, parts_by_item, piece_codes, pieces_from_bill
 from amv_core.amv_products.rules import newer_pieces, pieces_in
 from amv_core.amv_products.store import PRODUCT, price_rows
@@ -299,14 +299,15 @@ def bill_view(name):
 	advances, older = _advances(doc)
 	draft = not doc.docstatus
 	may_decide = "System Manager" in frappe.get_roles() and not by_ai()
-	shown = view(doc.as_dict(), [r.as_dict() for r in doc.items], sum(flt(a.unallocated_amount) for a in advances), older, _hsn_changes(doc) if draft else (),
-	             _other_terms(doc) if draft else (), [a.paid_to for a in advances if flt(a.unallocated_amount)], [] if draft else _paid_by(doc), _colours(doc), [x[1:] for x in _new_pieces(doc)] if draft else (), parts_by_item({r.item_code for r in doc.items}))
+	items = _items(doc)
+	shown = view(doc.as_dict(), named_now([r.as_dict() for r in doc.items], {i.name: i.item_name for i in items}), sum(flt(a.unallocated_amount) for a in advances), older, _hsn_changes(doc) if draft else (),
+	             _other_terms(doc) if draft else (), [a.paid_to for a in advances if flt(a.unallocated_amount)], [] if draft else _paid_by(doc), {i.name: i.lantav_colour for i in items}, [x[1:] for x in _new_pieces(doc)] if draft else (), parts_by_item({r.item_code for r in doc.items}))
 	return {**shown, "may_decide": may_decide, "modified": str(doc.modified),
 	        "pay": _pay_choices(doc.company) if may_decide and doc.docstatus < 2 and shown["foot"]["total"] and (draft or shown["foot"]["to_pay"] > 0) else None}
 
 
-def _colours(doc):
-	return dict(frappe.get_all("Item", filters={"name": ("in", [r.item_code for r in doc.items])}, fields=["name", "lantav_colour"], as_list=True, limit_page_length=0))
+def _items(doc):
+	return frappe.get_all("Item", filters={"name": ("in", [r.item_code for r in doc.items])}, fields=["name", "item_name", "lantav_colour"], limit_page_length=0)
 
 
 def _advances(doc):

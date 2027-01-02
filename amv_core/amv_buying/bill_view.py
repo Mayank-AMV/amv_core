@@ -8,6 +8,11 @@ from amv_core.amv_products.rules import pieces_in
 NO_PDF = "PDF missing: no approval"
 
 
+def named_now(rows, names):
+	"""The lines under the name each item has today; a booked bill keeps the name of its day in its own rows. names = {item code: name}."""
+	return [{**r, "item_name": names.get(r["item_code"]) or r["item_name"]} for r in rows]
+
+
 def line_view(row, colour="", parts=()):
 	"""item = our own name, its colour below it; bill_name = what the supplier calls it on this bill, seen in Buying only (owner 2 Jan 2027). parts = the codes inside a
 	complete code: shown without a cost, the cost is divided in Stock only."""

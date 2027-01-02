@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from amv_core.amv_buying import bill_rules as rules
 from amv_core.amv_buying.approvals import BUYING
-from amv_core.amv_buying.bill_view import NO_PDF, advance, due, view
+from amv_core.amv_buying.bill_view import NO_PDF, advance, due, named_now, view
 
 LINE = {"qty": 2, "price": 1000, "percent": 7, "cost": 1860, "cgst": 167.4, "sgst": 167.4, "igst": 0, "total": 2194.8}
 FOOT = {"cost": 1860, "cgst": 167.4, "sgst": 167.4, "igst": 0, "total": 2194.8}
@@ -111,6 +111,10 @@ class TestView(unittest.TestCase):
 		self.assertEqual((x["item"], x["colour"], x["bill_name"]), ("Chair, seat", "Toffee", "CHR Seat Tofe"))
 		x = view(bill(), [row(item_name="Mirror (bought separately)")])["lines"][0]
 		self.assertEqual((x["item"], x["colour"], x["bill_name"]), ("Mirror (bought separately)", "", ""))
+
+	def test_a_booked_bill_shows_the_name_of_today(self):
+		rows = named_now([row(item_name="Chair body", item_code="C1"), row(item_name="Gone", item_code="C2")], {"C1": "Chair, body"})
+		self.assertEqual([x["item"] for x in view(bill(docstatus=1), rows)["lines"]], ["Chair, body", "Gone"])
 
 	def test_new_piece_codes_are_said_before_the_approval(self):
 		v = view(bill(), [row()], new_pieces=[("Body", [], ["P1", "P2"])])
