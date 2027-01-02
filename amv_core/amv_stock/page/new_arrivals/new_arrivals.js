@@ -1,6 +1,5 @@
 // New arrivals. Drawn by public/js/stock/arrivals.js; every decision is made on the server (amv_stock/stock.py).
 {% include "amv_core/public/js/stock/look.js" %}
-{% include "amv_core/public/js/stock/move.js" %}
 {% include "amv_core/public/js/stock/arrivals.js" %}
 
 frappe.pages["new-arrivals"].on_page_load = function (wrapper) {
@@ -15,10 +14,7 @@ frappe.pages["new-arrivals"].on_page_load = function (wrapper) {
 			return load();
 		});
 	const on = {
-		view: (r) => call("place_view", { makes: JSON.stringify(r.makes.map((m) => [m.made, m.pieces])), free: JSON.stringify(Object.fromEntries(r.parts.map((p) => [p.id, p.have]))), at: r.at }, "GET"),
 		place,
-		place_all: (rows, to) =>
-			frappe.confirm(__("Place {0} products in {1}?", [rows.length, to]), () => place(rows)),
 		waiting: () => frappe.set_route("List", "AMV Stock Change", { status: "Waiting for approval" }),
 	};
 	page.set_secondary_action(__("Refresh"), load, "refresh-cw");

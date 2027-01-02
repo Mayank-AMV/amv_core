@@ -517,9 +517,16 @@ def is_whole(made, recs):
 	return _rows(ids, recs, True)[1] and not _missing(slots(ids, {}, recs))
 
 
+def _starts_nothing(rec):
+	"""A part that only stands inside another product, also when it brings a part of its own: the bar of a dining table with its tray."""
+	return parts.is_loose(rec) and rec["kind"] != parts.MODULAR
+
+
 def makeable(main, pool, recs):
 	"""[made]: every complete product that starts with this part and can be made from these pieces. pool = {id: pieces}."""
 	found = {}
+	if _starts_nothing(recs[main]):
+		return []
 
 	def grow(ids, skipped):
 		if len(found) >= MOST:
@@ -579,7 +586,7 @@ def move_view(asked, have, sets, made_of, recs, places):
 	near, mains, reach = [r for r in recs.values() if parts.is_accessory(r)], [], set()
 	for made in asked:
 		first = made["sections"][0][0]
-		if not is_single(made) or _steps(recs[first], near):
+		if not is_single(made) or (_steps(recs[first], near) and not _starts_nothing(recs[first])):
 			mains.append(first)
 		elif not is_extra(first, recs):  # a part: the products it can complete with what lies alone
 			mains += [i for i in stands if i in recs and _required(recs[i]) and first in _reach(i, recs, near)]
@@ -601,7 +608,7 @@ def move_view(asked, have, sets, made_of, recs, places):
 
 
 def place_view(makes, free, recs, places):
-	"""The same window for goods from New arrivals. makes = [(made, how many are proposed)], free = {id: pieces that came}. start = what they become as proposed,
+	"""One line of New arrivals, to be assigned. makes = [(made, how many are proposed)], free = {id: pieces that came}. start = what they become as proposed,
 	the parts no product takes as parts; options = everything that can be made of them, and every part alone."""
 	pool = Counter({i: int(n) for i, n in free.items() if n > 0})
 	start = [[key_of(m), int(n)] for m, n in makes if n > 0]
@@ -612,8 +619,8 @@ def place_view(makes, free, recs, places):
 	made = {**{key_of(m): m for m, _n in makes}, **{key_of(m): m for i in pool if _required(recs[i]) for m in makeable(i, pool, recs)}, **{i: single(i) for i in pool}}
 	things = {k: _thing(m, recs) for k, m in made.items()}
 	first = [k for k, _n in start]
-	return {"things": things, "now": [], "free": dict(pool), "start": start, "asked": first,
-	        "options": sorted(things, key=lambda k: (things[k]["part"], k not in first, things[k]["name"], things[k]["colour"])), "places": [p for p in places if use_of(p) in FOR_SALE]}
+	return {"things": things, "free": dict(pool), "start": start,
+	        "options": sorted(things, key=lambda k: (things[k]["part"], k not in first, things[k]["name"], things[k]["colour"])), "places": list(places)}
 
 
 def _read_side(rows, places):
@@ -925,3 +932,18 @@ def inventory(have, rates, sets, made_of, recs, mrp, gst, cpl=None):
 			p.update(inside(p["id"], recs, cpl, p["cost"] / p["qty"], p["gst"] / p["qty"]))
 	order = lambda x: (x["part"], x["division"], x["category"], x["type"], x["range"] or x["name"], *(_in_range(recs[x["made"]["sections"][0][0]], x) if x["range"] else ()), x["name"], x["colour"])
 	return sorted(lines.values(), key=order), wrong
+
+def unassigned(rows, rates, recs, gst, cpl=None):
+	"""What lies in New arrivals, as lines like those of inventory(): the complete products as proposed there, and single parts. rows = the lines of New arrivals."""
+	stand = lambda p: f"{location_of(p)}{SEP}{WAREHOUSE}" if location_of(p) else WAREHOUSE  # counted as if it stood in a place
+	have, sets, made_of, back = Counter(), Counter(), {}, {stand(r["at"]): r["at"] for r in rows}
+	for r in rows:
+		for p in r["parts"]:
+			have[(p["id"], stand(r["at"]))] += p["have"]
+		for m in r["makes"]:
+			key = key_of(m["made"])
+			if m["pieces"] and key.startswith(SET):
+				made_of[key] = m["made"]
+				sets[(key, stand(r["at"]))] += m["pieces"]
+	lines, _wrong = inventory(have, {(i, p): rates.get((i, back[p])) for i, p in have}, sets, made_of, recs, {}, gst, cpl)
+	return [{**line, "places": {back[p]: v for p, v in line["places"].items()}} for line in lines]

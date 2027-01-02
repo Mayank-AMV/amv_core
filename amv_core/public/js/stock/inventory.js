@@ -4,7 +4,10 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	const { esc, inr, title, new_type, pieces, use, location, location_pick, piece_codes, coded, freeze, style } = window.amv_stock;
 	Object.assign(state, { place: "", location: "", pick: {}, open: {}, ranges: {}, shut: {}, todo: false, search: "", ...state });
 	const LISTS = [["brand", "All brands"], ["division", "All divisions"], ["category", "All categories"], ["type", "All types"], ["brand_range", "All ranges"]];
-	const money = !!data.money;
+	const money = !!data.money, NEW = "New arrivals";
+	// what is not assigned yet belongs to us too: it is counted on top and has its own block; its place is given in New arrivals, so it has no Move
+	if (data.unassigned) data.lines.push(...data.unassigned.splice(0).map((x) => ({ ...x, key: `new|${x.key}` })));
+	const may_move = () => data.may_act && !scope.includes(NEW);
 	// Warehouse and Display = for sale: Saleable inventory, seen by the buttons. Display samples and R&D samples are no goods for sale: each has its own block, always below
 	const SALE = [...new Set(data.for_sale.map(use))], SAMPLES = [...new Set(data.places.map(use))].filter((u) => !SALE.includes(u));
 	const in_view = () => (state.place ? [state.place] : SALE);
@@ -44,7 +47,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	const samples = (u) => (u === "Display sample" ? [{ head: "For product", left: 1, key: "for", x: (x) => esc(x.category) }, { ...number("Qty", (x) => held(x)), edge: 1, key: "q" }] : [...AVERAGE, { ...number("Qty", (x) => held(x)), edge: 1, key: "q" }, ...COST]);
 	// + and - open only groups and modular ranges; a product, a section or a part has the button Details, and when it is open the button Move
 	const key_of = (x) => `${scope.join()}|${x.key}`;
-	const buttons = (key, name, open, move) => `<button class="as-b" data-open="${esc(key)}" aria-expanded="${open}" aria-label="Details of ${esc(name)}">${open ? "Close" : "Details"}</button>${open && data.may_act ? `<button class="as-b main as-move" ${move}>Move</button>` : ""}`;
+	const buttons = (key, name, open, move) => `<button class="as-b" data-open="${esc(key)}" aria-expanded="${open}" aria-label="Details of ${esc(name)}">${open ? "Close" : "Details"}</button>${open && may_move() ? `<button class="as-b main as-move" ${move}>Move</button>` : ""}`;
 	const DETAILS = { head: "", button: 1, x: (x) => buttons(key_of(x), x.range ? x.full : x.name, !!state.open[key_of(x)], `data-move="${esc(x.key)}"`) };
 	const kind = (c) => ((words) => (words ? ` class="${words}"` : ""))([c.left && "l", c.edge && "as-e", c.button && "as-btn", c.key && `as-k${c.key}`].filter(Boolean).join(" ")); // as-e = a line stands before this column; as-k.. = which column it is, for the phone
 	const said = (c) => (c.button ? "" : ` data-h="${c.label || c.head}"`); // on a phone there are no headings: the number says itself what it is
@@ -72,7 +75,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		const key = `${scope.join()}|${list[0].type}|${name}`, open = !!state.ranges[key], types = new Set(list.map((x) => x.section_type)).size > 1;
 		ranges_now[key] = [name, list];
 		const inside = list.map((x, n) => (types && new_type(list, n) ? wide(1, `<span class="as-m">${new_type(list, n)}</span>`, "") : "") + row(x, 1)).join("");
-		return `<tr class="as-l0" style="--d:${deep}"><td><button class="as-o" data-range="${esc(key)}" aria-expanded="${open}">${esc(name)}</button></td>${together(list)}<td class="as-btn">${open && data.may_act ? `<button class="as-b main as-move" data-move-range="${esc(key)}" aria-label="Move all of ${esc(name)}">Move</button>` : ""}</td></tr>${open ? inside : ""}`;
+		return `<tr class="as-l0" style="--d:${deep}"><td><button class="as-o" data-range="${esc(key)}" aria-expanded="${open}">${esc(name)}</button></td>${together(list)}<td class="as-btn">${open && may_move() ? `<button class="as-b main as-move" data-move-range="${esc(key)}" aria-label="Move all of ${esc(name)}">Move</button>` : ""}</td></tr>${open ? inside : ""}`;
 	};
 	// one list: brand > division > category > product type > range, or the product when it comes in several sizes or versions > a line for each product and each modular range; every level opens and closes, and says its pieces.
 	// A level that only repeats the word above it, and a range with one line, has no heading
@@ -114,15 +117,12 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	};
 
 	const todo = () => {
-		const words = data.open.pieces ? [`${pieces(data.open.pieces)} in New arrivals`] : [];
+		const words = [];
 		if (data.wrong.length) words.push(`${data.wrong.length} to check`);
 		if (data.elsewhere.length) words.push("goods in other warehouses");
 		if (!words.length) return "";
-		const cost = (o) => (money ? `<small>Cost ${inr(o.cost)} + GST ${inr(o.gst)} = ${inr(o.cost + o.gst)}</small>` : "");
-		const lack = data.open.missing ? `<small>${data.open.missing} ${data.open.missing === 1 ? "product misses" : "products miss"} a part</small>` : "";
 		const inside = state.todo
-			? `<table><tbody>${data.open.pieces ? `<tr><td>${pieces(data.open.pieces)} in New arrivals${lack}${cost(data.open)}</td><td><button class="as-b" data-do="arrivals">New arrivals</button></td></tr>` : ""}
-				${data.wrong.map((w, n) => `<tr><td>${title(w)}<small>${pieces(w.pieces)} in ${esc(w.place)}: the parts are no longer all there by ERPNext's count</small></td><td>${data.may_act ? `<button class="as-b" data-do="off" data-n="${n}">Take off the list</button>` : ""}</td></tr>`).join("")}
+			? `<table><tbody>${data.wrong.map((w, n) => `<tr><td>${title(w)}<small>${pieces(w.pieces)} in ${esc(w.place)}: the parts are no longer all there by ERPNext's count</small></td><td>${data.may_act ? `<button class="as-b" data-do="off" data-n="${n}">Take off the list</button>` : ""}</td></tr>`).join("")}
 				${data.elsewhere.length ? `<tr><td>Goods in ${data.elsewhere.map(esc).join(", ")}<small>Move them in ERPNext to one of our places to see them here</small></td><td></td></tr>` : ""}</tbody></table>`
 			: "";
 		return `<button class="as-o as-note" data-do="todo" aria-expanded="${state.todo}">To do: ${words.join(" &middot; ")}</button>${inside}`;
@@ -133,7 +133,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		const stood = frames().map((f) => [f.scrollLeft, f.scrollTop]);
 		const focus = document.activeElement && root.contains(document.activeElement) ? document.activeElement.id : "";
 		const uses = in_view(), total = (list, lines, what) => ((scope = list), sum(lines, (x) => sum(at(x), ([, v]) => v[what] || 0)));
-		const whole = [...uses, ...SAMPLES];
+		const whole = [NEW, ...uses, ...SAMPLES];
 		scope = whole;
 		const lists = LISTS.map(([k, all], n) => {
 			const found = [...new Set(data.lines.filter((x) => fits(x, n)).map((x) => x[k]).filter(Boolean))].sort();
@@ -141,6 +141,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 			return `<select data-pick="${k}" aria-label="${all}"><option value="">${all}</option>${found.map((v) => `<option value="${esc(v)}"${v === state.pick[k] ? " selected" : ""}>${esc(v)} (${sum(data.lines.filter((x) => fits(x, n) && x[k] === v), (x) => held(x))})</option>`).join("")}</select>`;
 		}).join("");
 		const chosen = data.lines.filter((x) => found(x) && LISTS.every(([k]) => !state.pick[k] || x[k] === state.pick[k]));
+		const own = (uses, what) => sum(data.lines, (x) => sum(Object.entries(x.places).filter(([p]) => uses.includes(use(p))), ([, v]) => v[what] || 0));
 		const narrowed = state.search.trim() || state.location || LISTS.some(([k]) => state.pick[k]); // the top says what each kind of stock costs; a block says it only for a part of it
 		// a block: its heading opens and closes it and always says how many pieces, and under it what they cost: all for what is searched for and chosen; then its buttons and its list
 		const block = (name, uses, more, list) => {
@@ -149,15 +150,15 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 			return `<div class="as-top as-head"><h2><button class="as-o" data-block="${esc(name)}" aria-expanded="${!shut(name)}">${esc(name)} <span class="as-m">${n ? pieces(n) : "None"}</span></button></h2>${more}</div>${value}${shut(name) ? "" : list}`;
 		};
 		const pills = ["", ...SALE].map((p) => `<button class="as-pill" data-at="${esc(p)}" aria-pressed="${p === state.place}">${esc(p || "All")}</button>`).join("");
-		const blocks = block("Saleable inventory", uses, shut("Saleable inventory") ? "" : `<div class="as-pills">${pills}</div>`, table(uses, for_sale().filter((c) => !c.use || !state.place || c.use === state.place), "Product"))
+		const open_block = own([NEW], "qty") ? block("Unassigned", [NEW], `<button class="as-b" data-do="arrivals">New arrivals</button>`, table([NEW], [...AVERAGE, { ...number("Qty", (x) => held(x)), edge: 1, key: "q" }, ...COST], "Product")) : "";
+		const blocks = open_block + block("Saleable inventory", uses, shut("Saleable inventory") ? "" : `<div class="as-pills">${pills}</div>`, table(uses, for_sale().filter((c) => !c.use || !state.place || c.use === state.place), "Product"))
 			+ SAMPLES.map((u) => block(`${u}s`, [u], u === "Display sample" ? `<span class="as-m">On-order products</span>` : "", table([u], samples(u), "Product"))).join("");
 		const [cost, gst] = ["cost", "gst"].map((what) => sum(data.lines, (x) => sum(Object.values(x.places), (v) => v[what] || 0))); // the top: always the whole stock, whatever is searched for or chosen
-		const own = (uses, what) => sum(data.lines, (x) => sum(Object.entries(x.places).filter(([p]) => uses.includes(use(p))), ([, v]) => v[what] || 0));
 		const split = (name, uses, inside) => {
 			const [c, g] = ["cost", "gst"].map((what) => own(uses, what)), say = (v) => (c ? inr(v) : "&ndash;");
-			return `<div class="as-split${inside ? " as-in2" : ""}${c ? "" : " as-no"}"><div><span>${esc(name)}</span><span>${say(c)}</span></div><div>${say(g)}</div><div>${say(c + g)}</div></div>`;
+			return `<div class="as-split${inside ? " as-in2" : ""}"><div><span>${esc(name)}</span><span>${say(c)}</span></div><div>${say(g)}</div><div>${say(c + g)}</div></div>`;
 		};
-		const kinds = () => split("Saleable inventory", SALE) + SALE.map((u) => split(u, [u], true)).join("") + SAMPLES.map((u) => split(`${u}s`, [u])).join("");
+		const kinds = () => split("Unassigned", [NEW]) + split("Saleable inventory", SALE) + SALE.map((u) => split(u, [u], true)).join("") + SAMPLES.map((u) => split(`${u}s`, [u])).join("");
 		root.innerHTML = `${style}<div class="as">
 			${money ? `<div class="as-own"><div class="as-sums"><div><span>Stock value</span>${inr(cost)}</div><div><span>GST</span>${inr(gst)}</div><div><span>Total with GST</span>${inr(cost + gst)}</div></div><div class="as-kinds">${kinds()}</div></div>` : ""}
 			<input type="search" id="as-search" value="${esc(state.search)}" placeholder="Search product, colour or code" aria-label="Search">

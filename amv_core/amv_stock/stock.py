@@ -58,23 +58,33 @@ def _waiting(company):
 	return len(names), taken
 
 
-@frappe.whitelist()
-def arrivals(prefer=None):
-	"""The page New arrivals. prefer = {main part: [parts the person chose for it]}. Parts go together only when they lie at the same location."""
-	_may_read()
-	company, prefer = changes.company_of(), frappe.parse_json(prefer or "{}")
+def _arrived(company, bins, taken):
+	"""(lines of New arrivals, product records, booked bills). taken = {(id, place): pieces that an AI's change already asks for}. Parts go together only when they
+	lie at the same location."""
 	at, rows = changes.places(company), []
-	bins = changes.bins(company)
 	arrived = {k: qty for k, (qty, _rate) in bins.items() if rules.use_of(k[1]) == rules.NEW_ARRIVALS and qty > 0}
 	recs = changes.products_of(items=list({item for item, _place in arrived}), linked=True)
-	waiting, taken = _waiting(company)
 	bought = _bought({item for item, _place in arrived}, company)
 	for place in dict.fromkeys(place for _item, place in arrived):
 		here = {item: qty for (item, p), qty in arrived.items() if p == place}
 		id_of = {r["item"]: i for i, r in recs.items() if r["item"] in here}
 		lots = {id_of[item]: _still_here([b for b in bought if b["item"] == item and b["warehouse"] == at.get(place)], qty) for item, qty in here.items()}
 		free = {id_of[item]: qty - taken.get((id_of[item], place), 0) for item, qty in here.items()}
-		rows += [{**r, "at": place} for r in rules.suggest(free, recs, lots, prefer)]
+		rows += [{**r, "at": place} for r in rules.suggest(free, recs, lots)]
+	return rows, recs, bought
+
+
+@frappe.whitelist()
+def arrivals():
+	"""The page New arrivals: every product with the parts that came for it, and what they can become."""
+	_may_read()
+	company = changes.company_of()
+	at, bins = changes.places(company), changes.bins(company)
+	waiting, taken = _waiting(company)
+	rows, recs, bought = _arrived(company, bins, taken)
+	for r in rows:
+		near = [p for p in _ours(at) if rules.location_of(p) == rules.location_of(r["at"])]
+		r["view"] = rules.place_view([(m["made"], m["pieces"]) for m in r["makes"]], {p["id"]: p["have"] for p in r["parts"]}, recs, near)
 	if _sees_cost():
 		prices = price_rows([r["item"] for r in recs.values() if r["item"]])
 		every = {r["item"]: i for i, r in recs.items() if r["item"]}
@@ -128,27 +138,20 @@ def inventory():
 	gst = rules.gst_share([(id_of[b["item"]], b["qty"], b["cost"], b["gst"]) for b in bought], there)
 	lines, wrong = rules.inventory({(id_of[i], p): q for (i, p), (q, _r) in stock.items()}, {(id_of[i], p): r for (i, p), (_q, r) in stock.items()}, sets, made_of, recs,
 	                               _in_force(prices, "mrp", recs), gst, _in_force(prices, "basic", recs))
-	each = {(i, p): (rate, rate * gst.get(i, 0)) for (item, p), (_q, rate) in stock.items() if (i := id_of.get(item))}
-	return page_of(lines, wrong, money, open_goods(arrivals()["rows"], each if money else {}), _may_act(),
+	rows, near, _b = _arrived(company, stock, {})
+	still_open = rules.unassigned(rows, {(id_of[i], p): r for (i, p), (_q, r) in stock.items() if i in id_of}, near, gst, _in_force(prices, "basic", near))
+	return page_of(lines, wrong, money, still_open, _may_act(),
 	               sorted({p for (_i, p), (q, _r) in stock.items() if q > 0 and rules.use_of(p) not in rules.USES}), _ours(changes.places(company)), _names(company))
 
 
 def page_of(lines, wrong, money, still_open, may_act, elsewhere=(), places=rules.PLACES, locations=()):
-	"""What the page gets: without the right to see it, no cost leaves the server."""
-	for line in lines:
+	"""What the page gets: without the right to see it, no cost leaves the server. still_open = the lines of what is not assigned yet."""
+	for line in (*lines, *still_open):
 		if not money:
 			for part in (*line["parts"], *(h for p in line["parts"] for h in p.get("holds", ())), *line["places"].values()):
 				part.pop("cost", None)
 				part.pop("gst", None)
-	return {"lines": lines, "wrong": wrong, "open": still_open, "elsewhere": list(elsewhere), "money": int(money), "may_act": int(may_act), "places": list(places), "locations": list(locations), "for_sale": [p for p in places if rules.use_of(p) in rules.FOR_SALE]}
-
-
-def open_goods(rows, each):
-	"""What still lies in New arrivals, for the line To do. each = {(id, place): (cost, GST)}, empty for a person who may not see it."""
-	out = {"pieces": sum(r["pieces"] for r in rows), "missing": sum(1 for r in rows for p in r["parts"] if p.get("missing"))}
-	if each:
-		out.update({word: sum(each[(p["id"], r["at"])][n] * p["have"] for r in rows for p in r["parts"]) for n, word in enumerate(("cost", "gst"))})
-	return out
+	return {"lines": lines, "wrong": wrong, "unassigned": still_open, "elsewhere": list(elsewhere), "money": int(money), "may_act": int(may_act), "places": list(places), "locations": list(locations), "for_sale": [p for p in places if rules.use_of(p) in rules.FOR_SALE]}
 
 
 # ---------- the buttons ----------
@@ -164,16 +167,6 @@ def _rows(rows):
 def place(rows):
 	"""Goods from New arrivals to their location, as products or as single parts. rows = [{made, to, pieces, from}]; from = at which location they arrived."""
 	return changes.record(rules.ARRIVAL, [{**r, "from": r.get("from") or rules.NEW_ARRIVALS} for r in _rows(rows)])
-
-
-@frappe.whitelist()
-def place_view(makes, free, at):
-	"""The window Place of New arrivals for one line of that page: makes = [[product, how many are proposed]], free = {part: pieces that came}, at = where they lie."""
-	_may_read()
-	makes, free = frappe.parse_json(makes), {i: frappe.utils.cint(n) for i, n in frappe.parse_json(free).items()}
-	company = changes.company_of()
-	recs = changes.products_of(ids={*free, *(i for m, _n in makes for i in rules.pieces_of(m))}, linked=True)
-	return rules.place_view(makes, free, recs, [p for p in _ours(changes.places(company)) if rules.location_of(p) == rules.location_of(at)])
 
 
 @frappe.whitelist(methods=["POST"])

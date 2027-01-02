@@ -430,12 +430,27 @@ class TestMove(unittest.TestCase):
 class TestPlace(unittest.TestCase):
 	def test_what_came_and_what_it_can_become(self):
 		view = rules.place_view([(CHAIR, 2)], {"back-a": 2, "seat-r": 2, "legs": 3}, RECS, rules.PLACES)
-		self.assertEqual((view["start"], view["free"], view["places"]), ([[KEY, 2], ["legs", 1]], {"back-a": 2, "seat-r": 2, "legs": 3}, [W, D]))
-		self.assertEqual((view["options"][0], set(view["options"]) >= {"back-a", "seat-r", "legs"}, view["now"]), (KEY, True, []))
+		self.assertEqual((view["start"], view["free"], view["places"]), ([[KEY, 2], ["legs", 1]], {"back-a": 2, "seat-r": 2, "legs": 3}, list(rules.PLACES)))
+		self.assertEqual((view["options"][0], set(view["options"]) >= {"back-a", "seat-r", "legs"}), (KEY, True))
 
 	def test_a_part_alone(self):
 		view = rules.place_view([], {"legs": 4}, RECS, rules.PLACES)
 		self.assertEqual((view["start"], view["options"]), ([["legs", 4]], ["legs"]))
+
+	def test_a_part_that_brings_its_own_part_starts_no_product(self):
+		recs = {**RECS, "bar": rec("bar", "Bar", variant="part: Bar", needs="tap", words={"inside": "table"}), "tap": rec("tap", "Tap", variant="part: Tap")}
+		self.assertEqual(set(rules.place_view([], {"bar": 1, "tap": 1}, recs, rules.PLACES)["options"]), {"bar", "tap"})
+		view = rules.move_view([rules.single("bar")], {("bar", W): 1, ("tap", W): 1}, {}, {}, recs, rules.PLACES)
+		self.assertEqual(set(view["things"]), {"bar"})
+
+
+class TestUnassigned(unittest.TestCase):
+	def test_it_is_counted_as_products_and_parts(self):
+		rows = [{**r, "at": rules.NEW_ARRIVALS} for r in rules.suggest({"back-a": 2, "seat-r": 2, "legs": 3}, RECS)]
+		lines = rules.unassigned(rows, {(i, rules.NEW_ARRIVALS): 100 for i in ("back-a", "seat-r", "legs")}, RECS, {"back-a": .18, "seat-r": .18, "legs": .18})
+		self.assertEqual({x["key"]: x["places"][rules.NEW_ARRIVALS]["qty"] for x in lines}, {KEY: 2, "legs": 1})
+		self.assertEqual((sum(v["cost"] for x in lines for v in x["places"].values()), round(sum(v["gst"] for x in lines for v in x["places"].values()), 2)), (700, 126))
+		self.assertEqual(rules.unassigned([], {}, RECS, {}), [])
 
 
 class TestInventory(unittest.TestCase):

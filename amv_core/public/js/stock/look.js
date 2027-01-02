@@ -115,7 +115,6 @@ Object.assign(window.amv_stock, {
 		.as .as-split.as-in2 > div { padding-top: 2px; padding-bottom: 2px; }
 		.as .as-split.as-in2 > div:first-child { padding-left: 34px; }
 		.as .as-split.as-in2 > div:last-child { font-weight: 500; }
-		.as .as-split.as-no { font-weight: 400; color: var(--soft); }
 		/* short light lines: darker where a group of numbers begins, very light between the numbers of one group; never from top to bottom */
 		.as :is(.as-sums, .as-split) > div, .as .as-v :is(.as-e, .as-kw, .as-kq, .as-kc, .as-kt) { position: relative; }
 		.as .as-sums > div:nth-child(2)::before, .as .as-split > div + div::before, .as .as-v .as-e::before, .as .as-v td:is(.as-kw, .as-kq, .as-kc, .as-kt)::before { content: ""; position: absolute; left: 0; width: 1px; background: var(--tick); }
