@@ -10,9 +10,11 @@ frappe.ui.form.on("Purchase Invoice", {
 		const fold = (open) => {
 			frm.amv_own_open = open;
 			sections.toggleClass("amv-folded", !open);
+			$(frm.page.wrapper).toggleClass("amv-bill-full", !open); // ERPNext's right panel (attachments, tags, share) folds with them: its room lets every column fit
 			place.find(".amv-own-fields").text(open ? __("Hide ERPNext's own fields and rows") : __("Show ERPNext's own fields and rows"));
 		};
 		sections.removeClass("amv-folded");
+		$(frm.page.wrapper).removeClass("amv-bill-full");
 		tab.toggleClass("amv-wide-bill", ours); // the whole width of the screen, so that every column is seen
 		if (!ours) return place.empty();
 
@@ -52,7 +54,7 @@ frappe.ui.form.on("Purchase Invoice", {
 		};
 		frappe.call({ method: "amv_core.amv_buying.bill.bill_view", args: { name } }).then(({ message }) => {
 			if (!message || frm.docname !== name) return;
-			place.html(`<style>.amv-folded { display: none !important; } .amv-wide-bill { --page-max-width: none; }</style><div class="amv-bill-here"></div><a class="amv-own-fields text-muted" role="button" tabindex="0"
+			place.html(`<style>.amv-folded { display: none !important; } .amv-wide-bill { --page-max-width: none; } .amv-bill-full .layout-side-section { display: none !important; }</style><div class="amv-bill-here"></div><a class="amv-own-fields text-muted" role="button" tabindex="0"
 				style="display: inline-block; margin: 14px 0; text-decoration: underline"></a>`);
 			window.amv_bill_page.draw(place.find(".amv-bill-here")[0], message, on);
 			place.find(".amv-own-fields").on("click keydown", (e) => (e.type === "click" || e.key === "Enter") && fold(!frm.amv_own_open));
