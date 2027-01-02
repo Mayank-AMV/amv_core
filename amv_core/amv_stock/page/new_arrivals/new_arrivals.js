@@ -14,7 +14,7 @@ frappe.pages["new-arrivals"].on_page_load = function (wrapper) {
 			state.split = {};
 			state.prefer = {};
 			state.said = {};
-			frappe.show_alert({ message: __("Done: {0}", [done.name]), indicator: "green" });
+			frappe.show_alert({ message: window.amv_stock.done_text(rows, done.name), indicator: "green" });
 			return load();
 		});
 	const on = {

@@ -16,7 +16,8 @@ modules use live in a shared module. One version number for the whole app (the G
   from single parts, or takes one apart (None). What a product no longer holds is a single part in the same place. Cost and count by code stay as they are.
 - **Three kinds, as on the quotation**: a fixed product is one code; a product with parts holds its codes; of a modular range Inventory shows one line, in it its sections, in them
   their codes. How sections stand together is decided on the quotation only. The sections stand under their own category (Wardrobes, Dressers, ...) and say Main or Add-on.
-- Every line says what it is: **Complete** (or Complete section), **Part** with what it misses, or **Accessory**; a complete product also says which of its parts lie alone.
+- Every line says what it is: **Complete** (or Complete section), **Part** with what it misses, or **Accessory**; an opened product shows place by
+  place what stands there, its single parts too, each with its own buttons; the message after placing or moving says the same.
 - **Make complete** on a single part that misses others: its parts come from any place of the location, New arrivals too, and the product or section stands where the person says; one change,
   one approval.
 - **Accessories** keep a line of their own ("Fits: ...") until they are fitted with Change, to any kind, for what fits by the product records. A product sold without its fitted accessory leaves

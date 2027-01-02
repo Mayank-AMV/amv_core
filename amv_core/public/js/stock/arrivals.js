@@ -18,10 +18,11 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 	const left = (r) => Object.fromEntries(r.parts.map((p) => [p.id, p.have - sum(rows_of(r).map((row) => count(r, row) * (row.needs[p.id] || 0)))]));
 	const splitting = (r) => state.place[id(r)] === "Split";
 
+	const what = (r, row) => `${row.part ? "Part" : r.fits.length ? "Accessory" : r.modular ? "Complete section" : "Complete product"}: ${row.part ? row.part.name : r.modular ? row.make.section : row.make.name}`;
 	// what is sent: one line per product or part and place
 	const lines = (r) => {
 		const at = state.place[id(r)];
-		return rows_of(r).flatMap((row) => (splitting(r) ? Object.entries(typed(r, row.key)) : [[at, row.proposed]]).filter(([, n]) => Number(n) > 0).map(([to, n]) => ({ made: row.made, from: r.at, to, pieces: Number(n) })));
+		return rows_of(r).flatMap((row) => (splitting(r) ? Object.entries(typed(r, row.key)) : [[at, row.proposed]]).filter(([, n]) => Number(n) > 0).map(([to, n]) => ({ made: row.made, from: r.at, to, pieces: Number(n), what: what(r, row) })));
 	};
 	const problem = (r) => {
 		if (!state.place[id(r)]) return "Choose a place first";

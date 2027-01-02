@@ -1,7 +1,7 @@
 // The page Inventory: what we can sell, under our own names. data = stock.inventory (without cost when the person may not see it); on = the buttons.
 window.amv_stock = window.amv_stock || {};
 window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
-	const { esc, inr, day, title, section, new_type, brand, pieces, place_options, spread, use, location, location_pick, style } = window.amv_stock;
+	const { esc, inr, day, title, section, new_type, brand, pieces, place_options, spread, use, location, location_pick, kind_of, style } = window.amv_stock;
 	Object.assign(state, { place: "", location: "", pick: {}, open: {}, ranges: {}, history: {}, move: {}, todo: false, ...state });
 	const LISTS = [["brand", "All brands"], ["division", "All divisions"], ["category", "All categories"], ["type", "All types"], ["brand_range", "All ranges"]];
 	const money = !!data.money;
@@ -34,10 +34,10 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	const stays = (k, n) => sources(k)[n][2] - sent(k, n) - apart(k);
 	const moves = (k) => {
 		const m = state.move[k];
-		const whole = sources(k).flatMap(([x, p, qty], n) => (m.to === "Split" ? typed(m, n) : [[m.to, ranges_now[k] ? qty : Number(m.n)]]).filter(([to]) => to !== p).map(([to, q]) => ({ made: x.made, pieces: q, from: p, to })));
+		const whole = sources(k).flatMap(([x, p, qty], n) => (m.to === "Split" ? typed(m, n) : [[m.to, ranges_now[k] ? qty : Number(m.n)]]).filter(([to]) => to !== p).map(([to, q]) => ({ made: x.made, pieces: q, from: p, to, what: `${kind_of(x)}: ${x.range ? x.section : x.name}` })));
 		if (m.to !== "Split" || !apart(k)) return whole;
 		const [x, p] = parts_of(k);
-		return [...whole, { made: x.made, pieces: apart(k), from: p, to: "" }, ...split_parts(k).flatMap((i) => typed(m, i.id).map(([to, q]) => ({ made: { modular: 0, sections: [[i.id]] }, pieces: q, from: p, to })))];
+		return [...whole, { made: x.made, pieces: apart(k), from: p, to: "" }, ...split_parts(k).flatMap((i) => typed(m, i.id).map(([to, q]) => ({ made: { modular: 0, sections: [[i.id]] }, pieces: q, from: p, to, what: `Part: ${i.name}` })))];
 	};
 	const ready = (k) => state.move[k].to && moves(k).length && (state.move[k].to !== "Split" || sources(k).every((_s, n) => stays(k, n) >= 0 && typed(state.move[k], n).every(([, q]) => q > 0)) && split_parts(k).every((i) => typed(state.move[k], i.id).every(([, q]) => q > 0)));
 	const move_to = (k, many) => {
@@ -64,8 +64,11 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		return `<tr class="as-d"><td colspan="9"><div class="as-change">${main}${m.now.slots.map((s, n) => pick(s, n, s.required && !s.options.length ? "None here" : "None")).join("")}${make ? `<span>Place the complete product in</span><span><select data-stand="${esc(k)}" aria-label="Place the complete product in">${place_options(data.places.filter((t) => location(t) === location(p)), m.to)}</select></span>` : ""}</div><p class="as-m" aria-live="polite">${said}</p></td></tr>`;
 	};
 	const rate = (p) => (p.cost ? ` ${Math.round((p.gst / p.cost) * 100)}%` : "");
+	// the parts of a complete product that lie alone: shown with it, place by place; counted in the group Parts and accessories
+	const alone = (x) => (x.set ? x.parts.filter((p) => !p.accessory).map((p) => find(p.id)).filter(Boolean) : []);
 	const details = (x) => {
-		const places = at(x).map(([p, v]) => `<tr><td>${spread([[p, v.qty]])}${data.for_sale.includes(p) ? "" : "<small>Not for sale</small>"}</td><td>${v.qty}</td>${money ? `<td>${inr(v.cost)}</td><td>${inr(v.gst)}</td><td>${inr(v.cost + v.gst)}</td>` : ""}${data.may_act ? `<td>${moving(x, p, v)}</td>` : ""}</tr>${changing(x, p)}${split_table(`${x.key}|${p}`) && `<tr class="as-d"><td colspan="9">${split_table(`${x.key}|${p}`)}</td></tr>`}`).join("");
+		const here = [x, ...alone(x)].flatMap((l) => at(l).map(([p, v]) => [l, p, v]));
+		const places = here.map(([x, p, v], n) => `<tr><td>${spread([[p, v.qty]])}${data.for_sale.includes(p) ? "" : "<small>Not for sale</small>"}</td><td class="l"><b>${kind_of(x)}</b>${n && x.part ? `<small>${title(x)}</small>` : ""}</td><td>${v.qty}</td>${money ? `<td>${inr(v.cost)}</td><td>${inr(v.gst)}</td><td>${inr(v.cost + v.gst)}</td>` : ""}${data.may_act ? `<td>${moving(x, p, v)}</td>` : ""}</tr>${changing(x, p)}${split_table(`${x.key}|${p}`) && `<tr class="as-d"><td colspan="9">${split_table(`${x.key}|${p}`)}</td></tr>`}`).join("");
 		const cost = (p) => (money ? `<td>${inr(p.cost)}</td><td>${inr(p.gst)}</td><td>${inr(p.cost + p.gst)}</td>` : "");
 		const parts = x.parts.map((p) => `<tr><td>${esc(p.name)}<small>${esc(p.code)}${p.accessory ? " &middot; Accessory" : ""}</small></td><td>${p.qty}</td><td>${p.mrp ? inr(p.mrp) : ""}</td>${cost(p)}</tr>`).join("");
 		const total = x.parts.length > 1 ? `<tr class="as-t"><td>Total for one</td><td></td><td>${x.mrp ? inr(x.mrp) : ""}</td>${cost({ cost: sum(x.parts, (p) => p.cost), gst: sum(x.parts, (p) => p.gst) })}</tr>` : "";
@@ -74,7 +77,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 				.map((h) => `<tr><td><a href="/desk/purchase-invoice/${encodeURIComponent(h.entry)}">${esc(h.bill)}</a><small>${day(h.date)}</small></td><td class="l">${esc((x.parts.find((p) => p.code === h.item) || {}).name)}<small>${esc(h.item)}</small></td><td>${day(h.since)}</td><td>${h.qty}</td><td>${inr(h.cost / h.qty)}</td><td>${inr(h.cost)}</td><td>${inr(h.gst)}</td><td>${inr(h.cost + h.gst)}</td></tr>`).join("")}</tbody></table>`
 			: "";
 		const m = money ? `<th>Cost</th><th>GST</th><th>With GST</th>` : "";
-		return `<tr class="as-d"><td colspan="5"><div class="as-x"><table><thead><tr><th>In</th><th>Pieces</th>${m}${data.may_act ? "<th></th>" : ""}</tr></thead><tbody>${places}</tbody></table></div><br>
+		return `<tr class="as-d"><td colspan="5"><div class="as-x"><table><thead><tr><th>In</th><th class="l">What is there</th><th>Pieces</th>${m}${data.may_act ? "<th></th>" : ""}</tr></thead><tbody>${places}</tbody></table></div><br>
 			<div class="as-x"><table><thead><tr><th>${x.set ? "Parts of one" : "Code"}</th><th>Qty</th><th>MRP</th>${money ? `<th>Average cost</th><th>GST${x.parts.length === 1 ? rate(x.parts[0]) : ""}</th><th>With GST</th>` : ""}</tr></thead><tbody>${parts}${total}</tbody></table></div>
 			${money && x.history.length ? `<br><div class="as-act"><button class="as-b" data-do="history" data-k="${esc(x.key)}" aria-expanded="${!!state.history[x.key]}">Purchase history</button></div><div class="as-x">${history}</div>` : ""}</td></tr>`;
 	};
@@ -85,8 +88,8 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		// said plainly: a complete product, or only a part; and which of its parts also lie alone
 		const lacks = x.missing.length ? ` &middot; missing: ${x.missing.map(esc).join(", ")}` : "", check = x.check ? " &middot; please check the parts" : "";
 		const made = x.part && !x.fits.length ? `<small class="as-under"><b>Part</b>${lacks}</small>` : x.of > 1 || lacks ? `<small class="as-under"><b>${x.range ? "Complete section" : "Complete"}</b> &middot; ${x.of - x.missing.length} of ${x.of} parts${check}${lacks}</small>` : "";
-		const alone = x.set ? x.parts.filter((p) => !p.accessory).map((p) => [p, sum(data.lines.filter((l) => l.key === p.id), (l) => sum(Object.values(l.places), (v) => v.qty))]).filter(([, q]) => q) : [];
-		const also = alone.length ? `<small class="as-under">Also as single parts: ${alone.map(([p, q]) => `${q} &times; ${esc(p.name)}`).join(", ")}</small>` : "";
+		const parts = alone(x).map((l) => `${esc(l.name)}: ${spread(Object.entries(l.places).map(([p, v]) => [p, v.qty]), true)}`);
+		const also = parts.length ? `<small class="as-under"><b>Parts</b> &middot; ${parts.join("; ")}</small>` : "";
 		return `<tr>${x.range ? "<td>" : `${brand(x)}<td class="as-name">`}<button class="as-o" data-open="${esc(x.key)}" aria-expanded="${!!state.open[x.key]}">${x.range ? section(x, x.section) : title(x)}</button>${made}${also}${fits}</td><td class="l">${where}</td><td class="${n ? "as-av" : "as-m"}">${n || "Not for sale"}</td><td>${x.mrp ? inr(x.mrp) : `<span class="as-m">To be confirmed</span>`}</td></tr>${state.open[x.key] ? details(x) : ""}`;
 	};
 

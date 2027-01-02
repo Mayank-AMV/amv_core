@@ -14,6 +14,9 @@ Object.assign(window.amv_stock, {
 	},
 	// the brand, and under it the division with its category, then the range
 	brand: (x) => `<td class="l as-brand">${amv_stock.esc(x.brand)}<small>${amv_stock.esc(x.division)}${x.category ? ` (${amv_stock.esc(x.category)})` : ""}</small>${x.brand_range ? `<small>${amv_stock.esc(x.brand_range)}</small>` : ""}</td>`,
+	// what stands in a place, in one word; and what was done, for the message after saving
+	kind_of: (x) => ((x.fits || []).length ? "Accessory" : x.part ? "Part" : x.range ? "Complete section" : "Complete product"),
+	done_text: (rows, name) => (rows.length && rows.length < 7 ? rows.filter((r) => r.to).map((r) => `${r.to}: ${r.pieces} &times; ${amv_stock.esc(r.what)}`).join("<br>") : `${rows.length} lines`) + `<br><small>${amv_stock.esc(name)}</small>`,
 	pieces: (n) => `${n} ${n === 1 ? "piece" : "pieces"}`,
 	options: (list, chosen, first) =>
 		(first ? `<option value="">${amv_stock.esc(first)}</option>` : "") +

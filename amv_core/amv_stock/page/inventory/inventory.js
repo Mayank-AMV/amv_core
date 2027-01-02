@@ -9,7 +9,7 @@ frappe.pages["inventory"].on_page_load = function (wrapper) {
 	const load = () => call("inventory", {}, "GET").then((data) => window.amv_stock.draw_inventory(root, data, on, state));
 	const save = (method, args) =>
 		call(method, args, "POST").then((done) => {
-			frappe.show_alert({ message: __("Done: {0}", [done.name]), indicator: "green" });
+			frappe.show_alert({ message: args.rows ? window.amv_stock.done_text(JSON.parse(args.rows), done.name) : __("Done: {0}", [done.name]), indicator: "green" });
 			return load();
 		});
 	const change = (method, x, pieces, source, more = {}) => save(method, { made: JSON.stringify(x.made), pieces, source, ...more });
