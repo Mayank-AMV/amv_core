@@ -35,9 +35,7 @@ window.amv_bill_page = (() => {
 		.amv-bill summary::-webkit-details-marker { display: none; }
 		.amv-bill summary::after { content: " +"; }
 		.amv-bill details[open] summary::after { content: " \\2013"; }
-		.amv-bill .end { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 24px; margin-top: 20px; }
-		.amv-bill .group { margin-bottom: 18px; }
-		.amv-bill .group .facts { margin: 0; }
+		.amv-bill .end { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-top: 20px; }
 		.amv-bill h4, .amv-bill .after th[scope="rowgroup"] { font-size: 13px; font-weight: 600; color: var(--ink); }
 		.amv-bill h4 { margin: 0 0 6px; }
 		.amv-bill .after th[scope="rowgroup"] { padding-top: 16px; }
@@ -103,7 +101,6 @@ window.amv_bill_page = (() => {
 		<td class="cost">${money(x.cost)}${x.qty > 1 ? small(`${money(x.each)} each`) : ""}</td>
 		<td>${money(x.gst)}${small(percent(x.gst_rate))}</td><td>${money(x.total)}</td></tr>`;
 
-	const group = (name, facts) => `<div class="group"><h4>${name}</h4><div class="facts">${facts}</div></div>`;
 	const fact = (label, value) => `<div><span class="l">${label}</span>${value}</div>`;
 
 	// How the bill is settled: from the advance, now, and the rest as credit. state: what is typed for Pay now, kept while the page is drawn again.
@@ -180,8 +177,7 @@ window.amv_bill_page = (() => {
 				${fact("IRN", v.irn ? `<span title="${esc(v.irn)}">${esc(v.irn.slice(0, 12))}…</span>` : none)}${fact("Received", received)}</div>
 			<div class="wide"><table class="lines"><thead><tr><th>Item</th><th>Item name on bill</th><th>Product / part of</th><th>MRP</th><th>CPL</th><th>Dealer<br>price</th>
 				<th>Discount</th><th>Qty</th><th>Cost</th><th>GST</th><th>Total</th></tr></thead><tbody>${v.lines.map(line).join("")}</tbody></table></div>
-			<div class="end">${group("Stock", fact("Items", short(f.pieces)) + fact("Packages", f.packages) + (f.weight ? fact("Weight", `${short(f.weight)} kg`) : ""))}
-				<table class="sum"><tbody>${f.list_price === null ? "" : `<tr><td>CPL</td><td>${money(f.list_price)}</td></tr><tr><td>Discount ${f.off_cpl.toFixed(2)}%</td><td>− ${money(f.off_amount)}</td></tr>`}
+			<div class="end"><table class="sum"><tbody>${f.list_price === null ? "" : `<tr><td>CPL</td><td>${money(f.list_price)}</td></tr><tr><td>Discount ${f.off_cpl.toFixed(2)}%</td><td>− ${money(f.off_amount)}</td></tr>`}
 				<tr class="cost"><td>Cost</td><td>${money(f.cost)}</td></tr>${f.taxes.map(([name, amount]) => `<tr><td>${esc(name)}${half}</td><td>${money(amount)}</td></tr>`).join("")}
 				<tr class="big"><td>Total</td><td>₹${money(f.total)}</td></tr></tbody></table></div>
 			<h4>Payment</h4><div class="wide">${payment(v, state)}</div>

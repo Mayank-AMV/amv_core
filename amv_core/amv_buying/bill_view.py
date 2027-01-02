@@ -63,14 +63,13 @@ def accounts(bill, rows, advance_accounts=()):
 	}
 
 
-def effects(pieces, cost, taxes, total, paid, before, dues, hsn_changes, book, new_pieces=()):
+def effects(cost, taxes, total, paid, before, dues, hsn_changes, book, new_pieces=()):
 	"""What the approval does, by kind: [[group, [[what, now, after]]]]. book = the account names of accounts()."""
 	payment = [[book["Advance"] + book["Supplier"], inr(before), inr(dec(before) - dec(paid))]] if before or paid else []
 	payment += [[book["Payable"] + (f" · due {day(d)}" if d else "") + book["Supplier"], "–", inr(amount)] for d, amount in dues]
 	gst = [*([book[tax], "–", inr(amount)] for tax, amount in taxes), ["Total ITC", "–", inr(sum(dec(amount) for _tax, amount in taxes))]]
 	groups = [
-		["Accounting", [["Invoice", "Draft", "Booked"]]],
-		["Stock", [["Items", "–", f"+ {pieces:g}"], [book["Stock"], "–", f"+ {inr(cost)}"]]],
+		["Stock", [[book["Stock"], "–", f"+ {inr(cost)}"]]],  # no quantity: every line has it
 		["GST", gst], ["Total", [["Stock + GST", "–", inr(total)]]],
 		["Payment", payment],
 		["Product", [[f"HSN · {item}", now or "None", new] for item, now, new in hsn_changes] + [[f"Piece codes · {item}", len(now) or "None", len(new)] for item, now, new in new_pieces]],
@@ -121,5 +120,5 @@ def view(bill, rows, free=0, older=0, hsn_changes=(), notes=(), advance_accounts
 		"checks": ["lines", "total", "GST " + " / ".join(f"{r:g}%" for r in rates), "codes", "prices"],
 		"look": [*filter(None, (bill.get("lantav_gst_note") or "").split("\n")), *notes],
 		"stop": [] if bill.get("lantav_bill_pdf") else [NO_PDF],
-		"changes": effects(pieces, bill["lantav_bill_cost"], taxes, total, paid, paid + left, dues, hsn_changes, book, new_pieces) if waiting else [],
+		"changes": effects(bill["lantav_bill_cost"], taxes, total, paid, paid + left, dues, hsn_changes, book, new_pieces) if waiting else [],
 	}

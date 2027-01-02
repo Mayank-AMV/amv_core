@@ -132,7 +132,7 @@ class TestView(unittest.TestCase):
 		self.assertEqual((v["foot"]["pieces"], v["foot"]["packages"], v["foot"]["off_cpl"], v["foot"]["gst_rate"]), (2, 2, 22.5, 18))
 		self.assertAlmostEqual(v["foot"]["list_price"] - v["foot"]["off_amount"], v["foot"]["cost"], 2)
 		self.assertEqual((v["lines"][0]["each"], v["lines"][0]["gst"], v["lines"][0]["packet_codes"]), (930, 334.8, [{"code": "B1", "name": "Body"}, {"code": "B2", "name": ""}]))
-		self.assertEqual((v["stop"], v["orders"], [name for name, _rows in v["changes"]]), ([], ["W1"], ["Accounting", "Stock", "GST", "Total", "Payment"]))
+		self.assertEqual((v["stop"], v["orders"], [name for name, _rows in v["changes"]]), ([], ["W1"], ["Stock", "GST", "Total", "Payment"]))
 		self.assertEqual(dict(v["changes"])["GST"], [["CGST", "–", "167.40"], ["SGST", "–", "167.40"], ["Total ITC", "–", "334.80"]])
 		self.assertEqual(dict(v["changes"])["Total"], [["Stock + GST", "–", "2,194.80"]])
 		self.assertEqual(dict(v["changes"])["Payment"], [["Advance\n(S)", "5,000.00", "2,805.20"]])
@@ -164,7 +164,7 @@ class TestView(unittest.TestCase):
 		paid = view(bill(advances=[{"reference_name": "PAY-1", "allocated_amount": 5}, {"reference_name": "PAY-2", "allocated_amount": 0}]), [row()], free=5000)
 		self.assertEqual(paid["foot"]["payments"], ["PAY-1"])
 		self.assertEqual([what for _group, rows in v["changes"] for what, _now, _after in rows],
-		                 ["Invoice", "Items", "Stock In Hand", "Input Tax CGST", "Input Tax SGST", "Total ITC", "Stock + GST", "Advances to Suppliers\n(S)", "Creditors · due 13-12-2026\n(S)"])
+		                 ["Stock In Hand", "Input Tax CGST", "Input Tax SGST", "Total ITC", "Stock + GST", "Advances to Suppliers\n(S)", "Creditors · due 13-12-2026\n(S)"])
 
 	def test_what_is_left_to_pay_has_its_dates(self):
 		half = [{"due_date": "2026-12-13", "invoice_portion": 50}, {"due_date": "2026-12-28", "invoice_portion": 50}]
