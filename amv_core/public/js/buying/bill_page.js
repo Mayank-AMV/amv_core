@@ -26,11 +26,11 @@ window.amv_bill_page = (() => {
 		.amv-bill .lines { min-width: 850px; font-size: clamp(9.5px, 1.05cqi, 12.5px); } .amv-bill .lines th { font-size: .96em; } .amv-bill .lines .l { font-size: .92em; } .amv-bill .lines .one { white-space: nowrap; }
 		.amv-bill .lines :is(th, td) { padding-left: 5px; padding-right: 5px; } .amv-bill .lines :is(th, td):not(:first-child) { border-left: 1px solid var(--line); }
 		.amv-bill .lines :is(th, td):last-child { padding-right: 0; }
-		.amv-bill .lines :is(th, td):nth-child(-n+3) { text-align: left; white-space: normal; }
+		.amv-bill .lines :is(th, td):nth-child(-n+4) { text-align: left; white-space: normal; }
 		.amv-bill :is(th, td):first-child { padding-left: 0; }
-		.amv-bill .lines td:first-child { width: 20%; }
-		.amv-bill .lines td:nth-child(2) { width: 19%; }
-		.amv-bill .lines td:nth-child(3) { width: 12%; }
+		.amv-bill .lines td:first-child { color: var(--grey); } .amv-bill .lines td:nth-child(2) { width: 20%; }
+		.amv-bill .lines td:nth-child(3) { width: 19%; }
+		.amv-bill .lines td:nth-child(4) { width: 12%; }
 		.amv-bill .off { display: block; font-size: 1.28em; font-weight: 600; }
 		.amv-bill .cost { font-weight: 600; }
 		.amv-bill .todo { color: var(--todo); }
@@ -95,7 +95,7 @@ window.amv_bill_page = (() => {
 		return `<span class="off">${Number(x.overall).toFixed(2)}%</span>${small(how)}`;
 	};
 
-	const line = (x) => `<tr>
+	const line = (x, n) => `<tr><td>${n + 1}</td>
 		<td>${esc(x.item)}${x.colour ? small(esc(x.colour)) : ""}${small(esc(x.code))}${parts(x)}${pieces(x)}</td>
 		<td>${x.bill_name ? esc(x.bill_name) : none}${small(esc(x.code))}${small(`HSN ${esc(x.hsn)}`)}${x.order ? small(`Order ${esc(x.order)}`) : ""}${packets(x)}</td>
 		<td><span class="l${x.role === "You decide" ? " todo" : ""}">${esc(x.role)}</span>${esc(x.belongs)}</td>
@@ -179,7 +179,7 @@ window.amv_bill_page = (() => {
 			${v.sent_back ? `<p class="todo">Sent back: ${esc(v.sent_back)}</p>` : ""}
 			<div class="facts">${fact("Supplier", esc(v.supplier))}${fact("Bill date", day(v.bill_date))}${fact("Order", v.orders.map(esc).join(", ") || none)}
 				${fact("IRN", v.irn ? `<span title="${esc(v.irn)}">${esc(v.irn.slice(0, 12))}…</span>` : none)}${fact("Received", received)}</div>
-			<div class="wide"><table class="lines"><thead><tr><th>Item</th><th>Item name on bill</th><th>Product / part of</th><th>MRP</th><th>CPL</th><th>Dealer<br>price</th>
+			<div class="wide"><table class="lines"><thead><tr><th>No.</th><th>Item</th><th>Item name on bill</th><th>Product / part of</th><th>MRP</th><th>CPL</th><th>Dealer<br>price</th>
 				<th>Discount</th><th>Qty</th><th>Packages</th><th>Cost</th><th>GST</th><th>Total</th></tr></thead><tbody>${v.lines.map(line).join("")}</tbody></table></div>
 			<div class="end">${group("Stock", fact("Items", v.lines.length) + fact("Qty", short(f.pieces)) + fact("Packages", f.packages))}
 				<table class="sum"><tbody>${f.list_price === null ? "" : `<tr><td>CPL</td><td>${money(f.list_price)}</td></tr><tr><td>Discount ${f.off_cpl.toFixed(2)}%</td><td>− ${money(f.off_amount)}</td></tr>`}
