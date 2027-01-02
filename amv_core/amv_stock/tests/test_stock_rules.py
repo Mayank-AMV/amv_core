@@ -136,6 +136,7 @@ class TestChanges(unittest.TestCase):
 		have, sets = {("back-a", W): 1, ("seat-r", W): 1, ("legs", W): 2}, {(KEY, W): 1}
 		self.assertEqual(self.problems(rules.MOVE, [row(CHAIR, 1, W, D)], have, sets), [])
 		self.assertEqual(self.problems(rules.MOVE, [row(CHAIR, 2, W, D)], have, sets), ["Ana chair: 1 in Warehouse, 2 asked."])
+		self.assertEqual(self.problems(rules.MOVE, [row(CHAIR, 1, W, D), row(CHAIR, 1, W, rules.SAMPLES[0])], have, sets), ["Ana chair: 0 in Warehouse, 1 asked."])  # a split counts together
 		self.assertEqual(self.problems(rules.MOVE, [row(rules.single("legs"), 1, W, D)], have, sets), [])
 		self.assertEqual(self.problems(rules.MOVE, [row(rules.single("legs"), 2, W, D)], have, sets), ["Legs: only 1 of Legs in Warehouse."])  # the other one belongs to the chair
 
@@ -223,6 +224,27 @@ class TestParts(unittest.TestCase):
 		self.assertEqual([(o["id"], o["here"]) for o in page["slots"][0]["options"]], [("seat-r", 1)])  # what it held may be chosen again
 		page = rules.choose_parts(CHAIR, ["back-b", "seat-r", "legs"], {"back-b": 1}, RECS)
 		self.assertEqual([(o["id"], o["here"]) for o in page["main"]["options"]], [("back-b", 0), ("back-a", 1)])
+
+	def make(self, free, made=CHAIR, n=1, source=W, target=D, sets=None):
+		rows = [{**r, "key": rules.key_of(r["made"])} for r in rules.making(made, n, source, target, rules.unbound(free, sets or {}, {KEY: CHAIR}))]
+		names = {**{i: r["name"] for i, r in RECS.items()}, **{r["key"]: "Chair" for r in rows if not r["from"]}}
+		return rows, rules.change_problems(rules.MADE, rows, free, sets or {}, {KEY: CHAIR, **{r["key"]: r["made"] for r in rows}}, names, {}, RECS)
+
+	def test_made_complete_from_parts_in_several_places(self):
+		rows, bad = self.make({("back-a", W): 2, ("seat-r", D): 1, ("seat-r", W): 1, ("legs", A): 2}, n=2)
+		self.assertEqual((bad, [(r["key"], r["pieces"], r["from"], r["to"]) for r in rows]),
+		                 ([], [("back-a", 2, W, D), ("seat-r", 1, D, D), ("seat-r", 1, W, D), ("legs", 2, A, D), (KEY, 2, "", D)]))
+		self.assertEqual(rules.sets_after(rows), {(KEY, D): 2})
+		section = self.one("body-1", "door-1", modular=1)
+		self.assertEqual(self.make({("body-1", W): 1, ("door-1", W): 1}, section)[1], [])
+
+	def test_made_complete_refuses(self):
+		have = {("back-a", W): 2, ("seat-r", W): 1, ("legs", W): 1}
+		self.assertEqual(self.make(have, n=2)[1], ["Chair: only 1 of Seat (Red) in Warehouse.", "Chair: only 1 of Legs in Warehouse."])
+		self.assertEqual(len(self.make(have, sets={(KEY, W): 1})[1]), 2)  # seat and legs stand in the other chair
+		self.assertIn("do not make it complete", self.make({("back-a", W): 1, ("legs", W): 1}, self.one("back-a", "legs"))[1][0])
+		rows = self.make(have)[0]
+		self.assertIn("do not make it complete", rules.change_problems(rules.MADE, rows[1:], have, {}, {}, {KEY: "Chair"}, {}, RECS)[0])
 
 	def test_made_later_from_single_parts(self):
 		page = rules.choose_parts(rules.single("back-a"), None, {"seat-r": 1}, RECS)

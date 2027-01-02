@@ -24,7 +24,7 @@ SAMPLES = ("Display sample", "R&D sample")
 FOR_SALE = (WAREHOUSE, DISPLAY)
 PLACES = (*FOR_SALE, *SAMPLES)
 USES = (NEW_ARRIVALS, *PLACES)
-ARRIVAL, MOVE, CHANGED, OFF, SOLD = "Arrivals", "Move", "Change parts", "Take off the list", "Delivered"
+ARRIVAL, MOVE, CHANGED, MADE, OFF, SOLD = "Arrivals", "Move", "Change parts", "Make complete", "Take off the list", "Delivered"
 NO_GOODS_MOVE = (CHANGED, OFF, SOLD)  # only what we hold together changes; ERPNext's count stays as it is
 SET, SEP = "set-", " · "
 
@@ -515,6 +515,38 @@ def sold(gone, sets, made_of, recs):
 	return [(key, place, n) for (key, place), n in out.items()]
 
 
+def making(made, pieces, source, target, free):
+	"""Make complete: the rows of the change. The main part comes from where it lies (source); its parts from any place of the same location: first from where
+	the product will stand, then from beside the main part. free = {(id, place): single pieces}."""
+	first, left, rows = made["sections"][0][0], Counter(free), []
+	near = [(f"{location_of(source)}{SEP}{use}" if location_of(source) else use) for use in (NEW_ARRIVALS, *PLACES)]
+	for i, each in pieces_of(made).items():
+		need = each * pieces
+		for place in [source] if i == first else dict.fromkeys((target, source, *near)):
+			n = min(need, max(int(left[(i, place)]), 0))
+			if n:
+				rows.append({"made": single(i), "pieces": n, "from": place, "to": target})
+				need -= n
+		if need:  # said by the check, with the name of the part
+			rows.append({"made": single(i), "pieces": need, "from": source, "to": target})
+	return [*rows, {"made": made, "pieces": pieces, "from": "", "to": target}]
+
+
+def _make_problems(rows, have, sets, made_of, names, recs):
+	"""Single parts become one product: the parts (from, to) and the product itself (only to), all in one location."""
+	new, used = [r for r in rows if not r["from"]], [r for r in rows if r["from"]]
+	if len(new) != 1 or new[0]["pieces"] < 1 or use_of(new[0]["to"]) not in PLACES or any(not is_single(r["made"]) or r["pieces"] < 1 or r["to"] != new[0]["to"] or use_of(r["from"]) not in USES or location_of(r["from"]) != location_of(r["to"]) for r in used):
+		return ["One product is made from single parts of one location."]
+	new, asked, taken = new[0], Counter(), Counter()
+	for r in used:
+		asked[r["key"]] += r["pieces"]
+		taken[(r["key"], r["from"])] += r["pieces"]
+	if is_single(new["made"]) or asked != Counter({i: q * new["pieces"] for i, q in pieces_of(new["made"]).items()}) or not _rows(new["made"]["sections"][0], recs, True)[1]:
+		return [f"{names[new['key']]}: these parts do not make it complete."]
+	loose = unbound(have, sets, made_of)
+	return [f"{names[new['key']]}: only {max(int(loose[(i, place)]), 0)} of {recs[i]['name']} in {place}." for (i, place), n in taken.items() if loose[(i, place)] < n]
+
+
 def _parts_problems(rows, have, sets, made_of, names, recs):
 	"""Other parts are chosen for a product: it leaves as it was (from) and comes as it is now (to), in one place. What it no longer holds is a single part."""
 	old, new = next((r for r in rows if r["from"] and not r["to"]), None), next((r for r in rows if r["to"] and not r["from"]), None)
@@ -537,6 +569,8 @@ def change_problems(kind, rows, have, sets, made_of, names, states=None, recs=No
 	have, sets, out = Counter(have), Counter(sets), []
 	if kind == CHANGED:
 		return _parts_problems(rows, have, sets, made_of, names, recs)
+	if kind == MADE:
+		return _make_problems(rows, have, sets, made_of, names, recs)
 	off = lambda f, t: use_of(f) in PLACES and not t
 	allowed = {ARRIVAL: lambda f, t: use_of(f) == NEW_ARRIVALS and use_of(t) in PLACES, MOVE: lambda f, t: use_of(f) in PLACES and use_of(t) in PLACES and f != t, OFF: off, SOLD: off}[kind]
 	for r in rows:

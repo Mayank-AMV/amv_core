@@ -64,7 +64,7 @@ class TestOwner(StockTest):
 		stock.place(json.dumps([{"made": made, "to": rules.WAREHOUSE, "pieces": 2}, {"made": made, "to": rules.DISPLAY, "pieces": 1}]))
 		self.assertEqual([self.count(p) for p in (rules.NEW_ARRIVALS, rules.WAREHOUSE, rules.DISPLAY)], [0, 2, 1])
 		self.assertIsNone(self.mine(stock.arrivals()["rows"]))
-		stock.move(json.dumps(made), 1, rules.WAREHOUSE, rules.SAMPLES[0])
+		stock.move(json.dumps([{"made": made, "pieces": 1, "from": rules.WAREHOUSE, "to": rules.SAMPLES[0]}]))
 		line = self.mine(stock.inventory()["lines"])
 		self.assertEqual({p: v["qty"] for p, v in line["places"].items()}, {rules.WAREHOUSE: 1, rules.DISPLAY: 1, rules.SAMPLES[0]: 1})
 		self.assertEqual((round(sum(v["cost"] for v in line["places"].values()), 2), round(sum(v["gst"] for v in line["places"].values()), 2), line["mrp"]), (251.10, 45.20, 118))
@@ -171,6 +171,25 @@ class TestParts(StockTest):
 		self.assertEqual(stock.change_view(done["name"])["lines"][0]["after"], "Single parts")
 		stock.change(json.dumps(rules.single(ids[0])), json.dumps(ids), 1, rules.DISPLAY)
 		self.assertEqual(here(), before)
+
+	def test_made_complete_from_parts_in_two_places(self):
+		made = made_here()
+		if not made:
+			self.skipTest("no product with parts in New arrivals on this site")
+		ids, key = made["sections"][0], rules.key_of(made)
+		here = lambda place: {x["key"]: x["places"][place]["qty"] for x in stock.inventory()["lines"] if place in x["places"]}
+		before = here(rules.DISPLAY)
+		stock.change(json.dumps(made), json.dumps(ids[:1]), 1, rules.DISPLAY)
+		stock.move(json.dumps([{"made": rules.single(ids[0]), "pieces": 1, "from": rules.DISPLAY, "to": rules.WAREHOUSE}]))  # the body in Warehouse, its parts in Display
+		done = stock.make(json.dumps(rules.single(ids[0])), json.dumps(ids), 1, rules.WAREHOUSE, rules.DISPLAY)
+		self.assertEqual(here(rules.DISPLAY), before)
+		self.assertEqual(stock.inventory()["wrong"], [])
+		view = stock.change_view(done["name"])["lines"][0]
+		self.assertEqual((view["to"], view["now"][0][1:], len(view["now"])), ([[rules.DISPLAY, 1]], [rules.WAREHOUSE, 1], len(set(ids))))
+		frappe.get_doc(changes.CHANGE, done["name"]).cancel()
+		self.assertEqual(here(rules.DISPLAY).get(key, 0), before[key] - 1)
+		self.assertEqual(here(rules.WAREHOUSE)[ids[0]], 1)
+
 
 class TestAI(StockTest):
 	def test_the_ai_prepares_and_the_owner_approves(self):

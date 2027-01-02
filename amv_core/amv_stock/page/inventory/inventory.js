@@ -7,14 +7,16 @@ frappe.pages["inventory"].on_page_load = function (wrapper) {
 	const root = $("<div></div>").appendTo(page.main).get(0), state = {};
 	const call = (method, args, type) => frappe.call({ method: `amv_core.amv_stock.stock.${method}`, type, args, freeze: type === "POST" }).then((r) => r.message);
 	const load = () => call("inventory", {}, "GET").then((data) => window.amv_stock.draw_inventory(root, data, on, state));
-	const change = (method, x, pieces, source, more = {}) =>
-		call(method, { made: JSON.stringify(x.made), pieces, source, ...more }, "POST").then((done) => {
+	const save = (method, args) =>
+		call(method, args, "POST").then((done) => {
 			frappe.show_alert({ message: __("Done: {0}", [done.name]), indicator: "green" });
 			return load();
 		});
+	const change = (method, x, pieces, source, more = {}) => save(method, { made: JSON.stringify(x.made), pieces, source, ...more });
 	const on = {
-		move: (x, pieces, source, target) => change("move", x, pieces, source, { target }),
-		parts: (x, source, ids) => call("parts_of", { made: JSON.stringify(x.made), source, ids: JSON.stringify(ids || null) }, "GET"),
+		move: (rows) => save("move", { rows: JSON.stringify(rows) }),
+		parts: (x, source, ids, target) => call("parts_of", { made: JSON.stringify(x.made), source, ids: JSON.stringify(ids || null), ...(target ? { target } : {}) }, "GET"),
+		make: (x, pieces, source, ids, target) => change("make", x, pieces, source, { ids: JSON.stringify(ids), target }),
 		change: (x, pieces, source, ids) => change("change", x, pieces, source, { ids: JSON.stringify(ids) }),
 		take_off: (w) => change("take_off", w, w.pieces, w.place),
 		arrivals: () => frappe.set_route("new-arrivals"),

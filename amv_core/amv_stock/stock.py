@@ -145,36 +145,62 @@ def place(rows):
 
 
 @frappe.whitelist(methods=["POST"])
-def move(made, pieces, source, target):
-	return changes.record(rules.MOVE, [{"made": frappe.parse_json(made), "pieces": pieces, "from": source, "to": target}])
+def move(rows):
+	"""Products, sections or parts to another place, several at once. rows = [{made, pieces, from, to}]."""
+	return changes.record(rules.MOVE, _rows(rows))
 
 
-def _chosen(made, ids, source):
-	"""(as it is, as the person chose it): of the parts that lie in this place and are in no other product."""
+def _loose(made, source, everywhere):
+	"""({(id, place): single pieces}, products): in this place, or in every place of its location."""
 	company = changes.company_of()
-	made, ids = frappe.parse_json(made), frappe.parse_json(ids or "null")
-	stock = {item: qty for (item, place), (qty, _rate) in changes.bins(company).items() if place == source}
+	near = lambda p: p == source or (everywhere and rules.use_of(p) in rules.USES and rules.location_of(p) == rules.location_of(source))
+	stock = {key: qty for key, (qty, _rate) in changes.bins(company).items() if near(key[1])}
 	sets, made_of = changes.sets_now(company)
-	recs = changes.products_of(items=list(stock), ids={i for m in (made, *made_of.values()) for i in rules.pieces_of(m)} | set(ids or []), linked=True)
+	recs = changes.products_of(items=list({item for item, _place in stock}), ids={i for m in (made, *made_of.values()) for i in rules.pieces_of(m)}, linked=True)
 	id_of = {r["item"]: i for i, r in recs.items() if r["item"]}
-	free = rules.unbound({(id_of[item], source): qty for item, qty in stock.items() if item in id_of}, {k: n for k, n in sets.items() if k[1] == source}, made_of)
-	free = {i: n for (i, _place), n in free.items() if n > 0}
-	return made, rules.choose_parts(made, ids, free, recs)
+	free = rules.unbound({(id_of[item], p): qty for (item, p), qty in stock.items() if item in id_of}, {k: n for k, n in sets.items() if near(k[1])}, made_of)
+	return {k: n for k, n in free.items() if n > 0}, recs
+
+
+def _chosen(made, ids, source, target=None):
+	"""(as it is, as the person chose it, the single pieces by place). target = Make complete: the parts may come from every place of the location."""
+	made = frappe.parse_json(made)
+	free, recs = _loose(made, source, bool(target))
+	return made, parts_page(made, frappe.parse_json(ids or "null"), free, recs, target), free
+
+
+def parts_page(made, ids, free, recs, target=None):
+	here = {}
+	for (i, _place), n in free.items():
+		here[i] = here.get(i, 0) + n
+	page = rules.choose_parts(made, ids, here, recs)
+	for s in page["slots"] if target else ():
+		for o in s["options"]:
+			o["at"] = [[p, int(n)] for (i, p), n in sorted(free.items()) if i == o["id"]]
+	return page
 
 
 @frappe.whitelist()
-def parts_of(made, source, ids=None):
-	"""The window Change: what is chosen for this product and what else fits and lies in the same place."""
+def parts_of(made, source, ids=None, target=None):
+	"""The window Change, or Make complete (with target): what is chosen for this product and what else fits and is there."""
 	_may_read()
-	return _chosen(made, ids, source)[1]
+	return _chosen(made, ids, source, target)[1]
 
 
 @frappe.whitelist(methods=["POST"])
 def change(made, ids, pieces, source):
 	"""The product gets the chosen parts; what it no longer holds, or all of it when a compulsory part is missing, is a single part in the same place."""
-	made, now = _chosen(made, ids, source)
+	made, now, _free = _chosen(made, ids, source)
 	return changes.record(rules.CHANGED, [{"made": made, "pieces": pieces, "from": source, "to": ""}, {"made": now["made"], "pieces": pieces, "from": "", "to": source}])
 
+
+@frappe.whitelist(methods=["POST"])
+def make(made, ids, pieces, source, target):
+	"""Make complete: a main part with the chosen parts becomes one product, standing in target; its parts come from any place of the location."""
+	_made, now, free = _chosen(made, ids, source, target)
+	if now["missing"]:
+		frappe.throw(f"Missing: {', '.join(now['missing'])}", title="Stock")
+	return changes.record(rules.MADE, rules.making(now["made"], frappe.utils.cint(pieces), source, target, free))
 
 @frappe.whitelist(methods=["POST"])
 def take_off(made, pieces, source):
@@ -204,6 +230,10 @@ def change_lines(kind, rows, recs):
 		names = lambda more: [recs[i]["name"] for i in more.elements()]
 		apart = rules.is_single(new["made"]) and rules.is_part(new["made"], recs)
 		return {"kind": kind, "lines": [{**line, "after": "Single parts" if apart else said["name"], "after_colour": "" if apart else said["colour"], "added": names(now - before), "gone": [] if apart else names(before - now)}]}
+	if kind == rules.MADE:  # one product: where its parts are now, and where it will stand
+		new, used = next(r for r in rows if not r["from"]), [r for r in rows if r["from"]]
+		line = change_lines("", [{**new, "from": new["to"]}], recs)["lines"][0]
+		return {"kind": kind, "lines": [{**line, "now": [[recs[r["key"]]["name"], r["from"], r["pieces"]] for r in used]}]}
 	for r in rows:
 		said = rules.describe(r["made"], recs)
 		line = out.setdefault((r["key"], r["from"]), {"name": said["name"], "colour": said["colour"], "sure": said["sure"], "set": int(not rules.is_single(r["made"])), "pieces": 0, "from": r["from"], "to": [],

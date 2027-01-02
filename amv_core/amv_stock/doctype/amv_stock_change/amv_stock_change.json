@@ -50,7 +50,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Change",
-   "options": "Arrivals\nMove\nChange parts\nTake off the list\nDelivered",
+   "options": "Arrivals\nMove\nChange parts\nMake complete\nTake off the list\nDelivered",
    "reqd": 1
   },
   {

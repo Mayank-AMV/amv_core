@@ -15,25 +15,47 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	const moving = (x, p, v) => {
 		const k = `${x.key}|${p}`, m = state.move[k];
 		const button = (what, text) => ` <button class="as-b" data-do="open-${what}" data-k="${esc(k)}">${text}</button>`;
-		if (!m) return button("move", "Move") + (x.change ? button("change", "Change") : "");
+		if (!m) return button("move", "Move") + (x.part && x.missing.length ? button("make", "Make complete") : x.change ? button("change", "Change") : "");
 		const cancel = ` <button class="as-b" data-do="close" data-k="${esc(k)}">Cancel</button>`;
 		const count = v.qty > 1 ? `<input type="number" min="1" max="${v.qty}" value="${esc(m.n)}" data-count="${esc(k)}" aria-label="Pieces"> ` : "";
+		if (m.what === "make") return `${count}<button class="as-b main" data-do="make" data-k="${esc(k)}"${m.now && !m.now.missing.length && !m.now.same ? "" : " disabled"}>Make complete</button>${cancel}`;
 		if (m.what === "change") return `${count}<button class="as-b main" data-do="change" data-k="${esc(k)}"${m.now && !m.now.same ? "" : " disabled"}>Save</button>${cancel}`;
-		return `${count}<select data-target="${esc(k)}" aria-label="Move to">${place_options(data.places.filter((t) => t !== p), m.to, "Move to")}</select> <button class="as-b main" data-do="move" data-k="${esc(k)}"${m.to ? "" : " disabled"}>Move</button>${cancel}`;
+		return (m.to === "Split" ? "" : count) + move_to(k, v.qty > 1);
+	};
+	// Move to one place, or Split = how many to each place; the same for one product, one section and a whole modular range
+	const ranges_now = {}; // {key: its sections}, filled while drawing
+	const sources = (k) => (ranges_now[k] ? ranges_now[k].flatMap((x) => at(x).map(([p, v]) => [x, p, v.qty])) : [parts_of(k)].map(([x, p]) => [x, p, x.places[p].qty]));
+	const typed = (m, n) => Object.entries((m.split || {})[n] || {}).map(([to, q]) => [to, Number(q) || 0]).filter(([, q]) => q);
+	const stays = (k, n) => sources(k)[n][2] - sum(typed(state.move[k], n), ([, q]) => q);
+	const moves = (k) => {
+		const m = state.move[k];
+		return sources(k).flatMap(([x, p, qty], n) => (m.to === "Split" ? typed(m, n) : [[m.to, ranges_now[k] ? qty : Number(m.n)]]).filter(([to]) => to !== p).map(([to, q]) => ({ made: x.made, pieces: q, from: p, to })));
+	};
+	const ready = (k) => state.move[k].to && moves(k).length && (state.move[k].to !== "Split" || sources(k).every((_s, n) => stays(k, n) >= 0 && typed(state.move[k], n).every(([, q]) => q > 0)));
+	const move_to = (k, many) => {
+		const here = new Set(sources(k).map(([, p]) => p)), places = data.places.filter((t) => here.size > 1 || !here.has(t));
+		return `<select id="${esc(`${k}|to`)}" data-target="${esc(k)}" aria-label="Move to">${place_options([...places, ...(many ? ["Split"] : [])], state.move[k].to, "Move to")}</select> <button class="as-b main" data-do="move" data-k="${esc(k)}"${ready(k) ? "" : " disabled"}>Move</button> <button class="as-b" data-do="close" data-k="${esc(k)}">Cancel</button>`;
+	};
+	const split_table = (k) => {
+		const m = state.move[k];
+		if (!m || m.what !== "move" || m.to !== "Split") return "";
+		const line = ([x, p, qty], n) => `<tr><td>${x.range ? section(x, x.section) : title(x)}<small>${qty} in ${esc(use(p))}</small></td>${data.places.map((t) => `<td>${t === p ? (stays(k, n) < 0 ? `<span class="as-note">${-stays(k, n)} too many</span>` : `${stays(k, n)}<small>stays</small>`) : `<input type="number" min="0" id="${esc(`${k}|${n}|${t}`)}" data-split="${esc(k)}" data-n="${n}" data-to="${esc(t)}" value="${esc(((m.split || {})[n] || {})[t] || "")}" placeholder="0" aria-label="${esc(use(t))}">`}</td>`).join("")}</tr>`;
+		return `<div class="as-x"><table><thead><tr><th>How many, and where</th>${data.places.map((t) => `<th>${location(t) ? `${esc(location(t))}<br>` : ""}${esc(use(t))}</th>`).join("")}</tr></thead><tbody>${sources(k).map(line).join("")}</tbody></table></div>`;
 	};
 	// the window Change: one choice for each part; only what fits and lies in the same place is offered
 	const changing = (x, p) => {
 		const k = `${x.key}|${p}`, m = state.move[k];
-		if (!m || m.what !== "change" || !m.now) return "";
-		const text = (o, chosen) => `${o.name}${o.colour ? ` \u00b7 ${o.colour}` : ""}${o.id === chosen ? "" : ` (${o.here} here)`}`;
+		if (!m || !["change", "make"].includes(m.what) || !m.now) return "";
+			const make = m.what === "make", lies = (o) => (o.at || []).map(([t, n]) => `${n} in ${use(t)}`).join(", ");
+		const text = (o, chosen) => `${o.name}${o.colour ? ` \u00b7 ${o.colour}` : ""}${o.at ? ` (${lies(o)})` : o.id === chosen ? "" : ` (${o.here} here)`}`;
 		const pick = (s, n, none) => `<span>${esc(s.label)}${s.required === 0 && !s.check ? `<small>Optional</small>` : ""}</span><span><select data-slot="${n}" data-k="${esc(k)}" aria-label="${esc(s.label)}">${none ? `<option value="">${none}</option>` : ""}${s.options.map((o) => `<option value="${esc(o.id)}"${o.id === s.chosen ? " selected" : ""}>${esc(text(o, s.chosen))}</option>`).join("")}</select></span>`;
 		const main = m.now.main.options.length > 1 ? pick(m.now.main, "main", "") : `<span>${esc(m.now.main.label)}</span><span>${esc(text(m.now.main.options[0], m.now.main.chosen))}</span>`;
-		const said = m.now.missing.length ? `Missing: ${m.now.missing.map(esc).join(", ")}. The parts stay single parts.` : m.now.same ? "" : `Becomes: ${title(m.now)}`;
-		return `<tr class="as-d"><td colspan="9"><div class="as-change">${main}${m.now.slots.map((s, n) => pick(s, n, s.required && !s.options.length ? "None here" : "None")).join("")}</div><p class="as-m" aria-live="polite">${said}</p></td></tr>`;
+		const said = make && m.now.missing.length ? `Not here: ${m.now.missing.map(esc).join(", ")}` : m.now.missing.length ? `Missing: ${m.now.missing.map(esc).join(", ")}. The parts stay single parts.` : m.now.same ? "" : `Becomes: ${title(m.now)}`;
+		return `<tr class="as-d"><td colspan="9"><div class="as-change">${main}${m.now.slots.map((s, n) => pick(s, n, s.required && !s.options.length ? "None here" : "None")).join("")}${make ? `<span>Place the complete product in</span><span><select data-stand="${esc(k)}" aria-label="Place the complete product in">${place_options(data.places.filter((t) => location(t) === location(p)), m.to)}</select></span>` : ""}</div><p class="as-m" aria-live="polite">${said}</p></td></tr>`;
 	};
 	const rate = (p) => (p.cost ? ` ${Math.round((p.gst / p.cost) * 100)}%` : "");
 	const details = (x) => {
-		const places = at(x).map(([p, v]) => `<tr><td>${spread([[p, v.qty]])}${data.for_sale.includes(p) ? "" : "<small>Not for sale</small>"}</td><td>${v.qty}</td>${money ? `<td>${inr(v.cost)}</td><td>${inr(v.gst)}</td><td>${inr(v.cost + v.gst)}</td>` : ""}${data.may_act ? `<td>${moving(x, p, v)}</td>` : ""}</tr>${changing(x, p)}`).join("");
+		const places = at(x).map(([p, v]) => `<tr><td>${spread([[p, v.qty]])}${data.for_sale.includes(p) ? "" : "<small>Not for sale</small>"}</td><td>${v.qty}</td>${money ? `<td>${inr(v.cost)}</td><td>${inr(v.gst)}</td><td>${inr(v.cost + v.gst)}</td>` : ""}${data.may_act ? `<td>${moving(x, p, v)}</td>` : ""}</tr>${changing(x, p)}${split_table(`${x.key}|${p}`) && `<tr class="as-d"><td colspan="9">${split_table(`${x.key}|${p}`)}</td></tr>`}`).join("");
 		const cost = (p) => (money ? `<td>${inr(p.cost)}</td><td>${inr(p.gst)}</td><td>${inr(p.cost + p.gst)}</td>` : "");
 		const parts = x.parts.map((p) => `<tr><td>${esc(p.name)}<small>${esc(p.code)}${p.accessory ? " &middot; Accessory" : ""}</small></td><td>${p.qty}</td><td>${p.mrp ? inr(p.mrp) : ""}</td>${cost(p)}</tr>`).join("");
 		const total = x.parts.length > 1 ? `<tr class="as-t"><td>Total for one</td><td></td><td>${x.mrp ? inr(x.mrp) : ""}</td>${cost({ cost: sum(x.parts, (p) => p.cost), gst: sum(x.parts, (p) => p.gst) })}</tr>` : "";
@@ -58,7 +80,9 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	const range = (name, list) => {
 		const held_in = {}, n = sum(list, available), colours = [...new Set(list.map((x) => x.colour).filter(Boolean))], key = `${list[0].type}|${name}`;
 		list.forEach((x) => at(x).forEach(([p, v]) => (held_in[p] = (held_in[p] || 0) + v.qty)));
-		const inside = `<tr class="as-d"><td colspan="5"><div class="as-x"><table><thead><tr><th>Section</th><th class="l">In</th><th>Available</th><th>MRP</th></tr></thead><tbody>${list.map((x, n) => (new_type(list, n) && `<tr class="as-g"><td colspan="4">${new_type(list, n)}</td></tr>`) + row(x)).join("")}</tbody></table></div></td></tr>`;
+		ranges_now[key] = list;
+		const act = !data.may_act ? "" : `<div class="as-act">${state.move[key] ? move_to(key, true) : `<button class="as-b" data-do="open-move" data-k="${esc(key)}">Move sections</button>`}</div>${split_table(key)}`;
+		const inside = `<tr class="as-d"><td colspan="5">${act}<div class="as-x"><table><thead><tr><th>Section</th><th class="l">In</th><th>Available</th><th>MRP</th></tr></thead><tbody>${list.map((x, n) => (new_type(list, n) && `<tr class="as-g"><td colspan="4">${new_type(list, n)}</td></tr>`) + row(x)).join("")}</tbody></table></div></td></tr>`;
 		return `<tr>${brand(list[0])}<td class="as-name"><button class="as-o" data-range="${esc(key)}" aria-expanded="${!!state.ranges[key]}">${title({ name, colour: colours.length > 2 ? `${colours.length} colours` : colours.join(" / ") })}</button><small class="as-under">Modular range</small></td><td class="l">${spread(Object.entries(held_in), true)}</td><td class="${n ? "as-av" : "as-m"}">${n ? `${n} ${n === 1 ? "section" : "sections"}` : "Not for sale"}</td><td><span class="as-m">By section</span></td></tr>${state.ranges[key] ? inside : ""}`;
 	};
 
@@ -78,6 +102,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	};
 
 	const draw = () => {
+		const focus = document.activeElement && root.contains(document.activeElement) ? document.activeElement.id : "";
 		const lines = data.lines.filter((x) => fits(x));
 		const lists = LISTS.map(([k, all], n) => {
 			const found = [...new Set(data.lines.filter((x) => fits(x, n)).map((x) => x[k]).filter(Boolean))].sort();
@@ -99,6 +124,8 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 			${lines.length ? `<div class="as-x"><table><thead><tr><th>Brand</th><th class="l">Product</th><th class="l">In</th><th>Available</th><th>MRP</th></tr></thead><tbody>${body}</tbody></table></div>` : `<p class="as-none">Nothing here.</p>`}
 			<div class="as-foot"><div><span>Products</span>${rows.filter((r) => !r.list[0].part).length}</div><div><span>Pieces</span>${sum(lines, held)}</div>${money ? `<div><span>Stock value excl. GST</span><b>${inr(cost)}</b></div><div><span>GST</span>${inr(gst)}</div><div><span>With GST</span>${inr(cost + gst)}</div>` : ""}</div>
 		</div>`;
+		const again = focus && document.getElementById(focus);
+		if (again) again.focus();
 	};
 
 	const parts_of = (k) => {
@@ -107,9 +134,13 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	};
 	const ask = (k, ids) => {
 		const [x, p] = parts_of(k);
-		on.parts(x, p, ids).then((now) => {
+		const make = state.move[k].what === "make";
+		on.parts(x, p, ids, make ? p : null).then((now) => {
 			if (!state.move[k]) return; // closed meanwhile
 			state.move[k].now = now;
+			const open = make && !state.move[k].touched && now.slots.find((s) => s.required && !s.chosen && s.options.length);
+			const near = (f) => open.options.find((o) => o.at.some(([t]) => f(t)));
+			if (open) return ask(k, [...now.ids, (near((t) => t === p) || near((t) => data.places.includes(t)) || open.options[0]).id]); // proposed: what lies beside it, then what has its place
 			draw();
 		});
 	};
@@ -123,17 +154,19 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		else if (d.do === "todo") state.todo = !state.todo;
 		else if (d.do === "history") state.history[d.k] = !state.history[d.k];
 		else if ((d.do || "").startsWith("open-")) {
-			const [x, p] = parts_of(d.k);
 			const what = d.do.slice(5);
-			state.move[d.k] = { what, n: what === "move" ? x.places[p].qty : 1, to: "" };
-			if (what === "change") ask(d.k);
+			state.move[d.k] = { what, n: what === "move" ? sources(d.k)[0][2] : 1, to: what === "make" ? parts_of(d.k)[1] : "" };
+			if (what !== "move") ask(d.k);
 		} else if (d.do === "close") delete state.move[d.k];
 		else if (d.do === "arrivals") return on.arrivals();
 		else if (d.do === "off") return on.take_off(data.wrong[d.n]);
-		else if (d.do === "move" || d.do === "change") {
-			const [x, p] = parts_of(d.k), m = state.move[d.k];
+		else if (["move", "change", "make"].includes(d.do)) {
+			const m = state.move[d.k], rows = d.do === "move" ? moves(d.k) : [];
 			delete state.move[d.k];
-			return d.do === "move" ? on.move(x, Number(m.n), p, m.to) : on.change(x, Number(m.n), p, m.now.ids);
+			if (d.do === "move") return on.move(rows);
+			const [x, p] = parts_of(d.k);
+			if (d.do === "make") return on.make(x, Number(m.n), p, m.now.ids, m.to);
+			return on.change(x, Number(m.n), p, m.now.ids);
 		} else return;
 		draw();
 	};
@@ -143,10 +176,14 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		else if (d.pick) {
 			state.pick[d.pick] = e.target.value;
 			LISTS.slice(LISTS.findIndex(([k]) => k === d.pick) + 1).forEach(([k]) => delete state.pick[k]);
-		} else if (d.target) state.move[d.target].to = e.target.value;
+		} else if (d.stand) state.move[d.stand].to = e.target.value;
+		else if (d.target) state.move[d.target].to = e.target.value;
 		else if (d.count) state.move[d.count].n = e.target.value;
-		else if (d.slot) {
-			const { main, slots } = state.move[d.k].now, chosen = slots.map((s, n) => (String(n) === d.slot ? e.target.value : s.chosen));
+		else if (d.split) {
+			const all = (state.move[d.split].split = state.move[d.split].split || {});
+			(all[d.n] = all[d.n] || {})[d.to] = e.target.value;
+		} else if (d.slot) {
+			const { main, slots } = state.move[d.k].now, chosen = (state.move[d.k].touched = true) && slots.map((s, n) => (String(n) === d.slot ? e.target.value : s.chosen));
 			return ask(d.k, [d.slot === "main" ? e.target.value : main.chosen, ...chosen.filter(Boolean)]);
 		}
 		else return;
