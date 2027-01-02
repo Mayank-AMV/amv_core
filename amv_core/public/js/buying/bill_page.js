@@ -25,8 +25,8 @@ window.amv_bill_page = (() => {
 		.amv-bill .lines { min-width: 790px; }
 		.amv-bill .lines :is(th, td):nth-child(-n+3) { text-align: left; white-space: normal; }
 		.amv-bill :is(th, td):first-child { padding-left: 0; }
-		.amv-bill .lines td:first-child { width: 21%; }
-		.amv-bill .lines td:nth-child(2) { width: 13%; }
+		.amv-bill .lines td:first-child { width: 19%; }
+		.amv-bill .lines td:nth-child(2) { width: 15%; }
 		.amv-bill .lines td:nth-child(3) { width: 13%; }
 		.amv-bill .off { display: block; font-size: 16px; font-weight: 600; }
 		.amv-bill .cost { font-weight: 600; }
@@ -72,7 +72,7 @@ window.amv_bill_page = (() => {
 		.amv-bill .decide button:disabled { color: #a5a29c; background: #fff; border-color: #cfccc6; cursor: default; }
 		.amv-bill .decide input { flex: 1 1 220px; padding: 6px 10px; }
 		@container (max-width: 1000px) { .amv-bill .lines { font-size: 11.5px; } .amv-bill .lines th { font-size: 11px; } .amv-bill .lines .l { font-size: 10.5px; } .amv-bill .lines .off { font-size: 13.5px; }
-			.amv-bill .lines :is(th, td):not(:first-child) { padding-left: 7px; } .amv-bill .lines td:first-child { width: 19%; } .amv-bill .lines td:nth-child(2) { width: 12%; } .amv-bill .lines td:nth-child(3) { width: 12%; } }
+			.amv-bill .lines :is(th, td):not(:first-child) { padding-left: 7px; } .amv-bill .lines td:first-child { width: 17%; } .amv-bill .lines td:nth-child(2) { width: 14%; } .amv-bill .lines td:nth-child(3) { width: 12%; } }
 		@container (max-width: 700px) { .amv-bill h3 { font-size: 17px; } .amv-bill .sum { width: 100%; } }`;
 
 	const packets = (x) => {
@@ -89,8 +89,8 @@ window.amv_bill_page = (() => {
 	};
 
 	const line = (x) => `<tr>
-		<td>${esc(x.item)}${x.colour ? small(esc(x.colour)) : ""}${small(esc(x.code))}${small(`HSN ${esc(x.hsn)}`)}${x.order ? small(`Order ${esc(x.order)}`) : ""}${packets(x)}</td>
-		<td>${x.bill_name ? esc(x.bill_name) : none}</td>
+		<td>${esc(x.item)}${x.colour ? small(esc(x.colour)) : ""}${small(esc(x.code))}</td>
+		<td>${x.bill_name ? esc(x.bill_name) : none}${small(`HSN ${esc(x.hsn)}`)}${x.order ? small(`Order ${esc(x.order)}`) : ""}${packets(x)}</td>
 		<td><span class="l${x.role === "You decide" ? " todo" : ""}">${esc(x.role)}</span>${esc(x.belongs)}</td>
 		<td>${x.mrp ? money(x.mrp) : none}</td><td>${x.cpl ? list_price(x.cpl) : none}</td><td>${x.dealer_price ? list_price(x.dealer_price) : none}</td>
 		<td>${discount(x)}</td><td>${short(x.qty)}</td>
@@ -172,7 +172,7 @@ window.amv_bill_page = (() => {
 			${v.sent_back ? `<p class="todo">Sent back: ${esc(v.sent_back)}</p>` : ""}
 			<div class="facts">${fact("Supplier", esc(v.supplier))}${fact("Bill date", day(v.bill_date))}${fact("Order", v.orders.map(esc).join(", ") || none)}${fact("Bill", pdf)}
 				${fact("IRN", v.irn ? `<span title="${esc(v.irn)}">${esc(v.irn.slice(0, 12))}…</span>` : none)}${fact("Received", received)}</div>
-			<div class="wide"><table class="lines"><thead><tr><th>Item</th><th>Name on bill</th><th>Product</th><th>MRP</th><th>CPL</th><th>Dealer<br>price</th>
+			<div class="wide"><table class="lines"><thead><tr><th>Item</th><th>Item name on bill</th><th>Product / part of</th><th>MRP</th><th>CPL</th><th>Dealer<br>price</th>
 				<th>Discount</th><th>Qty</th><th>Cost</th><th>GST</th><th>Total</th></tr></thead><tbody>${v.lines.map(line).join("")}</tbody></table></div>
 			<div class="end">${group("Stock", fact("Items", short(f.pieces)) + fact("Packages", f.packages) + (f.weight ? fact("Weight", `${short(f.weight)} kg`) : ""))}
 				<table class="sum"><tbody>${f.list_price === null ? "" : `<tr><td>CPL</td><td>${money(f.list_price)}</td></tr><tr><td>Discount ${f.off_cpl.toFixed(2)}%</td><td>− ${money(f.off_amount)}</td></tr>`}

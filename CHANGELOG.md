@@ -92,9 +92,9 @@ modules use live in a shared module. One version number for the whole app (the G
   price list since; the print says Version 2, 3 and so on. Not possible once an order was made from it.
 
 ### Module AMV Buying (new): a supplier's bill on ERPNext's own Purchase Invoice
-- **Our name and the name on the bill**: the item stands with our own name and colour; the column **Name on bill** holds what the supplier calls it and can also be typed by hand. It is seen in
+- **Our name and the name on the bill**: the item stands with our own name and colour; the column **Item name on bill** holds what the supplier calls it (also typed by hand), and below it the HSN, order number and packages of the bill. It is seen in
   Buying only; Stock, Selling and the printed quotation show our name.
-- The bill stands on the form as one page: item, name on bill, product, MRP, CPL, dealer price, the three discounts, cost, GST and total of each line; packages with their codes; the original PDF.
+- The bill stands on the form as one page: item, item name on bill, product / part of, MRP, CPL, dealer price, the three discounts, cost, GST and total of each line; packages with their codes; the original PDF.
 - Under the lines stand Stock (items, packages), the price block (CPL, discount, cost, GST, total) and Payment; the effect of an approval is grouped: Accounting, Stock, GST, Total, Payment, Product, with the names of the accounts the bill is booked to, and the supplier beside advances and creditors. The words are kept to the minimum.
 - Payment on the bill: one table with the advance (available, used, left), Pay now (mode, cash or bank account, amount, number, date) and the rest as credit; together they are the bill total. Approve books the bill and the payment (ERPNext's own Payment Entry) in one step, both or neither; a booked bill still open can be paid on its page. Only the owner can, never the AI. "Choose" opens ERPNext's own table of advances, to pick payment entry and amount by hand. Payment terms and due dates are ERPNext's own (supplier, order or bill); terms other than the supplier's usual ones are shown.
   ERPNext's own fields are folded away below it and open with one click.

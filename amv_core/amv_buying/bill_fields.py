@@ -49,7 +49,7 @@ def line_fields():
 		("lantav_belongs", "Product / accessory / part of", "Data", {}),
 		("lantav_order_no", "Supplier's order number", "Data", short),
 		("lantav_order_line", "Supplier's order line", "Data", short),
-		("lantav_bill_words", "Name on bill", "Small Text", {"read_only": 0, "description": "What the supplier calls it. Our own name stands in Stock and Selling."}),
+		("lantav_bill_words", "Item name on bill", "Small Text", {"read_only": 0, "description": "What the supplier calls it. Our own name stands in Stock and Selling."}),
 		("lantav_bill_hsn", "HSN on the bill", "Data", short),
 		("lantav_packets", "Packages", "Int", {}),
 		("lantav_packet_codes", "Package codes", "Small Text", {}),
