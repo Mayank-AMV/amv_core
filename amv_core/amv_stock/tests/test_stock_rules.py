@@ -225,6 +225,17 @@ class TestParts(unittest.TestCase):
 		page = rules.choose_parts(CHAIR, ["back-b", "seat-r", "legs"], {"back-b": 1}, RECS)
 		self.assertEqual([(o["id"], o["here"]) for o in page["main"]["options"]], [("back-b", 0), ("back-a", 1)])
 
+	def test_a_move_may_take_a_product_apart(self):
+		have, sets = {("back-a", D): 2, ("seat-r", D): 2, ("legs", D): 2}, {(KEY, D): 2}
+		ask = lambda *rows: rules.change_problems(rules.MOVE, list(rows), have, sets, {KEY: CHAIR}, {**{i: r["name"] for i, r in RECS.items()}, KEY: "Ana chair"}, {}, RECS)
+		gone, body = {"key": KEY, "made": CHAIR, "pieces": 1, "from": D, "to": ""}, row(rules.single("back-a"), 1, D, W)
+		self.assertEqual(ask(row(CHAIR, 1, D, W), gone, body), [])
+		self.assertEqual(rules.sets_after([row(CHAIR, 1, D, W), gone, body], sets), {(KEY, W): 1})
+		self.assertEqual(len(ask(body)), 1)  # not without taking one apart
+		self.assertEqual(len(ask(gone, {**body, "pieces": 2})), 1)
+		self.assertEqual(ask(row(CHAIR, 2, D, W), gone), ["Ana chair: 0 in Display, 1 asked."])
+		self.assertIn("not possible", ask({**body, "to": ""})[0])
+
 	def make(self, free, made=CHAIR, n=1, source=W, target=D, sets=None):
 		rows = [{**r, "key": rules.key_of(r["made"])} for r in rules.making(made, n, source, target, rules.unbound(free, sets or {}, {KEY: CHAIR}))]
 		names = {**{i: r["name"] for i, r in RECS.items()}, **{r["key"]: "Chair" for r in rows if not r["from"]}}

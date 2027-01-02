@@ -20,18 +20,26 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		const count = v.qty > 1 ? `<input type="number" min="1" max="${v.qty}" value="${esc(m.n)}" data-count="${esc(k)}" aria-label="Pieces"> ` : "";
 		if (m.what === "make") return `${count}<button class="as-b main" data-do="make" data-k="${esc(k)}"${m.now && !m.now.missing.length && !m.now.same ? "" : " disabled"}>Make complete</button>${cancel}`;
 		if (m.what === "change") return `${count}<button class="as-b main" data-do="change" data-k="${esc(k)}"${m.now && !m.now.same ? "" : " disabled"}>Save</button>${cancel}`;
-		return (m.to === "Split" ? "" : count) + move_to(k, v.qty > 1);
+		return (m.to === "Split" ? "" : count) + move_to(k, v.qty > 1 || loose_parts(x).length > 1);
 	};
 	// Move to one place, or Split = how many to each place; the same for one product, one section and a whole modular range
 	const ranges_now = {}; // {key: its sections}, filled while drawing
 	const sources = (k) => (ranges_now[k] ? ranges_now[k].flatMap((x) => at(x).map(([p, v]) => [x, p, v.qty])) : [parts_of(k)].map(([x, p]) => [x, p, x.places[p].qty]));
 	const typed = (m, n) => Object.entries((m.split || {})[n] || {}).map(([to, q]) => [to, Number(q) || 0]).filter(([, q]) => q);
-	const stays = (k, n) => sources(k)[n][2] - sum(typed(state.move[k], n), ([, q]) => q);
+	// Split of one product shows its parts too: a part sent elsewhere takes that many pieces apart, its other parts stay as single parts
+	const loose_parts = (x) => (x.set ? x.parts.filter((p) => !p.accessory) : []);
+	const split_parts = (k) => (ranges_now[k] ? [] : loose_parts(parts_of(k)[0]));
+	const sent = (k, n) => sum(typed(state.move[k], n), ([, q]) => q);
+	const apart = (k) => Math.max(0, ...split_parts(k).map((p) => Math.ceil(sent(k, p.id) / p.qty)));
+	const stays = (k, n) => sources(k)[n][2] - sent(k, n) - apart(k);
 	const moves = (k) => {
 		const m = state.move[k];
-		return sources(k).flatMap(([x, p, qty], n) => (m.to === "Split" ? typed(m, n) : [[m.to, ranges_now[k] ? qty : Number(m.n)]]).filter(([to]) => to !== p).map(([to, q]) => ({ made: x.made, pieces: q, from: p, to })));
+		const whole = sources(k).flatMap(([x, p, qty], n) => (m.to === "Split" ? typed(m, n) : [[m.to, ranges_now[k] ? qty : Number(m.n)]]).filter(([to]) => to !== p).map(([to, q]) => ({ made: x.made, pieces: q, from: p, to })));
+		if (m.to !== "Split" || !apart(k)) return whole;
+		const [x, p] = parts_of(k);
+		return [...whole, { made: x.made, pieces: apart(k), from: p, to: "" }, ...split_parts(k).flatMap((i) => typed(m, i.id).map(([to, q]) => ({ made: { modular: 0, sections: [[i.id]] }, pieces: q, from: p, to })))];
 	};
-	const ready = (k) => state.move[k].to && moves(k).length && (state.move[k].to !== "Split" || sources(k).every((_s, n) => stays(k, n) >= 0 && typed(state.move[k], n).every(([, q]) => q > 0)));
+	const ready = (k) => state.move[k].to && moves(k).length && (state.move[k].to !== "Split" || sources(k).every((_s, n) => stays(k, n) >= 0 && typed(state.move[k], n).every(([, q]) => q > 0)) && split_parts(k).every((i) => typed(state.move[k], i.id).every(([, q]) => q > 0)));
 	const move_to = (k, many) => {
 		const here = new Set(sources(k).map(([, p]) => p)), places = data.places.filter((t) => here.size > 1 || !here.has(t));
 		return `<select id="${esc(`${k}|to`)}" data-target="${esc(k)}" aria-label="Move to">${place_options([...places, ...(many ? ["Split"] : [])], state.move[k].to, "Move to")}</select> <button class="as-b main" data-do="move" data-k="${esc(k)}"${ready(k) ? "" : " disabled"}>Move</button> <button class="as-b" data-do="close" data-k="${esc(k)}">Cancel</button>`;
@@ -39,8 +47,10 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	const split_table = (k) => {
 		const m = state.move[k];
 		if (!m || m.what !== "move" || m.to !== "Split") return "";
-		const line = ([x, p, qty], n) => `<tr><td>${x.range ? section(x, x.section) : title(x)}<small>${qty} in ${esc(use(p))}</small></td>${data.places.map((t) => `<td>${t === p ? (stays(k, n) < 0 ? `<span class="as-note">${-stays(k, n)} too many</span>` : `${stays(k, n)}<small>stays</small>`) : `<input type="number" min="0" id="${esc(`${k}|${n}|${t}`)}" data-split="${esc(k)}" data-n="${n}" data-to="${esc(t)}" value="${esc(((m.split || {})[n] || {})[t] || "")}" placeholder="0" aria-label="${esc(use(t))}">`}</td>`).join("")}</tr>`;
-		return `<div class="as-x"><table><thead><tr><th>How many, and where</th>${data.places.map((t) => `<th>${location(t) ? `${esc(location(t))}<br>` : ""}${esc(use(t))}</th>`).join("")}</tr></thead><tbody>${sources(k).map(line).join("")}</tbody></table></div>`;
+		const cells = (n, from, stay) => data.places.map((t) => `<td>${t === from ? (stay < 0 ? `<span class="as-note">${-stay} too many</span>` : `${stay}<small>${stay === 1 ? "stays" : "stay"}</small>`) : `<input type="number" min="0" id="${esc(`${k}|${n}|${t}`)}" data-split="${esc(k)}" data-n="${n}" data-to="${esc(t)}" value="${esc(((m.split || {})[n] || {})[t] || "")}" placeholder="0" aria-label="${esc(use(t))}">`}</td>`).join("");
+		const line = ([x, p, qty], n) => `<tr><td>${x.set ? "<b>Complete:</b> " : x.part ? "<b>Part:</b> " : ""}${x.range ? section(x, x.section) : title(x)}<small>${qty} in ${esc(use(p))}</small></td>${cells(n, p, stays(k, n))}</tr>`;
+		const part = (i) => `<tr><td><b>Part:</b> ${esc(i.name)}</td>${cells(i.id, parts_of(k)[1], Math.max(apart(k) * i.qty - sent(k, i.id), 0))}</tr>`;
+		return `<div class="as-x"><table><thead><tr><th>How many, and where</th>${data.places.map((t) => `<th>${location(t) ? `${esc(location(t))}<br>` : ""}${esc(use(t))}</th>`).join("")}</tr></thead><tbody>${sources(k).map(line).join("")}${split_parts(k).length > 1 ? split_parts(k).map(part).join("") : ""}</tbody></table></div>`;
 	};
 	// the window Change: one choice for each part; only what fits and lies in the same place is offered
 	const changing = (x, p) => {
@@ -71,9 +81,13 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	const row = (x) => {
 		const split = at(x), many = Object.keys(x.places).length > 1 && !state.place, n = available(x);
 		const where = spread(split.map(([p, v]) => [p, v.qty]), many || split.some(([, v]) => v.qty > 1));
-		const fits = x.fits.length ? `<small class="as-under">Accessory &middot; Fits: ${esc(x.fits.slice(0, 4).join(", "))}${x.fits.length > 4 ? ` and ${x.fits.length - 4} more` : ""}</small>` : "";
-		const made = x.missing.length || x.of > 1 ? `<small class="as-under">${x.of - x.missing.length} of ${x.of} parts${x.check ? " &middot; please check the parts" : ""}${x.missing.length ? ` &middot; missing: ${x.missing.map(esc).join(", ")}` : ""}</small>` : x.part && !x.fits.length ? `<small class="as-under">Single part</small>` : "";
-		return `<tr>${x.range ? "<td>" : `${brand(x)}<td class="as-name">`}<button class="as-o" data-open="${esc(x.key)}" aria-expanded="${!!state.open[x.key]}">${x.range ? section(x, x.section) : title(x)}</button>${made}${fits}</td><td class="l">${where}</td><td class="${n ? "as-av" : "as-m"}">${n || "Not for sale"}</td><td>${x.mrp ? inr(x.mrp) : `<span class="as-m">To be confirmed</span>`}</td></tr>${state.open[x.key] ? details(x) : ""}`;
+		const fits = x.fits.length ? `<small class="as-under"><b>Accessory</b> &middot; Fits: ${esc(x.fits.slice(0, 4).join(", "))}${x.fits.length > 4 ? ` and ${x.fits.length - 4} more` : ""}</small>` : "";
+		// said plainly: a complete product, or only a part; and which of its parts also lie alone
+		const lacks = x.missing.length ? ` &middot; missing: ${x.missing.map(esc).join(", ")}` : "", check = x.check ? " &middot; please check the parts" : "";
+		const made = x.part && !x.fits.length ? `<small class="as-under"><b>Part</b>${lacks}</small>` : x.of > 1 || lacks ? `<small class="as-under"><b>${x.range ? "Complete section" : "Complete"}</b> &middot; ${x.of - x.missing.length} of ${x.of} parts${check}${lacks}</small>` : "";
+		const alone = x.set ? x.parts.filter((p) => !p.accessory).map((p) => [p, sum(data.lines.filter((l) => l.key === p.id), (l) => sum(Object.values(l.places), (v) => v.qty))]).filter(([, q]) => q) : [];
+		const also = alone.length ? `<small class="as-under">Also as single parts: ${alone.map(([p, q]) => `${q} &times; ${esc(p.name)}`).join(", ")}</small>` : "";
+		return `<tr>${x.range ? "<td>" : `${brand(x)}<td class="as-name">`}<button class="as-o" data-open="${esc(x.key)}" aria-expanded="${!!state.open[x.key]}">${x.range ? section(x, x.section) : title(x)}</button>${made}${also}${fits}</td><td class="l">${where}</td><td class="${n ? "as-av" : "as-m"}">${n || "Not for sale"}</td><td>${x.mrp ? inr(x.mrp) : `<span class="as-m">To be confirmed</span>`}</td></tr>${state.open[x.key] ? details(x) : ""}`;
 	};
 
 	// a modular range is one line; inside stand its sections, each with its parts. How they stand together is decided on the quotation

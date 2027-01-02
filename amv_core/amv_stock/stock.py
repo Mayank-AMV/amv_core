@@ -146,7 +146,8 @@ def place(rows):
 
 @frappe.whitelist(methods=["POST"])
 def move(rows):
-	"""Products, sections or parts to another place, several at once. rows = [{made, pieces, from, to}]."""
+	"""Products, sections or parts to another place, several at once. rows = [{made, pieces, from, to}]; to = "" for a product that is
+	taken apart: the rows after it move its single parts, the others stay."""
 	return changes.record(rules.MOVE, _rows(rows))
 
 
@@ -236,10 +237,13 @@ def change_lines(kind, rows, recs):
 		return {"kind": kind, "lines": [{**line, "now": [[recs[r["key"]]["name"], r["from"], r["pieces"]] for r in used]}]}
 	for r in rows:
 		said = rules.describe(r["made"], recs)
-		line = out.setdefault((r["key"], r["from"]), {"name": said["name"], "colour": said["colour"], "sure": said["sure"], "set": int(not rules.is_single(r["made"])), "pieces": 0, "from": r["from"], "to": [],
+		line = out.setdefault((r["key"], r["from"]), {"name": said["name"], "colour": said["colour"], "sure": said["sure"], "set": int(not rules.is_single(r["made"])), "part": int(rules.is_part(r["made"], recs)), "pieces": 0, "apart": 0, "from": r["from"], "to": [],
 		                      "parts": [{"code": recs[i]["item"], "name": recs[i]["name"], "qty": q} for i, q in rules.pieces_of(r["made"]).items()]})
 		line["pieces"] += r["pieces"]
-		line["to"].append([r["to"], r["pieces"]])
+		if kind == rules.MOVE and not r["to"]:
+			line["apart"] += r["pieces"]
+		else:
+			line["to"].append([r["to"], r["pieces"]])
 	return {"kind": kind, "lines": list(out.values())}
 
 

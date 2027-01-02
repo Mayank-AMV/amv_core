@@ -578,7 +578,8 @@ def change_problems(kind, rows, have, sets, made_of, names, states=None, recs=No
 		if r["pieces"] != int(r["pieces"]) or r["pieces"] < 1:
 			out.append(f"{name}: how many pieces?")
 			continue
-		if not allowed(r["from"], r["to"]) or (kind in (OFF, SOLD) and not a_set):
+		apart = kind == MOVE and a_set and not r["to"] and use_of(r["from"]) in PLACES  # taken apart where it stands; the rows after it move its parts
+		if not (apart or allowed(r["from"], r["to"])) or (kind in (OFF, SOLD) and not a_set):
 			out.append(f"{name}: not possible from {r['from'] or 'nowhere'} to {r['to'] or 'nowhere'}.")
 			continue
 		there, here = ((states or {}).get(location_of(p)) for p in (r["to"], r["from"]))
@@ -590,7 +591,7 @@ def change_problems(kind, rows, have, sets, made_of, names, states=None, recs=No
 			if here < r["pieces"]:
 				out.append(f"{name}: {here} in {r['from']}, {r['pieces']} asked.")
 				continue
-		if kind not in (OFF, SOLD):
+		if kind not in (OFF, SOLD) and not apart:
 			loose = unbound(have, sets, made_of)  # parts of other products in this place are not free
 			for i, q in pieces_of(r["made"]).items():
 				free = (have if a_set and use_of(r["from"]) != NEW_ARRIVALS else loose)[(i, r["from"])]

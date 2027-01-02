@@ -39,15 +39,15 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 	const make_name = (r, m) => (r.modular ? section(m, m.section) : title(m));
 	const needs = (r, m) => (Object.keys(m.needs).length > 1 ? `<small>${Object.entries(m.needs).map(([i, q]) => `${q} &times; ${part_name(r, m, i)}`).join("<br>")}</small>` : "");
 	const check = (m) => (m.check.length ? `<small class="as-note">Please check: by the product records these parts do not belong here: ${m.check.map(esc).join(", ")}</small>` : "");
-	const missing = (p) => (p.missing ? `${p.have > 1 && p.left > 1 ? "each " : ""}${p.of - p.missing.length} of ${p.of} parts &middot; missing: ${p.missing.map(esc).join(", ")}` : "");
+	const missing = (p) => (p.missing ? ` &middot; missing: ${p.missing.map(esc).join(", ")}` : "");
 
 	// under the name: what it is made of, or which products and single parts are in this line
 	const status = (r) => {
 		const spare = r.parts.filter((p) => p.left && !fixed(r, p)), one = !r.modular && r.makes.length === 1 && !spare.length;
-		if (one) return Object.keys(r.makes[0].needs).length > 1 ? `<small class="as-under">${sum(Object.values(r.makes[0].needs))} of ${sum(Object.values(r.makes[0].needs))} parts</small>` : r.fits.length ? `<small class="as-under">Accessory &middot; Fits: ${esc(r.fits.slice(0, 4).join(", "))}${r.fits.length > 4 ? ` and ${r.fits.length - 4} more` : ""}</small>` : "";
-		if (!r.makes.length && r.parts.length === 1) return `<small class="as-under">${missing(r.parts[0]) || "Single part"}</small>`;
-		const made = r.makes.map((m, n) => `${r.modular && new_type(r.makes, n) ? `<small class="as-under as-type">${new_type(r.makes, n)}</small>` : ""}${m.pieces ? `<small class="as-under">${m.pieces} &times; ${make_name(r, m)}</small>` : ""}`).join("");
-		return made + spare.map((p) => `<small class="as-under">${p.left} &times; ${title(p)} &middot; ${missing(p) || "single part"}</small>`).join("");
+		if (one) return Object.keys(r.makes[0].needs).length > 1 ? `<small class="as-under"><b>Complete</b> &middot; ${sum(Object.values(r.makes[0].needs))} of ${sum(Object.values(r.makes[0].needs))} parts</small>` : r.fits.length ? `<small class="as-under"><b>Accessory</b> &middot; Fits: ${esc(r.fits.slice(0, 4).join(", "))}${r.fits.length > 4 ? ` and ${r.fits.length - 4} more` : ""}</small>` : "";
+		if (!r.makes.length && r.parts.length === 1) return `<small class="as-under"><b>Part</b>${r.modular ? ` &middot; ${title(r.parts[0])}` : ""}${missing(r.parts[0])}</small>`;
+		const made = r.makes.map((m, n) => `${r.modular && new_type(r.makes, n) ? `<small class="as-under as-type">${new_type(r.makes, n)}</small>` : ""}${m.pieces ? `<small class="as-under">${Object.keys(m.needs).length > 1 ? "<b>Complete</b> " : ""}${m.pieces} &times; ${make_name(r, m)}</small>` : ""}`).join("");
+		return made + spare.map((p) => `<small class="as-under"><b>Part</b> ${p.left} &times; ${title(p)}${missing(p)}</small>`).join("");
 	};
 
 	const table = (r) => {
@@ -55,7 +55,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		const cells = (row) => data.places.map((p) => `<td><input type="number" min="0" id="${esc(`${k}|${row.key}|${p}`)}" data-split="${esc(k)}" data-row="${esc(row.key)}" data-at="${esc(p)}" value="${esc(typed(r, row.key)[p] || "")}" placeholder="0" aria-label="${esc(use(p))}"></td>`).join("");
 		const line = (row, name, more) => `<tr><td>${name}${more}</td>${cells(row)}<td>${count(r, row)}<small>up to ${fits(row)}</small></td></tr>`;
 		const made = made_row(r).map((row) => line(row, `<b>${Object.keys(row.needs).length > 1 ? "Complete: " : ""}</b>${make_name(r, row.make)}`, needs(r, row.make) + check(row.make))).join("");
-		const single = part_row(r).map((row) => line(row, title(row.part), `<small>Kept as a single part &middot; ${row.part.have} here</small>`)).join("");
+		const single = part_row(r).map((row) => line(row, `<b>Part:</b> ${title(row.part)}`, `<small>${row.part.have} here</small>`)).join("");
 		const open = r.parts.filter((p) => rest[p.id] > 0).map((p) => `${rest[p.id]} &times; ${esc(p.name)}${p.colour ? ` (${esc(p.colour)})` : ""}`);
 		return `<div class="as-x"><table><thead><tr><th>How many, and where</th>${data.places.map((p) => `<th>${location(p) ? `${esc(location(p))}<br>` : ""}${esc(use(p))}</th>`).join("")}<th>Pieces</th></tr></thead><tbody>${made}${single}</tbody></table></div><p class="as-m">Left to place: ${open.length ? open.join(", ") : "nothing"}</p>`;
 	};

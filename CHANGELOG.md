@@ -10,12 +10,13 @@ modules use live in a shared module. One version number for the whole app (the G
 - **New arrivals**: goods of the booked bills, in lines of products under our selling name. Every line has one button, **Place**: complete goods, products with parts, sections, single parts
   and accessories alike. **Split** opens a table: how many complete, how many of each part as a single part, and where. Products that share parts (chairs with the same seats and legs) stand
   in one line and draw on the same parts; the page shows how many can still be made and refuses more than arrived. What is not placed stays. A missing part is named.
-- **Inventory**: what we can sell, one line per product and colour, by location, brand, division, category, type and range; **Move** (to one place, or Split over several; a modular range moves its sections together in one table) and **Change**, parts with their codes. Cost, GST and
+- **Inventory**: what we can sell, one line per product and colour, by location, brand, division, category, type and range; **Move** (to one place, or Split over several, where a product with parts can also send single parts elsewhere; a modular range moves its sections together in one table) and **Change**, parts with their codes. Cost, GST and
   purchase history only for the owner and accounts; they do not leave the server for anyone else. Samples are not for sale. Single parts and accessories stand in a group of their own.
 - **Change**: one choice per part, the main part included, of what fits and lies in the same place. It swaps doors or a backrest (the name follows), fits or removes an accessory, makes a product
   from single parts, or takes one apart (None). What a product no longer holds is a single part in the same place. Cost and count by code stay as they are.
 - **Three kinds, as on the quotation**: a fixed product is one code; a product with parts holds its codes; of a modular range Inventory shows one line, in it its sections, in them
   their codes. How sections stand together is decided on the quotation only. The sections stand under their own category (Wardrobes, Dressers, ...) and say Main or Add-on.
+- Every line says what it is: **Complete** (or Complete section), **Part** with what it misses, or **Accessory**; a complete product also says which of its parts lie alone.
 - **Make complete** on a single part that misses others: its parts come from any place of the location, New arrivals too, and the product or section stands where the person says; one change,
   one approval.
 - **Accessories** keep a line of their own ("Fits: ...") until they are fitted with Change, to any kind, for what fits by the product records. A product sold without its fitted accessory leaves

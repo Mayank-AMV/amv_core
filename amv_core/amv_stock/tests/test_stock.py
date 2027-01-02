@@ -172,6 +172,18 @@ class TestParts(StockTest):
 		stock.change(json.dumps(rules.single(ids[0])), json.dumps(ids), 1, rules.DISPLAY)
 		self.assertEqual(here(), before)
 
+	def test_split_into_parts_while_moving(self):
+		made = made_here()
+		if not made:
+			self.skipTest("no product with parts in New arrivals on this site")
+		ids, here = made["sections"][0], lambda place: {x["key"]: x["places"][place]["qty"] for x in stock.inventory()["lines"] if place in x["places"]}
+		before, at = here(rules.DISPLAY), here(rules.SAMPLES[1]).get(ids[0], 0)
+		done = stock.move(json.dumps([{"made": made, "pieces": 1, "from": rules.DISPLAY, "to": ""}, {"made": rules.single(ids[0]), "pieces": 1, "from": rules.DISPLAY, "to": rules.SAMPLES[1]}]))
+		self.assertEqual((here(rules.DISPLAY).get(rules.key_of(made), 0), here(rules.SAMPLES[1])[ids[0]]), (before[rules.key_of(made)] - 1, at + 1))
+		self.assertEqual([(x["apart"], x["part"]) for x in stock.change_view(done["name"])["lines"]], [(1, 0), (0, 1)])
+		frappe.get_doc(changes.CHANGE, done["name"]).cancel()
+		self.assertEqual(here(rules.DISPLAY), before)
+
 	def test_made_complete_from_parts_in_two_places(self):
 		made = made_here()
 		if not made:

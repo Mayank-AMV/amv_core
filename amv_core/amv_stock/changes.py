@@ -147,7 +147,7 @@ def prepare(doc):
 			frappe.throw(f"Row {row.idx}: {e}", title="Stock")
 		said = rules.describe(made, recs)
 		row.update({"made": json.dumps(made, sort_keys=True), "line_key": rules.key_of(made), "product_name": said["name"][:140], "colour": said["colour"][:140]})
-	doc.title = f"{doc.kind} · {sum(cint(r.pieces) for r in doc.rows if not (r.from_place if doc.kind == rules.MADE else doc.kind == rules.CHANGED and not r.to_place))} pieces"
+	doc.title = f"{doc.kind} · {sum(cint(r.pieces) for r in doc.rows if not (r.from_place if doc.kind == rules.MADE else doc.kind in (rules.CHANGED, rules.MOVE) and not r.to_place))} pieces"
 	if doc.docstatus < 2:
 		check(doc, recs)
 
@@ -197,8 +197,8 @@ def book(doc):
 	moved = {}
 	recs = products_of(ids={i for r in doc.rows for i in rules.pieces_of(json.loads(r.made))})
 	for row in doc.rows:
-		if not row.from_place or row.from_place == row.to_place:
-			continue  # Make complete: the product itself, and a part that lies there already
+		if not row.from_place or not row.to_place or row.from_place == row.to_place:
+			continue  # Make complete: the product itself, and a part that lies there already; Move: a product taken apart, its parts have rows of their own
 		for i, each in rules.pieces_of(json.loads(row.made)).items():
 			key = (recs[i]["item"], row.from_place, row.to_place)
 			moved[key] = moved.get(key, 0) + each * row.pieces
