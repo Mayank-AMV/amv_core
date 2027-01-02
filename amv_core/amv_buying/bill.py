@@ -290,9 +290,13 @@ def bill_view(name):
 	draft = not doc.docstatus
 	may_decide = "System Manager" in frappe.get_roles() and not by_ai()
 	shown = view(doc.as_dict(), [r.as_dict() for r in doc.items], sum(flt(a.unallocated_amount) for a in advances), older, _hsn_changes(doc) if draft else (),
-	             _other_terms(doc) if draft else (), [a.paid_to for a in advances if flt(a.unallocated_amount)], [] if draft else _paid_by(doc))
+	             _other_terms(doc) if draft else (), [a.paid_to for a in advances if flt(a.unallocated_amount)], [] if draft else _paid_by(doc), _colours(doc))
 	return {**shown, "may_decide": may_decide, "modified": str(doc.modified),
 	        "pay": _pay_choices(doc.company) if may_decide and doc.docstatus < 2 and shown["foot"]["total"] and (draft or shown["foot"]["to_pay"] > 0) else None}
+
+
+def _colours(doc):
+	return dict(frappe.get_all("Item", filters={"name": ("in", [r.item_code for r in doc.items])}, fields=["name", "lantav_colour"], as_list=True, limit_page_length=0))
 
 
 def _advances(doc):

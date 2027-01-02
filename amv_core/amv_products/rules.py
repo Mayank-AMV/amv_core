@@ -199,11 +199,13 @@ def _different(current, new, keys):
 
 
 def plan_product(current, new, used):
-	"""What the PIM changes on a known product: (changes, flags). `used` = its item stands on a document (called only if needed)."""
+	"""What the PIM changes on a known product: (changes, flags). `used` = its item stands on a document (called only if needed).
+	Type and name always follow: a document keeps its own copy of the name, a bill also the supplier's name (owner 2 Jan 2027). Code and brand are kept."""
 	changes, flags = _different(current, new, PLACE), []
 	identity = _different(current, new, IDENTITY)
-	if "item_group" in identity:
-		changes["item_group"] = identity.pop("item_group")
+	for key in ("item_group", "item_name"):
+		if key in identity:
+			changes[key] = identity.pop(key)
 	if "item_code" in identity and current.get("item_code") == current.get("lantav_id"):
 		changes["item_code"] = identity.pop("item_code")  # our own number was only standing in for the brand's code (on quotations at most)
 	if identity and used():

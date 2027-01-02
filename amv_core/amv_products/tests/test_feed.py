@@ -134,20 +134,21 @@ class TestFromThePim(ProductTest):
 		take(line())
 		self.assertRaises(FeedError, take, line(lantav_id=ID + "-2"))
 
-	def test_name_of_an_item_on_a_document_is_kept(self):
+	def test_our_name_follows_and_a_document_keeps_its_copy(self):
 		self.approved()
 		take(line(item_name="ZZ AMV second name"))
 		self.assertEqual(self.value("item_name"), "ZZ AMV second name")
 		self.assertFalse(is_used(CODE))
 		row = frappe.new_doc("Quotation Item")
-		row.update({"parent": "ZZ-AMVTEST", "parenttype": "Quotation", "parentfield": "items", "item_code": CODE})
+		row.update({"parent": "ZZ-AMVTEST", "parenttype": "Quotation", "parentfield": "items", "item_code": CODE, "item_name": "ZZ AMV second name"})
 		row.db_insert()
 		self.assertTrue(is_used(CODE))
 		r = take(line(item_name="ZZ AMV third name", lantav_colour="Blue"))
-		self.assertEqual((r["changes"], len(r["flags"])), (["lantav_colour"], 1))
-		self.assertEqual((self.value("item_name"), self.product("item_name")), ("ZZ AMV second name",) * 2)
+		self.assertEqual((r["changes"], len(r["flags"])), (["item_name", "lantav_colour"], 0))
+		self.assertEqual((self.value("item_name"), self.product("item_name")), ("ZZ AMV third name",) * 2)
+		self.assertEqual(frappe.db.get_value("Quotation Item", row.name, "item_name"), "ZZ AMV second name")
 		self.assertEqual(self.value("lantav_colour"), "Blue")
-		r = take(line(item_name="ZZ AMV second name", lantav_colour="Blue", item_group="ZZ AMV other group", lantav_range="ZZ range"))  # the type and the range still follow
+		r = take(line(item_name="ZZ AMV third name", lantav_colour="Blue", item_group="ZZ AMV other group", lantav_range="ZZ range"))  # the type and the range still follow
 		self.assertEqual((r["changes"], r["flags"]), (["item_group", "lantav_range"], []))
 		self.assertEqual((self.value("item_group"), self.value("lantav_range"), self.product("lantav_range")), ("ZZ AMV other group", "ZZ range", "ZZ range"))
 

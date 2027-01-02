@@ -7,11 +7,12 @@ from amv_core.amv_buying.bill_rules import GST, WAITING, dec, inr, paisa, percen
 NO_PDF = "PDF missing: no approval"
 
 
-def line_view(row):
+def line_view(row, colour=""):
+	"""item = our own name, its colour below it; bill_name = what the supplier calls it on this bill, seen in Buying only (owner 2 Jan 2027)."""
 	tax = sum(dec(row.get(f"lantav_bill_{t}")) for t in GST)
 	qty = dec(row["qty"])
 	return {
-		"item": row["item_name"], "code": row["item_code"], "hsn": row.get("lantav_bill_hsn") or "", "order": row.get("lantav_order_no") or "",
+		"item": row["item_name"].removesuffix(f" ({colour})"), "colour": colour or "", "bill_name": row.get("lantav_bill_words") or "", "code": row["item_code"], "hsn": row.get("lantav_bill_hsn") or "", "order": row.get("lantav_order_no") or "",
 		"packets": int(row.get("lantav_packets") or 0), "packet_codes": (row.get("lantav_packet_codes") or "").split(),
 		"role": row.get("lantav_role") or "", "belongs": row.get("lantav_belongs") or "",
 		"mrp": float(row.get("lantav_mrp") or 0), "cpl": float(row.get("lantav_cpl") or 0),
@@ -75,10 +76,10 @@ def effects(pieces, cost, taxes, total, paid, before, dues, hsn_changes, book):
 	return [g for g in groups if g[1]]
 
 
-def view(bill, rows, free=0, older=0, hsn_changes=(), notes=(), advance_accounts=(), paid_by=()):
+def view(bill, rows, free=0, older=0, hsn_changes=(), notes=(), advance_accounts=(), paid_by=(), colours=None):
 	"""bill and rows: the fields of the record. free = what is left of the advances; hsn_changes = [(item, HSN now, HSN on the bill)]; notes = more to look at;
-	advance_accounts = where the advances stand; paid_by = the payments after the approval: [{"name", "account", "amount"}]."""
-	lines = [line_view(r) for r in rows]
+	advance_accounts = where the advances stand; paid_by = the payments after the approval: [{"name", "account", "amount"}]; colours = {item code: its colour}."""
+	lines = [line_view(r, (colours or {}).get(r["item_code"]) or "") for r in rows]
 	draft = not bill.get("docstatus")
 	total = bill["lantav_bill_total"]
 	from_advance = bool(bill.get("allocate_advances_automatically", 1))

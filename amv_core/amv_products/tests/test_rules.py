@@ -109,25 +109,25 @@ class TestPlanProduct(UnitTestCase):
 		self.assertEqual(plan_product(known(), PIM, asked), ({}, []))
 		self.assertEqual(plan_product(known(), {**PIM, "lantav_colour": "Blue"}, asked), ({"lantav_colour": "Blue"}, []))
 
-	def test_identity_only_while_unused(self):
+	def test_code_and_brand_only_while_unused(self):
 		new = {**PIM, "item_name": "New name", "item_code": "NEW", "lantav_colour": "Blue"}
 		self.assertEqual(plan_product(known(), new, lambda: False)[0], {"item_name": "New name", "item_code": "NEW", "lantav_colour": "Blue"})
 		changes, flags = plan_product(known(), new, lambda: True)
-		self.assertEqual((changes, len(flags)), ({"lantav_colour": "Blue"}, 2))
+		self.assertEqual((changes, len(flags)), ({"item_name": "New name", "lantav_colour": "Blue"}, 1))
 
-	def test_type_and_range_always_follow_the_pim(self):
-		"""owner 1 Jan 2027: they sort the products, also one that is on a document"""
+	def test_type_range_and_name_always_follow_the_pim(self):
+		"""owner 1 and 2 Jan 2027: our own names, also for a product that is on a document"""
 		new = {**PIM, "item_group": "Stools", "lantav_range": "Cinq", "item_name": "New name"}
 		changes, flags = plan_product(known(), new, lambda: True)
-		self.assertEqual((changes, len(flags)), ({"item_group": "Stools", "lantav_range": "Cinq"}, 1))
+		self.assertEqual((changes, len(flags)), ({"item_group": "Stools", "lantav_range": "Cinq", "item_name": "New name"}, 0))
 		self.assertEqual(plan_product(known(), {**PIM, "item_group": "Stools"}, lambda: self.fail("not asked for a type"))[0], {"item_group": "Stools"})
 
 	def test_our_own_number_gives_way_to_the_code(self):
-		"""also when the product stands on a quotation already; its name is still kept"""
+		"""also when the product stands on a quotation already"""
 		current = {**known(), "item_code": PIM["lantav_id"]}
 		self.assertEqual(plan_product(current, PIM, lambda: True), ({"item_code": "MAKER-CODE-1"}, []))
 		changes, flags = plan_product(current, {**PIM, "item_name": "New name"}, lambda: True)
-		self.assertEqual((changes, len(flags)), ({"item_code": "MAKER-CODE-1"}, 1))
+		self.assertEqual((changes, len(flags)), ({"item_code": "MAKER-CODE-1", "item_name": "New name"}, 0))
 
 
 class TestPlanFacts(UnitTestCase):

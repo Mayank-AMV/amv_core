@@ -196,7 +196,7 @@ def _code_is_free(code, lantav_id, own_item=None):
 
 
 def _correct_item(name, changes):
-	"""What plan_product allowed: name, code and brand only for an item on no document, the type always."""
+	"""What plan_product allowed: code and brand only for an item on no document, name and type always."""
 	item = frappe.get_doc("Item", name)
 	values = {k: changes[k] for k in IDENTITY if k in changes and k != "item_code"}
 	if values:

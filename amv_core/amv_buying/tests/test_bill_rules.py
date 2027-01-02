@@ -106,6 +106,12 @@ class TestApproval(unittest.TestCase):
 
 
 class TestView(unittest.TestCase):
+	def test_our_name_and_the_suppliers_name_stand_apart(self):
+		x = view(bill(), [row(item_name="Chair, seat (Toffee)", item_code="C1", lantav_bill_words="CHR Seat Tofe")], colours={"C1": "Toffee"})["lines"][0]
+		self.assertEqual((x["item"], x["colour"], x["bill_name"]), ("Chair, seat", "Toffee", "CHR Seat Tofe"))
+		x = view(bill(), [row(item_name="Mirror (bought separately)")])["lines"][0]
+		self.assertEqual((x["item"], x["colour"], x["bill_name"]), ("Mirror (bought separately)", "", ""))
+
 	def test_oldest_bill_is_paid_first(self):
 		self.assertEqual(advance(300, 1000, 400), (300, 0, 300))
 		self.assertEqual(advance(300, 1000, 900), (100, 200, 0))

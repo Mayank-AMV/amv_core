@@ -34,7 +34,7 @@ modules use live in a shared module. One version number for the whole app (the G
   a product's name. It is a filter in Inventory and on ERPNext's lists, and a step in "Add a product" when there is a range to choose; a range can be chosen first.
 - **Modular ranges**: a range can be marked Modular in the list of ranges (Kreation X3, Kreation X2). Its modular products join each other on a quotation and arrive as one, though each
   stands under its own category: the Kreation X3 dresser under Dressers joins the Kreation X3 wardrobe, not Kreation X2. Under a chosen section stands where it may be placed.
-- The type (ERPNext's item group) now always follows the PIM, also for an item that stands on a document; code, name and brand are still kept there.
+- The type (ERPNext's item group) and our name now always follow the PIM, also for an item that stands on a document: the document keeps the name it was made with. Code and brand are still kept there.
 
 ### Printed quotation
 - Print format **Lantav Quotation** (print, PDF, email): one row per product with its picture, the brand's logo and division, rate,
@@ -92,7 +92,9 @@ modules use live in a shared module. One version number for the whole app (the G
   price list since; the print says Version 2, 3 and so on. Not possible once an order was made from it.
 
 ### Module AMV Buying (new): a supplier's bill on ERPNext's own Purchase Invoice
-- The bill stands on the form as one page: item, product, MRP, CPL, dealer price, the three discounts, cost, GST and total of each line; packages with their codes; the original PDF.
+- **Our name and the name on the bill**: the item stands with our own name and colour; the column **Name on bill** holds what the supplier calls it and can also be typed by hand. It is seen in
+  Buying only; Stock, Selling and the printed quotation show our name.
+- The bill stands on the form as one page: item, name on bill, product, MRP, CPL, dealer price, the three discounts, cost, GST and total of each line; packages with their codes; the original PDF.
 - Under the lines stand Stock (items, packages), the price block (CPL, discount, cost, GST, total) and Payment; the effect of an approval is grouped: Accounting, Stock, GST, Total, Payment, Product, with the names of the accounts the bill is booked to, and the supplier beside advances and creditors. The words are kept to the minimum.
 - Payment on the bill: one table with the advance (available, used, left), Pay now (mode, cash or bank account, amount, number, date) and the rest as credit; together they are the bill total. Approve books the bill and the payment (ERPNext's own Payment Entry) in one step, both or neither; a booked bill still open can be paid on its page. Only the owner can, never the AI. "Choose" opens ERPNext's own table of advances, to pick payment entry and amount by hand. Payment terms and due dates are ERPNext's own (supplier, order or bill); terms other than the supplier's usual ones are shown.
   ERPNext's own fields are folded away below it and open with one click.
