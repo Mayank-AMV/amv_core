@@ -69,6 +69,16 @@ class TestOwner(StockTest):
 		self.assertEqual({p: v["qty"] for p, v in line["places"].items()}, {rules.WAREHOUSE: 1, rules.DISPLAY: 1, rules.SAMPLES[0]: 1})
 		self.assertEqual((round(sum(v["cost"] for v in line["places"].values()), 2), round(sum(v["gst"] for v in line["places"].values()), 2), line["mrp"]), (251.10, 45.20, 118))
 
+	def test_a_sample_goes_and_comes_back(self):
+		stock.place(json.dumps([{"made": MADE, "to": rules.WAREHOUSE, "pieces": 3}]))
+		page, sample = stock.move_view(json.dumps([MADE])), rules.SAMPLES[1]
+		self.assertEqual((page["places"], page["every"], page["unpriced"]), (list(rules.FOR_SALE), list(rules.PLACES), []))
+		one = lambda at: json.dumps([{"made": MADE, "at": at}])
+		stock.arrange(one({rules.WAREHOUSE: 3}), one({rules.WAREHOUSE: 2, sample: 1}))
+		self.assertEqual((self.count(rules.WAREHOUSE), self.count(sample), stock.move_view(json.dumps([MADE]))["places"]), (2, 1, list(rules.PLACES)))
+		stock.arrange(one({rules.WAREHOUSE: 2, sample: 1}), one({rules.WAREHOUSE: 3}))
+		self.assertEqual((self.count(rules.WAREHOUSE), self.count(sample)), (3, 0))
+
 	def test_not_more_than_there_is(self):
 		self.refused("only 3", stock.place, json.dumps([{"made": MADE, "to": rules.DISPLAY, "pieces": 4}]))
 		self.refused("not possible", stock.place, json.dumps([{"made": MADE, "to": "Shop", "pieces": 1}]))
@@ -82,8 +92,10 @@ class TestOwner(StockTest):
 		self.assertEqual((self.count(rules.NEW_ARRIVALS), self.count(rules.DISPLAY)), (3, 0))
 
 	def test_cost_is_hidden_from_sales(self):
-		stock.place(json.dumps([{"made": MADE, "to": rules.DISPLAY, "pieces": 3}]))
-		lines = json.dumps(stock.page_of(stock.inventory()["lines"], [], False, [], False))
+		stock.place(json.dumps([{"made": MADE, "to": rules.DISPLAY, "pieces": 2}]))
+		page = stock.inventory()
+		self.assertEqual(self.mine(page["unassigned"])["places"][rules.NEW_ARRIVALS]["qty"], 1)
+		lines = json.dumps(stock.page_of(page["lines"], [], False, page["unassigned"], False))
 		self.assertNotIn('"cost"', lines)
 		self.assertNotIn('"gst"', lines)
 
