@@ -14,6 +14,7 @@ window.amv_bill_page = (() => {
 		.amv-bill { --ink: #1c1c1c; --grey: #6f6f6f; --line: #e7e5e1; --soft: #f6f5f2; --todo: #8a5300; background: #fff; color: var(--ink); font-size: 14px; line-height: 1.45;
 			font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 10px; padding: 26px 28px; container-type: inline-size; }
 		.amv-bill h3 { font-size: 20px; font-weight: 600; margin: 0 0 18px; color: var(--ink); }
+		.amv-bill .pdf { font-size: 13px; font-weight: 400; margin-left: 14px; }
 		.amv-bill .l { display: block; font-size: 11.5px; color: var(--grey); font-weight: 400; }
 		.amv-bill .facts { display: flex; flex-wrap: wrap; gap: 14px 30px; margin: 0 0 24px; }
 		.amv-bill a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
@@ -171,12 +172,12 @@ window.amv_bill_page = (() => {
 	const html = (v, state = {}) => {
 		const f = v.foot;
 		const half = f.taxes.length && f.gst_rate ? ` ${percent(f.gst_rate / f.taxes.length)}` : "";
-		const pdf = v.pdf ? `<a href="${esc(encodeURI(v.pdf))}" target="_blank" rel="noopener">Open PDF</a>` : `<span class="todo">Missing</span>`;
+		const pdf = v.pdf ? `<a href="${esc(encodeURI(v.pdf))}" target="_blank" rel="noopener">Open PDF</a>` : `<span class="todo">PDF missing</span>`;
 		const received = v.draft ? `<input type="date" class="received" value="${esc(v.received_on)}" min="${esc(v.bill_date)}" aria-label="Date received">` : day(v.received_on);
 		return `<style>${STYLE}</style><div class="amv-bill">
-			<h3>${esc(v.bill_no)}</h3>
+			<h3>${esc(v.bill_no)}<span class="pdf">${pdf}</span></h3>
 			${v.sent_back ? `<p class="todo">Sent back: ${esc(v.sent_back)}</p>` : ""}
-			<div class="facts">${fact("Supplier", esc(v.supplier))}${fact("Bill date", day(v.bill_date))}${fact("Order", v.orders.map(esc).join(", ") || none)}${fact("Bill", pdf)}
+			<div class="facts">${fact("Supplier", esc(v.supplier))}${fact("Bill date", day(v.bill_date))}${fact("Order", v.orders.map(esc).join(", ") || none)}
 				${fact("IRN", v.irn ? `<span title="${esc(v.irn)}">${esc(v.irn.slice(0, 12))}…</span>` : none)}${fact("Received", received)}</div>
 			<div class="wide"><table class="lines"><thead><tr><th>Item</th><th>Item name on bill</th><th>Product / part of</th><th>MRP</th><th>CPL</th><th>Dealer<br>price</th>
 				<th>Discount</th><th>Qty</th><th>Packages</th><th>Cost</th><th>GST</th><th>Total</th></tr></thead><tbody>${v.lines.map(line).join("")}</tbody></table></div>
