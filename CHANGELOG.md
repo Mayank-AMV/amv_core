@@ -7,19 +7,22 @@ modules use live in a shared module. One version number for the whole app (the G
 
 ### Stock (module AMV Stock, no icon of its own)
 - Three lines in ERPNext's own Stock menu: **Stock Approvals**, **New arrivals**, **Inventory**.
-- **New arrivals**: goods of the booked bills. Parts that go together are offered as a product under our selling name (Make), complete goods are placed (one by one or all
-  together), a part that fits several products is assigned, and what still waits for parts says which. Several pieces can be split over the locations.
-- **Inventory**: what we can sell, one line per product and colour, by location, brand, division, category, type and range; Move, Undo product, parts with their codes. Cost, GST and
-  purchase history only for the owner and accounts; they do not leave the server for anyone else. Samples are not for sale.
+- **New arrivals**: goods of the booked bills, in lines of products under our selling name. Every line has one button, **Place**: complete goods, products with parts, sections, single parts
+  and accessories alike. **Split** opens a table: how many complete, how many of each part as a single part, and where. Products that share parts (chairs with the same seats and legs) stand
+  in one line and draw on the same parts; the page shows how many can still be made and refuses more than arrived. What is not placed stays. A missing part is named.
+- **Inventory**: what we can sell, one line per product and colour, by location, brand, division, category, type and range; **Move** and **Change**, parts with their codes. Cost, GST and
+  purchase history only for the owner and accounts; they do not leave the server for anyone else. Samples are not for sale. Single parts and accessories stand in a group of their own.
+- **Change**: one choice per part, the main part included, of what fits and lies in the same place. It swaps doors or a backrest (the name follows), fits or removes an accessory, makes a product
+  from single parts, or takes one apart (None). What a product no longer holds is a single part in the same place. Cost and count by code stay as they are.
 - **Three kinds, as on the quotation**: a fixed product is one code; a product with parts holds its codes; of a modular range Inventory shows one line, in it its sections, in them
   their codes. How sections stand together is decided on the quotation only. The sections stand under their own category (Wardrobes, Dressers, ...) and say Main or Add-on.
-- **Accessories** keep a line of their own ("Fits: ...") until they are fitted. Add accessory and Remove accessory work on every kind, for what fits by the product records and lies
-  in the same place. A product sold without its fitted accessory leaves the accessory behind as its own line.
+- **Accessories** keep a line of their own ("Fits: ...") until they are fitted with Change, to any kind, for what fits by the product records. A product sold without its fitted accessory leaves
+  the accessory behind as its own line.
 - A **location** is an address: a group warehouse of ERPNext, the first one Karnal 118/4. What goods lie there for is the Warehouse Type of the warehouses in it: New arrivals,
   Warehouse, Display, Display sample, R&D sample. They are made for every company; the place New arrivals moves into the location with its goods. A second location is added in
   ERPNext; the pages then offer the choice. Goods move between locations of one state only.
 - **Deliveries**: a product made from parts leaves Inventory with its Delivery Note (or Sales Invoice that updates stock), and comes back when that is cancelled.
-- New record **AMV Stock Change**: every arrival, move and undone product. Once approved it books ERPNext's own Stock Entry; ERPNext goes on counting and costing by code.
+- New record **AMV Stock Change**: every arrival, move and change of parts. Once approved it books ERPNext's own Stock Entry; ERPNext goes on counting and costing by code.
   The AI only prepares one; the owner sees now and after, and approves or sends back.
 
 ### Range

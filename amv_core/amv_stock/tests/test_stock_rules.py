@@ -31,66 +31,79 @@ RECS = {r["id"]: r for r in (
 )}
 
 
-def found(free, **more):
-	return {(r["kind"], r["name"]): r for r in rules.suggest(free, RECS, **more)}
+def found(free, recs=RECS, **more):
+	return {r["name"]: r for r in rules.suggest(free, recs, **more)}
+
+
+def made_in(line):
+	return [(m["name"], m["pieces"]) for m in line["makes"]]
+
+
+def left_in(line):
+	return {p["id"]: p["left"] for p in line["parts"] if p["left"]}
 
 
 class TestArrivals(unittest.TestCase):
 	def test_every_piece_stands_there_once(self):
-		free = {"bench": 2, "back-a": 2, "back-b": 1, "seat-r": 2, "seat-g": 1, "legs": 3, "swivel": 2}
-		rows = rules.suggest(free, RECS)
-		self.assertEqual(sum((Counter({i: q * r["pieces"] for i, q in rules.pieces_of(r["made"]).items()}) for r in rows), Counter()), Counter(free))
+		for free in ({"bench": 2, "back-a": 2, "back-b": 1, "seat-r": 2, "seat-g": 1, "legs": 3, "swivel": 2}, {"back-a": 3, "back-b": 2, "seat-r": 2, "legs": 1, "tray": 1, "mirror": 2},
+		             {"body-1": 2, "body-2": 1, "door-1": 1, "door-x": 1, "tray": 1}):
+			rows = rules.suggest(free, RECS)
+			proposed = Counter()
+			for r in rows:
+				for m in r["makes"]:
+					proposed.update({i: q * m["pieces"] for i, q in m["needs"].items()})
+				proposed.update(left_in(r))
+			self.assertEqual(proposed, Counter(free))
+			self.assertEqual(sum((Counter({p["id"]: p["have"] for p in r["parts"]}) for r in rows), Counter()), Counter(free))
 
 	def test_parts_become_products_by_colour(self):
 		rows = found({"back-a": 2, "back-b": 1, "seat-r": 2, "seat-g": 1, "legs": 3})
-		self.assertEqual((rows[("make", "Ana chair")]["pieces"], rows[("make", "Ana chair")]["made"]["sections"]), (2, [["back-a", "seat-r", "legs"]]))
-		self.assertEqual(rows[("make", "Bea chair")]["made"]["sections"], [["back-b", "seat-g", "legs"]])
+		self.assertEqual({n: (r["pieces"], r["whole"], r["makes"][0]["made"]["sections"]) for n, r in rows.items()},
+		                 {"Ana chair": (2, 1, [["back-a", "seat-r", "legs"]]), "Bea chair": (1, 1, [["back-b", "seat-g", "legs"]])})
 
-	def test_a_part_for_several_products_is_asked_then_given(self):
-		free = {"back-a": 2, "back-b": 1, "seat-r": 2, "seat-g": 1, "legs": 3, "swivel": 1}
-		self.assertEqual({c["id"] for c in found(free)[("assign", "Swivel")]["choices"]}, {"back-a", "back-b"})
-		rows = found(free, prefer={"back-a": ["swivel"]})
-		self.assertEqual((rows[("make", "Ana chair with swivel")]["pieces"], rows[("make", "Ana chair")]["pieces"]), (1, 1))
-		self.assertEqual(rows[("make", "Ana chair with swivel")]["added"], [{"id": "swivel", "name": "Swivel", "main": "back-a"}])
-		self.assertNotIn(("assign", "Swivel"), rows)
+	def test_products_that_share_parts_stand_in_one_line(self):
+		line = found({"back-a": 2, "back-b": 1, "seat-r": 2, "legs": 2, "bench": 1})["Chairs"]
+		self.assertEqual((made_in(line), left_in(line), line["whole"]), ([("Ana chair", 2), ("Bea chair", 0)], {"back-b": 1}, 0))  # a person may make Bea instead
+		self.assertEqual({p["id"]: (p.get("of"), p.get("missing")) for p in line["parts"] if p["left"]}, {"back-b": (3, ["Seat", "Legs"])})
 
 	def test_the_person_may_take_the_other_part(self):
 		free = {"back-a": 1, "seat-r": 1, "seat-g": 1, "legs": 1}
-		self.assertEqual([c["id"] for c in found(free)[("make", "Ana chair")]["choices"]["seat-r"]], ["seat-r", "seat-g"])
-		self.assertEqual(found(free, prefer={"back-a": ["seat-g"]})[("make", "Ana chair")]["made"]["sections"], [["back-a", "seat-g", "legs"]])
+		line = found(free)["Ana chair"]
+		self.assertEqual(([c["id"] for c in line["makes"][0]["choices"]["seat-r"]], left_in(line)), (["seat-r", "seat-g"], {"seat-g": 1}))
+		self.assertEqual(found(free, prefer={"back-a": ["seat-g"]})["Ana chair"]["makes"][0]["made"]["sections"], [["back-a", "seat-g", "legs"]])
 
-	def test_what_is_missing_is_said_both_ways(self):
-		self.assertEqual(found({"back-a": 1, "seat-r": 1})[("wait", "Ana back")]["missing"], ["Legs"])
-		self.assertEqual(found({"legs": 4})[("wait", "Legs")]["missing"], ["Ana", "Bea"])
+	def test_what_is_missing_is_said_and_every_part_can_stand_alone(self):
+		line = found({"back-a": 1, "seat-r": 1})["Ana back"]
+		self.assertEqual((line["makes"], left_in(line), line["parts"][0]["missing"], line["parts"][0]["of"]), ([], {"back-a": 1, "seat-r": 1}, ["Legs"], 3))
+		line = found({"legs": 4})["Legs"]
+		self.assertEqual((line["makes"], left_in(line), line["pieces"], line["whole"]), ([], {"legs": 4}, 4, 0))
 
 	def test_bills_oldest_goods_first(self):
 		lots = {"bench": [{"bill": "1", "order": "", "qty": 1}, {"bill": "2", "order": "", "qty": 1}]}
-		self.assertEqual(found({"bench": 2}, lots=lots)[("ready", "Bench")]["bills"], ["1", "2"])
+		self.assertEqual(found({"bench": 2}, lots=lots)["Bench"]["bills"], ["1", "2"])
 
 	def test_modular_by_range_with_its_sections(self):
-		row = found({"body-1": 1, "body-2": 1, "door-1": 1, "door-2": 1, "tray": 1}, prefer={"body-1": ["tray"]})[("make", "Row")]
-		self.assertEqual((len(row["sections"]), row["colour"], row["check"], row["sure"]), (2, "Oak + Grey doors, White body", [], True))
-		self.assertEqual(row["added"], [{"id": "tray", "name": "Row tray", "main": "body-1"}])
+		rows = found({"body-1": 2, "body-2": 1, "door-1": 2, "door-2": 1, "tray": 1})
+		self.assertEqual([(m["section"], m["section_type"], m["unit"], m["pieces"], m["sure"]) for m in rows["Row"]["makes"]], [("Unit", "Wardrobes", "Main", 2, True), ("Low unit", "Dressers", "Add-on", 1, True)])
+		self.assertEqual((rows["Row"]["pieces"], rows["Row"]["whole"], rows["Row"]["modular"], rows["Row tray"]["fits"]), (3, 1, 1, ["Row"]))
 
 	def test_two_products_of_a_modular_range_arrive_as_one(self):
 		joined = {i: {**r, "brand_range": "Row", "product": "Row Dresser" if i in ("body-2", "door-2") else r["product"],
 			"words": {**r["words"], "modular_range": True, **({"whole": "Row"} if i in ("body-2", "door-2") else {})}} if r["product"] == "Row" else r for i, r in RECS.items()}
-		rows = rules.suggest({"body-1": 1, "body-2": 1, "door-1": 1, "door-2": 1}, joined)
-		self.assertEqual([(r["kind"], r["name"], len(r["sections"])) for r in rows], [("make", "Row", 2)])
+		self.assertEqual({n: len(r["makes"]) for n, r in found({"body-1": 1, "body-2": 1, "door-1": 1, "door-2": 1}, joined).items()}, {"Row": 2})
 
-	def test_an_accessory_looks_for_its_product(self):
-		rows = found({"bench": 2, "mirror": 1, "body-1": 1, "door-1": 1, "tray": 1})
-		self.assertEqual([(rows[k]["accessory"], [c["id"] for c in rows[k]["choices"]]) for k in (("assign", "Bench mirror"), ("assign", "Row tray"))], [(1, ["bench"]), (1, ["body-1"])])
-		rows = found({"bench": 2, "mirror": 1}, prefer={"bench": ["mirror"]})
-		self.assertEqual((rows[("make", "Bench with mirror")]["pieces"], rows[("ready", "Bench")]["pieces"], len(rows)), (1, 1, 2))
-		self.assertEqual([k for k in found({"mirror": 1, "swivel": 1})], [("ready", "Bench mirror"), ("ready", "Swivel")])  # no product here: a line of its own
+	def test_an_accessory_is_a_line_of_its_own(self):
+		rows = found({"bench": 2, "mirror": 1, "swivel": 1, "back-a": 1, "seat-r": 1, "legs": 1})
+		self.assertEqual({n: (r["pieces"], r["whole"], r["fits"]) for n, r in rows.items()},
+		                 {"Bench": (2, 1, []), "Bench mirror": (1, 1, ["Bench (Red)"]), "Ana chair": (1, 1, []), "Swivel": (1, 1, ["Ana", "Bea"])})
 
 	def test_parts_outside_the_records_are_shown_to_check(self):
-		row = found({"body-1": 1, "body-2": 1, "door-1": 1, "door-x": 1})[("make", "Row")]
-		self.assertEqual((row["check"], row["sure"]), (["Row door x"], False))
+		makes = found({"body-1": 1, "body-2": 1, "door-1": 1, "door-x": 1})["Row"]["makes"]
+		self.assertEqual([(m["check"], m["sure"]) for m in makes], [([], True), (["Row door x"], False)])
 
-	def test_a_section_without_its_doors_waits(self):
-		self.assertEqual(found({"body-1": 1, "body-2": 1, "door-1": 1})[("wait", "Row wardrobe (45W)")]["missing"], ["door 2"])
+	def test_a_section_without_its_doors(self):
+		line = found({"body-1": 1, "body-2": 1, "door-1": 1})["Row"]
+		self.assertEqual((len(line["makes"]), left_in(line), [p["missing"] for p in line["parts"] if p.get("missing")], line["whole"]), (1, {"body-2": 1}, [["door 2"]], 0))
 
 
 CHAIR = {"modular": 0, "sections": [["back-a", "seat-r", "legs"]]}
@@ -128,9 +141,8 @@ class TestChanges(unittest.TestCase):
 
 	def test_what_a_change_may_do(self):
 		have, sets = {("back-a", W): 1, ("seat-r", W): 1, ("legs", W): 1, ("bench", W): 1}, {(KEY, W): 1}
-		for kind, r in ((rules.MOVE, row(CHAIR, 1, W, W)), (rules.MOVE, row(CHAIR, 1, W, A)), (rules.UNDO, row(rules.single("bench"), 1, W, A)), (rules.ARRIVAL, row(CHAIR, 1, W, D)), (rules.MOVE, row(CHAIR, 1, W, "Shop"))):
+		for kind, r in ((rules.MOVE, row(CHAIR, 1, W, W)), (rules.MOVE, row(CHAIR, 1, W, A)), (rules.MOVE, row(rules.single("legs"), 1, W, A)), (rules.OFF, row(rules.single("bench"), 1, W, "")), (rules.ARRIVAL, row(CHAIR, 1, W, D)), (rules.MOVE, row(CHAIR, 1, W, "Shop"))):
 			self.assertEqual(len(self.problems(kind, [r], have, sets)), 1, (kind, r))
-		self.assertEqual(self.problems(rules.UNDO, [row(CHAIR, 1, W, A)], have, sets), [])
 		self.assertEqual(self.problems(rules.OFF, [row(CHAIR, 1, W, "")], {}, sets), [])  # its parts are gone: only the list changes
 		self.assertEqual(self.problems(rules.MOVE, [row(CHAIR, 0, W, D)], have, sets), ["Ana chair: how many pieces?"])
 
@@ -142,8 +154,6 @@ class TestChanges(unittest.TestCase):
 		self.assertEqual(ask(rules.MOVE, row(CHAIR, 1, here + W, there + D), Karnal="Haryana", Panipat="Haryana"), [])
 		for states in ({}, {"Karnal": "Haryana", "Panipat": "Delhi"}, {"Karnal": "Haryana"}):
 			self.assertIn("same state", ask(rules.MOVE, row(CHAIR, 1, here + W, there + D), **states)[0])
-		self.assertEqual(ask(rules.UNDO, row(CHAIR, 1, here + W, here + A)), [])
-		self.assertIn("not possible", ask(rules.UNDO, row(CHAIR, 1, here + W, there + A), Karnal="Haryana", Panipat="Haryana")[0])
 		bench = row(rules.single("bench"), 1, here + A, there + W)
 		self.assertEqual(ask(rules.ARRIVAL, bench, Karnal="Haryana", Panipat="Haryana"), [])
 		self.assertEqual(rules.sets_after([row(CHAIR, 1, here + A, here + W), row(CHAIR, 1, here + W, there + D)]), {(KEY, there + D): 1})
@@ -167,31 +177,76 @@ class TestChanges(unittest.TestCase):
 		self.assertEqual(rules.read_made({"sections": CHAIR["sections"]}, RECS), CHAIR)
 
 
-class TestAccessories(unittest.TestCase):
-	def ask(self, kind, old, new, have, sets=None, place=D, n=1):
+class TestParts(unittest.TestCase):
+	"""Inventory, button Change: other parts, an accessory, a product made later, a product taken apart."""
+	one = staticmethod(lambda *ids, modular=0: {"modular": modular, "sections": [list(ids)]})
+
+	def ask(self, old, new, have, sets=None, n=1, recs=RECS):
 		made = {rules.key_of(m): m for m in (old, new)}
-		names = {**{i: r["name"] for i, r in RECS.items()}, **{k: k for k in made}}
-		return rules.change_problems(kind, [{"key": rules.key_of(old), "made": old, "pieces": n, "from": place, "to": ""}, {"key": rules.key_of(new), "made": new, "pieces": n, "from": "", "to": place}], have, sets or {}, made, names, {}, RECS)
+		names = {**{i: r["name"] for i, r in recs.items()}, **{k: k for k in made}}
+		return rules.change_problems(rules.CHANGED, [{"key": rules.key_of(old), "made": old, "pieces": n, "from": D, "to": ""}, {"key": rules.key_of(new), "made": new, "pieces": n, "from": "", "to": D}], have, sets or {}, made, names, {}, recs)
 
 	def test_on_any_kind_of_product(self):
-		one = lambda *ids, modular=0: {"modular": modular, "sections": [list(ids)]}
-		for old, new in ((one("bench"), one("bench", "mirror")), (CHAIR, one("back-a", "seat-r", "legs", "swivel")), (one("body-1", "door-1", modular=1), one("body-1", "door-1", "tray", modular=1))):
-			have, held = {(i, D): 1 for i in rules.pieces_of(new)}, lambda m: {} if rules.is_single(m) else {(rules.key_of(m), D): 1}
-			self.assertEqual(self.ask(rules.FIT, old, new, have, held(old)), [], new)
-			self.assertEqual(self.ask(rules.UNFIT, new, old, have, held(new)), [], new)
-			self.assertEqual(rules.extras_in(new, RECS), new["sections"][0][-1:])
-			self.assertEqual(rules.without(new, rules.extras_in(new, RECS)), old)
-			self.assertEqual(len(self.ask(rules.UNFIT, old, new, have, held(old))), 1)  # the wrong way round
-			self.assertEqual(len(self.ask(rules.FIT, old, new, {**have, (new["sections"][0][-1], D): 0}, held(old))), 1)  # it is not there
+		one, held = self.one, lambda m: {} if rules.is_single(m) else {(rules.key_of(m), D): 1}
+		for old, new in ((one("bench"), one("bench", "mirror")), (CHAIR, one("back-a", "seat-r", "legs", "swivel")), (one("body-1", "door-1", modular=1), one("body-1", "door-1", "tray", modular=1)),
+		                 (one("back-a"), CHAIR), (one("body-1"), one("body-1", "door-1", modular=1)), (CHAIR, one("back-a", "seat-g", "legs")), (CHAIR, one("back-b", "seat-r", "legs"))):
+			have = {(i, D): 1 for m in (old, new) for i in rules.pieces_of(m)}
+			self.assertEqual(self.ask(old, new, have, held(old)), [], new)
+			self.assertEqual(self.ask(new, old, have, held(new)), [], old)
+			if len(rules.pieces_of(new) - rules.pieces_of(old)):
+				gone = next(iter(rules.pieces_of(new) - rules.pieces_of(old)))
+				self.assertEqual(len(self.ask(old, new, {**have, (gone, D): 0}, held(old))), 1)  # it is not there
 
-	def test_only_what_fits_and_only_once(self):
-		self.assertEqual([rules.may_add(ids, i, RECS) for ids, i in ((["bench"], "mirror"), (["bench", "mirror"], "mirror"), (["bench"], "swivel"), (["back-a", "seat-r", "legs", "swivel"], "swivel"), (["back-a", "legs"], "seat-r"))],
-		                 [True, False, False, False, False])
+	def test_a_part_of_another_product_is_not_free(self):
+		chair = {"back-a": 2, "seat-r": 1, "legs": 1}
+		self.assertEqual(len(self.ask(self.one("back-a"), CHAIR, {(i, D): n for i, n in chair.items()}, {(KEY, D): 1})), 2)  # seat and legs stand in the other chair
+
+	def test_what_does_not_go_together(self):
+		have = {(i, D): 5 for i in RECS}
+		section = self.one("body-1", "door-1", modular=1)
+		self.assertIn("do not go together", self.ask(section, self.one("body-1", "door-2", modular=1), have, {(rules.key_of(section), D): 1})[0])
+		self.assertIn("nothing is changed", self.ask(CHAIR, CHAIR, have, {(KEY, D): 1})[0])
+		self.assertIn("2 asked", self.ask(CHAIR, self.one("back-b", "seat-r", "legs"), have, {(KEY, D): 1}, n=2)[0])
+
+	def test_the_window_offers_what_fits_and_is_there(self):
+		page = rules.choose_parts(CHAIR, None, {"back-b": 2, "seat-g": 1, "swivel": 1, "bench": 4, "mirror": 1}, RECS)
+		self.assertEqual([o["id"] for o in page["main"]["options"]], ["back-a", "back-b"])
+		self.assertEqual([(s["label"], s["required"], s["chosen"], [(o["id"], o["here"]) for o in s["options"]]) for s in page["slots"]],
+		                 [("Seat", 1, "seat-r", [("seat-r", 0), ("seat-g", 1)]), ("Legs", 1, "legs", [("legs", 0)]), ("Swivel", 0, "", [("swivel", 1)])])
+		self.assertEqual((page["same"], page["missing"]), (1, []))
+		page = rules.choose_parts(CHAIR, ["back-b", "seat-g", "legs", "swivel"], {"back-b": 2, "seat-g": 1, "swivel": 1}, RECS)
+		self.assertEqual((page["name"], page["made"]["sections"], page["same"]), ("Bea chair with swivel", [["back-b", "seat-g", "legs", "swivel"]], 0))
+
+	def test_without_a_compulsory_part_all_are_single(self):
+		page = rules.choose_parts(CHAIR, ["back-a", "legs"], {}, RECS)
+		self.assertEqual((page["missing"], page["made"]), (["Seat"], rules.single("back-a")))
+		self.assertEqual([(o["id"], o["here"]) for o in page["slots"][0]["options"]], [("seat-r", 1)])  # what it held may be chosen again
+		page = rules.choose_parts(CHAIR, ["back-b", "seat-r", "legs"], {"back-b": 1}, RECS)
+		self.assertEqual([(o["id"], o["here"]) for o in page["main"]["options"]], [("back-b", 0), ("back-a", 1)])
+
+	def test_made_later_from_single_parts(self):
+		page = rules.choose_parts(rules.single("back-a"), None, {"seat-r": 1}, RECS)
+		self.assertEqual(([(s["label"], len(s["options"])) for s in page["slots"]], page["missing"], [o["id"] for o in page["main"]["options"]]), ([("Seat", 1), ("Legs", 0)], ["Seat", "Legs"], ["back-a"]))
+		page = rules.choose_parts(rules.single("bench"), ["bench", "mirror"], {"mirror": 1}, RECS)
+		self.assertEqual((page["name"], [s["required"] for s in page["slots"]]), ("Bench with mirror", [0]))
+
+	def test_a_section_whose_part_is_outside_the_records(self):
+		odd = self.one("body-2", "door-2", "door-x", modular=1)
+		page = rules.choose_parts(odd, None, {}, RECS)
+		self.assertEqual(([s["chosen"] for s in page["slots"] if s.get("check")], page["same"]), (["door-x"], 1))
+		self.assertEqual(rules.choose_parts(odd, ["body-2", "door-2"], {}, RECS)["made"], self.one("body-2", "door-2", modular=1))
+		odd = self.one("body-2", "door-x", modular=1)  # the odd part stands for the compulsory one: nothing is called missing
+		page = rules.choose_parts(odd, None, {}, RECS)
+		self.assertEqual((page["missing"], page["same"], page["made"]), ([], 1, odd))
+
+	def test_what_is_an_accessory(self):
 		self.assertEqual([i for i in RECS if rules.is_extra(i, RECS)], ["swivel", "mirror", "tray"])
-		self.assertEqual([rules.fits_names(i, RECS) for i in ("swivel", "mirror")], [["Ana", "Bea"], ["bench" if not RECS["bench"]["product"] and not RECS["bench"]["name"] else "Bench (Red)"]])
+		self.assertEqual([rules.fits_names(i, RECS) for i in ("swivel", "mirror")], [["Ana", "Bea"], ["Bench (Red)"]])
+		new = self.one("back-a", "seat-r", "legs", "swivel")
+		self.assertEqual((rules.extras_in(new, RECS), rules.without(new, ["swivel"])), (["swivel"], CHAIR))
 
 	def test_sets_follow(self):
-		new = {"modular": 0, "sections": [["back-a", "seat-r", "legs", "swivel"]]}
+		new = self.one("back-a", "seat-r", "legs", "swivel")
 		rows = [row(CHAIR, 2, A, D), {"key": KEY, "made": CHAIR, "pieces": 1, "from": D, "to": ""}, {"key": rules.key_of(new), "made": new, "pieces": 1, "from": "", "to": D}]
 		self.assertEqual(rules.sets_after(rows), {(KEY, D): 1, (rules.key_of(new), D): 1})
 
@@ -214,8 +269,6 @@ class TestInventory(unittest.TestCase):
 		self.assertEqual(rules.about_section(rules.single("s"), one), {"section": "2 seater", "section_type": "", "unit": ""})
 
 	def test_sections_stand_under_their_category(self):
-		said = [(s["ids"][0], s["section_type"], s["unit"]) for s in found({"body-1": 1, "body-2": 1, "door-1": 1, "door-2": 1})[("make", "Row")]["sections"]]
-		self.assertEqual(said, [("body-1", "Wardrobes", "Main"), ("body-2", "Dressers", "Add-on")])
 		made = [{"modular": 1, "sections": [[f"body-{n}", f"door-{n}"]]} for n in (2, 1)]
 		have = {(i, D): 1 for m in made for i in rules.pieces_of(m)}
 		lines, _wrong = rules.inventory(have, have, {(rules.key_of(m), D): 1 for m in made}, {rules.key_of(m): m for m in made}, RECS, {}, {})
@@ -226,8 +279,18 @@ class TestInventory(unittest.TestCase):
 		have = {("body-1", D): 1, ("door-1", D): 1, ("tray", D): 2, ("bench", W): 1, ("mirror", D): 1}
 		lines, _wrong = rules.inventory(have, {k: 10 for k in have}, {(rules.key_of(section), D): 1}, {rules.key_of(section): section}, RECS, {i: 20 for i in RECS}, {})
 		by = {x["section"] if x["range"] else x["name"]: x for x in lines}
-		self.assertEqual({n: (x["range"], x["undo"], x["fits"]) for n, x in by.items()}, {"Unit": ("Row", 1, []), "Row tray": ("Row", 0, ["Row"]), "Bench": ("", 0, []), "Bench mirror": ("", 0, ["Bench (Red)"])})
-		self.assertEqual((by["Unit"]["places"][D]["add"], by["Bench"]["places"][W]["add"]), ([{"id": "tray", "name": "Row tray", "qty": 2}], []))  # the mirror lies elsewhere
+		self.assertEqual({n: (x["range"], x["part"], x["fits"], x["change"], x["of"]) for n, x in by.items()}, {"Unit": ("Row", 0, [], 1, 2), "Row tray": ("", 1, ["Row"], 0, 1), "Bench": ("", 0, [], 1, 1), "Bench mirror": ("", 1, ["Bench (Red)"], 0, 1)})
+		self.assertEqual([x["part"] for x in lines], [0, 0, 1, 1])  # products first, then parts and accessories
+
+	def test_a_part_word_that_is_only_the_range_names_the_choices(self):
+		recs = {i: {**RECS["legs"], "id": i, "product": "", "variant": v} for i, v in (("q", "Nova quad legs"), ("s", "Nova star legs, 4"))}
+		recs["b"] = {**RECS["back-a"], "id": "b", "product": "Nova Ana"}
+		self.assertEqual(rules._step_label({"options": ["q", "s"]}, recs, "b"), "quad legs / star legs")
+		self.assertEqual(rules._step_label({"options": ["q"]}, recs, "b"), "Nova quad legs")
+
+	def test_a_single_part_says_what_it_lacks(self):
+		lines, _wrong = self.lines({("back-a", W): 1, ("seat-r", D): 1}, {})
+		self.assertEqual({x["name"]: (x["part"], x["missing"], x["of"], x["change"]) for x in lines}, {"Ana back": (1, ["Seat", "Legs"], 3, 1), "Seat": (1, [], 1, 0)})
 
 	def test_a_product_whose_parts_are_gone_is_said_not_counted(self):
 		lines, wrong = self.lines({("back-a", W): 1, ("seat-r", W): 2, ("legs", W): 2}, {(KEY, W): 2})

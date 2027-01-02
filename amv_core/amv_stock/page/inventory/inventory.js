@@ -14,9 +14,8 @@ frappe.pages["inventory"].on_page_load = function (wrapper) {
 		});
 	const on = {
 		move: (x, pieces, source, target) => change("move", x, pieces, source, { target }),
-		add: (x, pieces, source, accessory) => change("add_accessory", x, pieces, source, { accessory }),
-		remove: (x, pieces, source, accessory) => change("remove_accessory", x, pieces, source, { accessory }),
-		undo: (x, pieces, source) => change("undo", x, pieces, source),
+		parts: (x, source, ids) => call("parts_of", { made: JSON.stringify(x.made), source, ids: JSON.stringify(ids || null) }, "GET"),
+		change: (x, pieces, source, ids) => change("change", x, pieces, source, { ids: JSON.stringify(ids) }),
 		take_off: (w) => change("take_off", w, w.pieces, w.place),
 		arrivals: () => frappe.set_route("new-arrivals"),
 	};

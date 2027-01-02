@@ -29,7 +29,7 @@ class TestSetup(UnitTestCase):
 			self.assertNotIn("{% include", doc.script)
 
 	def test_what_is_here_now_can_be_shown(self):
-		self.assertEqual({r["kind"] for r in stock.arrivals()["rows"]} - {"make", "ready", "assign", "wait"}, set())
+		self.assertEqual([r["name"] for r in stock.arrivals()["rows"] if r["pieces"] < 1], [])
 		self.assertEqual(stock.inventory()["wrong"], [])
 
 
@@ -59,11 +59,12 @@ class StockTest(BillTest):
 class TestOwner(StockTest):
 	def test_place_move_and_show(self):
 		row = self.mine(stock.arrivals()["rows"])
-		self.assertEqual((row["kind"], row["pieces"], row["bills"]), ("ready", 3, ["ZZ-AMVTEST-BILL"]))
-		stock.place(json.dumps([{"made": row["made"], "to": rules.WAREHOUSE, "pieces": 2}, {"made": row["made"], "to": rules.DISPLAY, "pieces": 1}]))
+		self.assertEqual((row["whole"], row["pieces"], row["bills"]), (1, 3, ["ZZ-AMVTEST-BILL"]))
+		made = row["makes"][0]["made"]
+		stock.place(json.dumps([{"made": made, "to": rules.WAREHOUSE, "pieces": 2}, {"made": made, "to": rules.DISPLAY, "pieces": 1}]))
 		self.assertEqual([self.count(p) for p in (rules.NEW_ARRIVALS, rules.WAREHOUSE, rules.DISPLAY)], [0, 2, 1])
 		self.assertIsNone(self.mine(stock.arrivals()["rows"]))
-		stock.move(json.dumps(row["made"]), 1, rules.WAREHOUSE, rules.SAMPLES[0])
+		stock.move(json.dumps(made), 1, rules.WAREHOUSE, rules.SAMPLES[0])
 		line = self.mine(stock.inventory()["lines"])
 		self.assertEqual({p: v["qty"] for p, v in line["places"].items()}, {rules.WAREHOUSE: 1, rules.DISPLAY: 1, rules.SAMPLES[0]: 1})
 		self.assertEqual((round(sum(v["cost"] for v in line["places"].values()), 2), round(sum(v["gst"] for v in line["places"].values()), 2), line["mrp"]), (251.10, 45.20, 118))
@@ -108,14 +109,20 @@ class TestLocation(StockTest):
 		self.refused("same state", stock.place, json.dumps([{"made": MADE, "from": first + rules.NEW_ARRIVALS, "to": second + rules.DISPLAY, "pieces": 1}]))
 
 
+def made_here():
+	"""One product with parts of New arrivals goes to Display -> what it is; None when this site has none."""
+	found = next(((r, m) for r in stock.arrivals()["rows"] for m in r["makes"] if m["pieces"] and len(m["made"]["sections"][0]) > 1 and not m["check"]), None)
+	if found:
+		stock.place(json.dumps([{"made": found[1]["made"], "from": found[0]["at"], "to": rules.DISPLAY, "pieces": 1}]))
+	return found and found[1]["made"]
+
+
 class TestDelivery(StockTest):
 	"""With a product made from parts that lies in this sandbox; there is none before the first bill with parts is approved."""
 
 	def setUp(self):
 		super().setUp()
-		row = next((r for r in stock.arrivals()["rows"] if r["kind"] == "make"), None)
-		if row:
-			stock.place(json.dumps([{"made": {"modular": int(len(ids) > 1 and row["made"]["modular"]), "sections": [ids]}, "from": row["at"], "to": rules.DISPLAY, "pieces": 1} for ids in row["made"]["sections"]]))
+		made_here()
 		line = next((x for x in stock.inventory()["lines"] if x["set"]), None)
 		if not line:
 			self.skipTest("no product made from parts on this site yet")
@@ -149,24 +156,21 @@ class TestDelivery(StockTest):
 		self.refused("by a delivery", changes.record, rules.SOLD, [{"made": made, "pieces": 1, "from": self.place, "to": ""}])
 
 
-class TestAccessory(StockTest):
-	def test_added_and_removed_on_a_product_of_one_code(self):
-		mirror = next((r for r in stock.arrivals()["rows"] if r["kind"] == "assign" and r.get("accessory") and r["choices"]), None)
-		if not mirror:
-			self.skipTest("no accessory with its product in New arrivals on this site")
-		main, extra = mirror["choices"][0]["id"], mirror["key"]
-		row = next(r for r in stock.arrivals()["rows"] if r["key"] == main or [main] in r["made"]["sections"] or any(s[0] == main for s in r["made"]["sections"]))
-		made = {"modular": row["made"]["modular"], "sections": [next(s for s in row["made"]["sections"] if s[0] == main)]}
-		stock.place(json.dumps([{"made": m, "from": row["at"], "to": rules.DISPLAY, "pieces": 1} for m in (made, rules.single(extra))]))
-		place = lambda: {x["key"]: x["places"][rules.DISPLAY]["qty"] for x in stock.inventory()["lines"] if rules.DISPLAY in x["places"]}
-		before = place()
-		done = stock.add_accessory(json.dumps(made), extra, 1, rules.DISPLAY)
-		new = {"modular": made["modular"], "sections": [[*made["sections"][0], extra]]}
-		self.assertEqual((place()[rules.key_of(new)], place().get(extra, 0)), (1, before[extra] - 1))
-		self.assertEqual(len(stock.change_view(done["name"])["lines"]), 1)
-		stock.remove_accessory(json.dumps(new), extra, 1, rules.DISPLAY)
-		self.assertEqual(place(), before)
-
+class TestParts(StockTest):
+	def test_taken_apart_and_made_again(self):
+		made = made_here()
+		if not made:
+			self.skipTest("no product with parts in New arrivals on this site")
+		here = lambda: {x["key"]: x["places"][rules.DISPLAY]["qty"] for x in stock.inventory()["lines"] if rules.DISPLAY in x["places"]}
+		before, ids, sent = here(), made["sections"][0], json.dumps(made)
+		page = stock.parts_of(sent, rules.DISPLAY)
+		self.assertEqual((page["ids"], page["same"], page["missing"]), (ids, 1, []))
+		done = stock.change(sent, json.dumps(ids[:1]), 1, rules.DISPLAY)
+		self.assertEqual(here().get(rules.key_of(made), 0), before[rules.key_of(made)] - 1)
+		self.assertEqual({i: here()[i] - before.get(i, 0) for i in ids}, dict(rules.pieces_of(made)))
+		self.assertEqual(stock.change_view(done["name"])["lines"][0]["after"], "Single parts")
+		stock.change(json.dumps(rules.single(ids[0])), json.dumps(ids), 1, rules.DISPLAY)
+		self.assertEqual(here(), before)
 
 class TestAI(StockTest):
 	def test_the_ai_prepares_and_the_owner_approves(self):

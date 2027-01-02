@@ -123,13 +123,9 @@ def page_of(lines, wrong, bought, money, still_open, may_act, elsewhere=(), plac
 
 def open_goods(rows, each):
 	"""What still lies in New arrivals, for the line To do. each = {(id, place): (cost, GST)}, empty for a person who may not see it."""
-	out = []
-	for r in rows:
-		line = {k: r.get(k) for k in ("kind", "name", "colour", "pieces", "missing")}
-		if each:
-			count = rules.pieces_of(r["made"]).items()
-			line.update({word: r["pieces"] * sum(each[(i, r["at"])][n] * q for i, q in count) for n, word in enumerate(("cost", "gst"))})
-		out.append(line)
+	out = {"pieces": sum(r["pieces"] for r in rows), "missing": sum(1 for r in rows for p in r["parts"] if p.get("missing"))}
+	if each:
+		out.update({word: sum(each[(p["id"], r["at"])][n] * p["have"] for r in rows for p in r["parts"]) for n, word in enumerate(("cost", "gst"))})
 	return out
 
 
@@ -144,7 +140,7 @@ def _rows(rows):
 
 @frappe.whitelist(methods=["POST"])
 def place(rows):
-	"""Goods from New arrivals to their location; parts become one product. rows = [{made, to, pieces, from}]; from = at which location they arrived."""
+	"""Goods from New arrivals to their location, as products or as single parts. rows = [{made, to, pieces, from}]; from = at which location they arrived."""
 	return changes.record(rules.ARRIVAL, [{**r, "from": r.get("from") or rules.NEW_ARRIVALS} for r in _rows(rows)])
 
 
@@ -153,30 +149,31 @@ def move(made, pieces, source, target):
 	return changes.record(rules.MOVE, [{"made": frappe.parse_json(made), "pieces": pieces, "from": source, "to": target}])
 
 
+def _chosen(made, ids, source):
+	"""(as it is, as the person chose it): of the parts that lie in this place and are in no other product."""
+	company = changes.company_of()
+	made, ids = frappe.parse_json(made), frappe.parse_json(ids or "null")
+	stock = {item: qty for (item, place), (qty, _rate) in changes.bins(company).items() if place == source}
+	sets, made_of = changes.sets_now(company)
+	recs = changes.products_of(items=list(stock), ids={i for m in (made, *made_of.values()) for i in rules.pieces_of(m)} | set(ids or []), linked=True)
+	id_of = {r["item"]: i for i, r in recs.items() if r["item"]}
+	free = rules.unbound({(id_of[item], source): qty for item, qty in stock.items() if item in id_of}, {k: n for k, n in sets.items() if k[1] == source}, made_of)
+	free = {i: n for (i, _place), n in free.items() if n > 0}
+	return made, rules.choose_parts(made, ids, free, recs)
+
+
+@frappe.whitelist()
+def parts_of(made, source, ids=None):
+	"""The window Change: what is chosen for this product and what else fits and lies in the same place."""
+	_may_read()
+	return _chosen(made, ids, source)[1]
+
+
 @frappe.whitelist(methods=["POST"])
-def undo(made, pieces, source):
-	"""The product is taken apart again: its parts go back to New arrivals."""
-	return changes.record(rules.UNDO, [{"made": frappe.parse_json(made), "pieces": pieces, "from": source, "to": rules.beside(source, rules.NEW_ARRIVALS)}])
-
-
-def _fit(kind, old, new, pieces, source):
-	return changes.record(kind, [{"made": old, "pieces": pieces, "from": source, "to": ""}, {"made": new, "pieces": pieces, "from": "", "to": source}])
-
-
-@frappe.whitelist(methods=["POST"])
-def add_accessory(made, accessory, pieces, source):
-	"""An accessory that lies in the same place is fitted to the product; it can be removed again."""
-	made = frappe.parse_json(made)
-	ids = [*made["sections"][0], str(accessory)]
-	return _fit(rules.FIT, made, {"modular": int(changes.products_of(ids=ids[:1])[ids[0]]["kind"] == rules.parts.MODULAR), "sections": [ids]}, pieces, source)
-
-
-@frappe.whitelist(methods=["POST"])
-def remove_accessory(made, accessory, pieces, source):
-	made = frappe.parse_json(made)
-	if str(accessory) not in made["sections"][0][1:]:
-		frappe.throw("This accessory is not on the product.", title="Stock")
-	return _fit(rules.UNFIT, made, rules.without(made, [str(accessory)]), pieces, source)
+def change(made, ids, pieces, source):
+	"""The product gets the chosen parts; what it no longer holds, or all of it when a compulsory part is missing, is a single part in the same place."""
+	made, now = _chosen(made, ids, source)
+	return changes.record(rules.CHANGED, [{"made": made, "pieces": pieces, "from": source, "to": ""}, {"made": now["made"], "pieces": pieces, "from": "", "to": source}])
 
 
 @frappe.whitelist(methods=["POST"])
@@ -200,11 +197,13 @@ def change_view(name):
 
 def change_lines(kind, rows, recs):
 	out = {}
-	if kind in (rules.FIT, rules.UNFIT):  # one product: as it was, and as it is after
-		new = next(r for r in rows if r["to"])
-		said, rows = rules.describe(new["made"], recs), [r for r in rows if r["from"]]
-		lines = change_lines("", [{**r, "to": r["from"]} for r in rows], recs)["lines"]
-		return {"kind": kind, "lines": [{**x, "after": said["name"]} for x in lines]}
+	if kind == rules.CHANGED:  # one product: as it was, and as it is after
+		old, new = (next(r for r in rows if r[side]) for side in ("from", "to"))
+		now, before = (rules.pieces_of(r["made"]) for r in (new, old))
+		said, line = rules.describe(new["made"], recs), change_lines("", [{**old, "to": old["from"]}], recs)["lines"][0]
+		names = lambda more: [recs[i]["name"] for i in more.elements()]
+		apart = rules.is_single(new["made"]) and rules.is_part(new["made"], recs)
+		return {"kind": kind, "lines": [{**line, "after": "Single parts" if apart else said["name"], "after_colour": "" if apart else said["colour"], "added": names(now - before), "gone": [] if apart else names(before - now)}]}
 	for r in rows:
 		said = rules.describe(r["made"], recs)
 		line = out.setdefault((r["key"], r["from"]), {"name": said["name"], "colour": said["colour"], "sure": said["sure"], "set": int(not rules.is_single(r["made"])), "pieces": 0, "from": r["from"], "to": [],

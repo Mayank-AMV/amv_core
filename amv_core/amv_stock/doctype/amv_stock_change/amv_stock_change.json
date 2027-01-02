@@ -2,10 +2,10 @@
  "actions": [],
  "autoname": "naming_series:",
  "creation": "2027-01-01 18:00:00.000000",
- "modified": "2027-01-01 18:00:00.000000",
+ "modified": "2027-01-02 15:30:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
- "description": "Goods to their location, a move, a product undone. ERPNext's own Stock Entry books it.",
+ "description": "Goods to their location, a move, other parts for a product. ERPNext's own Stock Entry books it.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -50,7 +50,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Change",
-   "options": "Arrivals\nMove\nUndo product\nTake off the list\nDelivered\nAdd accessory\nRemove accessory",
+   "options": "Arrivals\nMove\nChange parts\nTake off the list\nDelivered",
    "reqd": 1
   },
   {

@@ -67,11 +67,11 @@ Object.assign(window.amv_stock, {
 		.as .as-d table { font-size: 13px; }
 		.as .as-d td { padding-top: 8px; padding-bottom: 8px; }
 		.as .as-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 14px; }
-		.as .as-for { margin: 0; justify-content: flex-end; }
 		.as .as-note { color: #8a5300; font-size: 13px; margin: 0 0 10px; }
-		.as .as-sections { margin: 2px 0 12px; }
-		.as .as-sections label { display: block; font-weight: 400; margin: 4px 0; }
-		.as .as-split { display: inline-grid; grid-template-columns: auto auto; gap: 4px 8px; align-items: center; margin-top: 6px; font-size: 13px; }
+		.as small select { font-size: 12px; padding: 1px 4px; }
+		.as .as-type { font-weight: 600; margin-top: 4px; }
+		.as .as-change { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; align-items: center; margin: 4px 0 12px; font-size: 13px; }
+		.as .as-change > span::first-letter { text-transform: uppercase; }
 		.as .as-none { color: var(--text-muted, #6f6f6f); margin: 24px 0; }
 		.as .as-where { font-weight: 600; margin-right: 6px; }
 		.as .as-top { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; align-items: center; }

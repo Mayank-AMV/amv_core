@@ -1,4 +1,4 @@
-"""One change of our stock (record type AMV Stock Change): goods to their location, a move, a product undone.
+"""One change of our stock (record type AMV Stock Change): goods to their location, a move, other parts for a product.
 
 ERPNext does the counting: an approved change books ERPNext's own Stock Entry (Material Transfer). What is made from parts is not counted there, so it is
 read out of the approved changes (stock_rules.sets_after). The AI only prepares a change; the owner's own is booked at once (Rule Book C5)."""
@@ -147,7 +147,7 @@ def prepare(doc):
 			frappe.throw(f"Row {row.idx}: {e}", title="Stock")
 		said = rules.describe(made, recs)
 		row.update({"made": json.dumps(made, sort_keys=True), "line_key": rules.key_of(made), "product_name": said["name"][:140], "colour": said["colour"][:140]})
-	doc.title = f"{doc.kind} · {sum(cint(r.pieces) for r in doc.rows if r.to_place or doc.kind not in (rules.FIT, rules.UNFIT))} pieces"
+	doc.title = f"{doc.kind} · {sum(cint(r.pieces) for r in doc.rows if r.to_place or doc.kind != rules.CHANGED)} pieces"
 	if doc.docstatus < 2:
 		check(doc, recs)
 

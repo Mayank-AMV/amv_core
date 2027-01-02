@@ -13,6 +13,7 @@ frappe.pages["new-arrivals"].on_page_load = function (wrapper) {
 			state.place = {};
 			state.split = {};
 			state.prefer = {};
+			state.said = {};
 			frappe.show_alert({ message: __("Done: {0}", [done.name]), indicator: "green" });
 			return load();
 		});
