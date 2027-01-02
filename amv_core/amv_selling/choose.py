@@ -14,7 +14,7 @@ from amv_core.amv_selling import parts_rules as rules
 from amv_core.amv_selling.product_lists import narrow
 
 FIELDS = ("name", "item", "item_name", "image", "lantav_product", "lantav_variant", "lantav_colour", "lantav_kind", "lantav_range", "lantav_size",
-          "lantav_needs", "lantav_goes_with", "lantav_optional", "lantav_accessory_for", "quote_name", "quote_words", "lantav_note")
+          "lantav_needs", "lantav_goes_with", "lantav_optional", "lantav_accessory_for", "quote_name", "quote_words", "lantav_note", "lantav_made_of", "lantav_piece_codes")
 PLACE = ("brand", "lantav_division", "lantav_category", "item_group")
 FOUND = 20
 
@@ -23,7 +23,7 @@ def _rec(row):
 	return {"id": row.name, "item": row.item, "name": row.item_name, "image": row.image, "product": row.lantav_product, "brand_range": row.lantav_range,
 	        "variant": row.lantav_variant, "colour": row.lantav_colour, "kind": row.lantav_kind, "size": row.lantav_size,
 	        "needs": row.lantav_needs, "goes_with": row.lantav_goes_with, "optional": row.lantav_optional,
-	        "accessory_for": row.lantav_accessory_for, "quote_name": row.quote_name, "note": row.lantav_note,
+	        "accessory_for": row.lantav_accessory_for, "quote_name": row.quote_name, "note": row.lantav_note, "made_of": row.lantav_made_of, "piece_codes": row.lantav_piece_codes,
 	        "words": json.loads(row.quote_words) if row.quote_words else {}}
 
 
@@ -52,7 +52,7 @@ def with_all_links(recs):
 	"""These products and everything their links lead to."""
 	todo = set(recs)
 	while todo:
-		linked = {i for n in todo for key in ("needs", "goes_with", "optional") for choice in rules.split_links(recs[n][key]) for i in choice}
+		linked = {i for n in todo for key in ("needs", "goes_with", "optional") for i in rules.linked_ids(recs[n][key])}
 		new = _read({"name": ("in", list(linked - set(recs)) or [""])})
 		recs.update(new)
 		todo = set(new)
@@ -138,6 +138,14 @@ def _belongs_to(search):
 				out.append({**owner, "part": part["name"]})
 	return out
 
+def _step(step, recs, on):
+	"""One choice for the window. An option that brings another part with it is offered only when that part can be sold too."""
+	known = [recs[o] for o in step["options"] if o in recs]
+	here = [o for o in known if o["id"] in on and all(i in on for i in step["brings"].get(o["id"], ()))]
+	return {"required": step["required"], "label": rules.label(known) if known else "", "missing": len(step["options"]) - len(here),
+	        "options": [{"id": o["id"], "text": rules.option_text(o, known, [recs[i] for i in step["brings"].get(o["id"], ())]), "brings": [_step(s, recs, on) for s in rules.brought(step, o["id"])]} for o in here]}
+
+
 @frappe.whitelist()
 def options(name, modular=0):
 	"""Everything the window needs for one product, in one answer: {start: [ids], recs: {id: {name, text, price, steps}}}."""
@@ -162,12 +170,7 @@ def options(name, modular=0):
 	out, labels = {}, rules.section_labels(recs) if cint(modular) else {}
 	for i in on:
 		rec = recs[i]
-		steps = []
-		for step in rules.steps(rec, extras):
-			known = [recs[o] for o in step["options"] if o in recs]
-			here = [o for o in known if o["id"] in on]
-			steps.append({"required": step["required"], "label": rules.label(known) if known else "", "missing": len(step["options"]) - len(here),
-			              "options": [{"id": o["id"], "text": rules.option_text(o, known)} for o in here]})
+		steps = [_step(step, recs, on) for step in rules.steps(rec, extras)]
 		out[i] = {"name": rec["name"], "variant": rules.plain_variant(rec), "colour": rec["colour"], "steps": steps, "image": rec["image"],
 		          "price": current_price(prices.get((rec["item"], "basic"), []), today()), "loose": rules.is_loose(rec),
 		          "product": rec["product"], "joins": rec["words"].get("joins", ""), "group": labels.get(i, ("", ""))[0], "label": labels.get(i, ("", ""))[1]}

@@ -16,6 +16,7 @@ import hashlib
 import json
 from collections import Counter
 
+from amv_core.amv_products.rules import parts_inside, pieces_in
 from amv_core.amv_selling import parts_rules as parts
 
 WAITING, SENT_BACK, APPROVED = "Waiting for approval", "Sent back", "Approved"
@@ -144,6 +145,27 @@ def section_of(made, recs):
 	return parts.section_name(_rows(made["sections"][0], recs, True)[0], recs)[0]
 
 
+# ---------- the codes inside one code ----------
+
+def share(amount, weights):
+	"""One amount over several parts by their list price, to the paisa; the largest part takes the rounding. None while a list price is missing."""
+	if not weights or not all(x and x > 0 for x in weights):
+		return None
+	out, big = [round(amount * x / sum(weights), 2) for x in weights], weights.index(max(weights))
+	out[big] = round(out[big] + round(amount, 2) - sum(out), 2)
+	return out
+
+
+def inside(i, recs, cpl=None, cost=None, gst=None):
+	"""What stands inside one code: {pieces: [{code, name} of its packages], holds: [{code, name, colour, qty, cost, gst}]}. ERPNext counts and costs the code
+	itself; cost and gst of its parts are their share of it by list price, None where that is not known. The pieces have no price: never a cost."""
+	held = [(x, q) for x, q in parts_inside(recs[i]).items() if x in recs]
+	weights = [((cpl or {}).get(x) or 0) * q for x, q in held]
+	costs, gsts = (share(v, weights) if v is not None and len(held) == len(parts_inside(recs[i])) else None for v in (cost, gst))
+	return {"pieces": pieces_in(recs[i].get("piece_codes")),
+	        "holds": [{"code": recs[x]["item"], **_called_alone(recs[x]), "qty": q, "cost": costs and costs[n], "gst": gsts and gsts[n]} for n, (x, q) in enumerate(held)]}
+
+
 # ---------- parts and accessories ----------
 
 def made_from(ids, recs):
@@ -185,7 +207,7 @@ def _optional(rec):
 
 
 def _required(rec):
-	return {o for s in parts.steps(rec) if s["required"] for o in s["options"]}
+	return {o for s in parts.steps(rec) if s["required"] for o in parts.parts_of(s)}
 
 
 def is_extra(i, recs):
@@ -230,11 +252,11 @@ class _Arrivals:
 		self.orders = {i: {x.get("order") for x in rows} - {None, ""} for i, rows in lots.items()}
 		self.whole, self.lacking, self.single = [], [], []  # complete products and sections; those that miss a part; parts nothing takes
 
-	def _best(self, options, near, main, left):
-		"""Of the parts that are here: the one the person chose, the same colour, the same order."""
+	def _best(self, step, near, main, left):
+		"""Of the parts that are here: the one the person chose, one whose own second part is here too, the same colour, the same order."""
 		wanted, rec = self.prefer.get(main) or [], self.recs[near]
-		here = [o for o in options if left[o] > 0 and o in self.recs]
-		return sorted(here, key=lambda o: (o not in wanted, (self.recs[o]["colour"] or "") != (rec["colour"] or ""),
+		here = [o for o in step["options"] if left[o] > 0 and o in self.recs]
+		return sorted(here, key=lambda o: (o not in wanted, any(left[i] <= 0 for i in step["brings"].get(o, ())), (self.recs[o]["colour"] or "") != (rec["colour"] or ""),
 		                                   not (self.orders.get(o, set()) & self.orders.get(near, set())), o))
 
 	def _complete(self, main, left):
@@ -243,11 +265,11 @@ class _Arrivals:
 		left[main] -= 1
 		ids, missing, choices = [main], [], {}
 
-		def follow(i):
-			for step in parts.steps(self.recs[i]):
+		def follow(i, more=()):
+			for step in (*more, *parts.steps(self.recs[i])):
 				if not step["required"]:
 					continue
-				here = self._best(step["options"], i, main, left)
+				here = self._best(step, i, main, left)
 				if not here:
 					missing.append(_step_label(step, self.recs, i))
 					continue
@@ -255,7 +277,7 @@ class _Arrivals:
 					choices[here[0]] = here
 				left[here[0]] -= 1
 				ids.append(here[0])
-				follow(here[0])
+				follow(here[0], parts.brought(step, here[0]))
 
 		follow(main)
 		return ids, missing, choices
@@ -282,7 +304,7 @@ class _Arrivals:
 	def products(self):
 		"""Products of their own with their parts: a body with its doors, a backrest with its seat and legs."""
 		mains = [i for i in self.left if self.recs[i]["kind"] != parts.MODULAR and not parts.is_loose(self.recs[i]) and not parts.is_accessory(self.recs[i]) and _required(self.recs[i])]
-		inside = {o for i in mains for s in parts.steps(self.recs[i]) for o in s["options"]}
+		inside = {o for i in mains for s in parts.steps(self.recs[i]) for o in parts.parts_of(s)}
 		for main in sorted(mains, key=lambda i: (i in inside, i)):  # a headboard takes the bed base before the base stands alone
 			while self.left[main] > 0:
 				ids, missing, choices = self._complete(main, self.left)
@@ -316,7 +338,7 @@ class _Arrivals:
 		"""What is left: complete goods and accessories, each a line of its own, and parts whose product is not here."""
 		for i, n in sorted(self.left.items()):
 			if n > 0:
-				loose = parts.is_loose(self.recs[i]) and not is_extra(i, self.recs) and any(i in s["options"] for r in self.recs.values() if r["id"] != i for s in parts.steps(r))
+				loose = parts.is_loose(self.recs[i]) and not is_extra(i, self.recs) and any(i in parts.parts_of(s) for r in self.recs.values() if r["id"] != i for s in parts.steps(r))
 				self._keep(self.single if loose else self.whole, [i], n)
 
 	def _groups(self):
@@ -378,9 +400,10 @@ class _Arrivals:
 		if modular:
 			makes.sort(key=lambda m: _in_range(self.recs[m["made"]["sections"][0][0]], m))
 		first = self.recs[(makes[0]["made"]["sections"][0] if makes else mine[0]["ids"])[0]]
-		rows = [{"id": i, "code": self.recs[i]["item"], **_called_alone(self.recs[i]), "have": n, "left": loose[i], "bills": list(dict.fromkeys(bills.get(i, []))), **lacks.get(i, {})} for i, n in have.items()]
+		rows = [{"id": i, "code": self.recs[i]["item"], **_called_alone(self.recs[i]), "have": n, "left": loose[i], **inside(i, self.recs), "bills": list(dict.fromkeys(bills.get(i, []))), **lacks.get(i, {})} for i, n in have.items()]
 		said = self._title(makes, rows, first, modular)
-		return {"key": makes[0]["key"] if len(makes) == 1 and not modular and not loose else f"{first['id']} +", **said, **{k: first.get(k) or "" for k in ("brand", "division", "category", "brand_range")},
+		kinds = {self.recs[m["made"]["sections"][0][0]].get("category") for m in makes} or {first.get("category")}  # a range may hold dressers and wardrobes
+		return {"key": makes[0]["key"] if len(makes) == 1 and not modular and not loose else f"{first['id']} +", **said, **{k: first.get(k) or "" for k in ("brand", "division", "brand_range")}, "category": (kinds.pop() or "") if len(kinds) == 1 else "",
 		        "bills": sorted({b for r in rows for b in r["bills"]}), "modular": int(modular), "whole": int(not loose), "makes": makes, "parts": rows,
 		        "pieces": sum(m["pieces"] for m in makes) + sum(loose.values()), "fits": fits_names(first["id"], self.recs) if is_extra(first["id"], self.recs) else []}
 
@@ -420,8 +443,8 @@ def slots(ids, free, recs):
 	free.subtract(ids)
 	option = lambda i: {"id": i, **_called_alone(recs[i]), "here": max(int(free[i]), 0)}
 
-	def follow(rec):
-		for step in _steps(rec, near):
+	def follow(rec, more=()):
+		for step in (*more, *_steps(rec, near)):
 			options = [o for o in step["options"] if o in recs and (step["required"] or o not in seen)]
 			seen.update(options)
 			hit = next((i for i in left if i in options), "")
@@ -431,7 +454,7 @@ def slots(ids, free, recs):
 			if here or step["required"]:
 				out.append({"label": _step_label(step, recs, rec["id"]), "required": int(step["required"]), "chosen": hit, "options": [option(o) for o in here]})
 			if hit:
-				follow(recs[hit])
+				follow(recs[hit], parts.brought(step, hit))
 
 	follow(recs[ids[0]])
 	return out + [{"label": "Please check", "required": 0, "chosen": i, "options": [option(i)], "check": 1} for i in left]
@@ -605,8 +628,8 @@ def change_problems(kind, rows, have, sets, made_of, names, states=None, recs=No
 
 # ---------- Inventory ----------
 
-def inventory(have, rates, sets, made_of, recs, mrp, gst):
-	"""(lines, not matching): one line per product and colour. have / rates = {(id, place): pieces / average cost of ERPNext}; mrp, gst = {id: each}.
+def inventory(have, rates, sets, made_of, recs, mrp, gst, cpl=None):
+	"""(lines, not matching): one line per product and colour. have / rates = {(id, place): pieces / average cost of ERPNext}; mrp, gst, cpl (price list) = {id: each}.
 	A product whose parts are no longer all there (sold or moved in ERPNext itself) is not counted, but said."""
 	free, lines, wrong = Counter({k: n for k, n in have.items() if use_of(k[1]) in PLACES and n > 0}), {}, []
 
@@ -649,5 +672,6 @@ def inventory(have, rates, sets, made_of, recs, mrp, gst):
 		held = sum(p["qty"] for p in line["places"].values())
 		for p in line["parts"]:
 			p["cost"] = p.pop("value") / held
+			p.update(inside(p["id"], recs, cpl, p["cost"] / p["qty"], p["gst"] / p["qty"]))
 	order = lambda x: (x["part"], x["division"], x["category"], x["type"], x["range"] or x["name"], *(_in_range(recs[x["made"]["sections"][0][0]], x) if x["range"] else ()), x["name"], x["colour"])
 	return sorted(lines.values(), key=order), wrong

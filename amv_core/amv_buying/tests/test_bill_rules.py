@@ -14,7 +14,7 @@ FOOT = {"cost": 1860, "cgst": 167.4, "sgst": 167.4, "igst": 0, "total": 2194.8}
 def row(**more):
 	return {"item_name": "Chair (Brown)", "item_code": "A1", "qty": 2, "lantav_bill_hsn": "94016100", "lantav_order_no": "W1", "lantav_role": "Product", "lantav_belongs": "Chair",
 	        "lantav_cpl": 1200, "lantav_mrp": 1416, "lantav_discount_kind": rules.IN_STEPS, "lantav_dealer_price": 1000, "lantav_dealer_percent": 16.6667,
-	        "lantav_extra_percent": 7, "lantav_off_cpl": 22.5, "lantav_packets": 2, "lantav_packet_codes": "B1\nB2", "cgst_rate": 9, "sgst_rate": 9,
+	        "lantav_extra_percent": 7, "lantav_off_cpl": 22.5, "lantav_packets": 2, "lantav_packet_codes": "B1 Body\nB2", "cgst_rate": 9, "sgst_rate": 9,
 	        **{f"lantav_bill_{k}": LINE[k] for k in ("cost", "cgst", "sgst", "igst", "total")}, **more}
 
 
@@ -112,6 +112,16 @@ class TestView(unittest.TestCase):
 		x = view(bill(), [row(item_name="Mirror (bought separately)")])["lines"][0]
 		self.assertEqual((x["item"], x["colour"], x["bill_name"]), ("Mirror (bought separately)", "", ""))
 
+	def test_new_piece_codes_are_said_before_the_approval(self):
+		v = view(bill(), [row()], new_pieces=[("Body", [], ["P1", "P2"])])
+		self.assertEqual(dict(v["changes"])["Product"], [["Piece codes · Body", "None", 2]])
+
+	def test_the_codes_inside_a_complete_code_have_no_cost(self):
+		inside = [{"code": "P-1", "name": "Seat", "qty": 1}]
+		x = view(bill(), [row()], parts={row()["item_code"]: inside})["lines"][0]
+		self.assertEqual((x["parts"], x["cost"]), (inside, view(bill(), [row()])["lines"][0]["cost"]))
+		self.assertEqual(view(bill(), [row()])["lines"][0]["parts"], [])
+
 	def test_oldest_bill_is_paid_first(self):
 		self.assertEqual(advance(300, 1000, 400), (300, 0, 300))
 		self.assertEqual(advance(300, 1000, 900), (100, 200, 0))
@@ -121,7 +131,7 @@ class TestView(unittest.TestCase):
 		v = view(bill(), [row()], free=5000)
 		self.assertEqual((v["foot"]["pieces"], v["foot"]["packages"], v["foot"]["off_cpl"], v["foot"]["gst_rate"]), (2, 2, 22.5, 18))
 		self.assertAlmostEqual(v["foot"]["list_price"] - v["foot"]["off_amount"], v["foot"]["cost"], 2)
-		self.assertEqual((v["lines"][0]["each"], v["lines"][0]["gst"], v["lines"][0]["packet_codes"]), (930, 334.8, ["B1", "B2"]))
+		self.assertEqual((v["lines"][0]["each"], v["lines"][0]["gst"], v["lines"][0]["packet_codes"]), (930, 334.8, [{"code": "B1", "name": "Body"}, {"code": "B2", "name": ""}]))
 		self.assertEqual((v["stop"], v["orders"], [name for name, _rows in v["changes"]]), ([], ["W1"], ["Accounting", "Stock", "GST", "Total", "Payment"]))
 		self.assertEqual(dict(v["changes"])["GST"], [["CGST", "–", "167.40"], ["SGST", "–", "167.40"], ["Total ITC", "–", "334.80"]])
 		self.assertEqual(dict(v["changes"])["Total"], [["Stock + GST", "–", "2,194.80"]])

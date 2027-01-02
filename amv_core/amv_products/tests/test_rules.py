@@ -9,8 +9,12 @@ from amv_core.amv_products.rules import (
 	PICTURE_MAX,
 	FeedError,
 	clean_facts,
+	clean_fits,
 	clean_picture,
 	clean_product,
+	newer_pieces,
+	pieces_in,
+	pieces_text,
 	plan_facts,
 	plan_price,
 	plan_product,
@@ -99,6 +103,24 @@ class TestClean(UnitTestCase):
 	def test_no_hsn_and_no_price(self):
 		fields, prices = clean_facts({**FACTS, "gst_hsn_code": "", "lantav_hsn_status": "", "prices": [], "lantav_price_status": "On request"})
 		self.assertEqual((fields["gst_hsn_code"], prices), ("", []))
+
+
+class TestInside(UnitTestCase):
+	def test_codes_inside_change_only_when_they_are_sent(self):
+		self.assertNotIn("lantav_piece_codes", clean_fits({"lantav_id": "A-1"})[1])  # a bill may have brought them
+		fields = clean_fits({"lantav_id": "A-1", "lantav_made_of": "A-2 + A-3", "lantav_piece_codes": "P1\nP2"})[1]
+		self.assertEqual((fields["lantav_made_of"], fields["lantav_piece_codes"]), ("A-2 + A-3", "P1\nP2"))
+		self.assertEqual(clean_fits({"lantav_id": "A-1", "lantav_piece_codes": "P1  Back panel \n\nP2"})[1]["lantav_piece_codes"], "P1 Back panel\nP2")
+
+	def test_a_bill_without_names_keeps_the_known_names(self):
+		now = pieces_in("P1 Back panel\nP2")
+		self.assertEqual(now, [{"code": "P1", "name": "Back panel"}, {"code": "P2", "name": ""}])
+		self.assertIsNone(newer_pieces(now, pieces_in("P1\nP2")))
+		self.assertIsNone(newer_pieces(now, []))
+		self.assertEqual(pieces_text(newer_pieces(now, pieces_in("P1\nP3 Legs"))), "P1 Back panel\nP3 Legs")
+		for wrong in ({"lantav_made_of": "A-2 / A-3"}, {"lantav_piece_codes": "P1, P2"}, {"lantav_piece_codes": "P1 <b>"}):
+			with self.assertRaises(FeedError):
+				clean_fits({"lantav_id": "A-1", **wrong})
 
 
 class TestPlanProduct(UnitTestCase):

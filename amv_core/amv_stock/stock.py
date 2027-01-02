@@ -64,7 +64,8 @@ def arrivals(prefer=None):
 	_may_read()
 	company, prefer = changes.company_of(), frappe.parse_json(prefer or "{}")
 	at, rows = changes.places(company), []
-	arrived = {k: qty for k, (qty, _rate) in changes.bins(company).items() if rules.use_of(k[1]) == rules.NEW_ARRIVALS and qty > 0}
+	bins = changes.bins(company)
+	arrived = {k: qty for k, (qty, _rate) in bins.items() if rules.use_of(k[1]) == rules.NEW_ARRIVALS and qty > 0}
 	recs = changes.products_of(items=list({item for item, _place in arrived}), linked=True)
 	waiting, taken = _waiting(company)
 	bought = _bought({item for item, _place in arrived}, company)
@@ -74,7 +75,24 @@ def arrivals(prefer=None):
 		lots = {id_of[item]: _still_here([b for b in bought if b["item"] == item and b["warehouse"] == at.get(place)], qty) for item, qty in here.items()}
 		free = {id_of[item]: qty - taken.get((id_of[item], place), 0) for item, qty in here.items()}
 		rows += [{**r, "at": place} for r in rules.suggest(free, recs, lots, prefer)]
+	if _sees_cost():
+		prices = price_rows([r["item"] for r in recs.values() if r["item"]])
+		every = {r["item"]: i for i, r in recs.items() if r["item"]}
+		add_cost(rows, recs, {(every[item], p): rate for (item, p), (_q, rate) in bins.items() if item in every}, _in_force(prices, "basic", recs))
 	return {"rows": rows, "places": _ours(at), "locations": _names(company), "waiting": waiting, "may_act": _may_act()}
+
+
+def _in_force(prices, kind, recs):
+	"""{id: the price of this kind that counts today}"""
+	return {i: current_price(prices.get((r["item"], kind), []), today()) or 0 for i, r in recs.items()}
+
+
+def add_cost(rows, recs, rates, cpl):
+	"""New arrivals for the owner and accounts: the cost of one piece of every part, and of the parts inside a complete code. rates = {(id, place): cost each}."""
+	for r in rows:
+		for p in r["parts"]:
+			p["cost"] = rates.get((p["id"], r["at"])) or 0
+			p.update(rules.inside(p["id"], recs, cpl, p["cost"]))
 
 
 def _ours(at):
@@ -97,13 +115,13 @@ def inventory():
 	recs = changes.products_of(items=list(items), ids={i for m in made_of.values() for i in rules.pieces_of(m)}, linked=True)
 	id_of = {r["item"]: i for i, r in recs.items() if r["item"]}
 	codes = [*items, *(recs[i]["item"] for m in made_of.values() for i in rules.pieces_of(m))]
-	bought, prices = _bought(codes, company), price_rows(codes)
+	bought, prices = _bought(codes, company), price_rows([r["item"] for r in recs.values() if r["item"]])
 	qty, gst = {}, {}
 	for b in bought:
 		i = id_of[b["item"]]
 		qty[i], gst[i] = qty.get(i, 0) + b["qty"], gst.get(i, 0) + b["gst"]
 	lines, wrong = rules.inventory({(id_of[i], p): q for (i, p), (q, _r) in stock.items()}, {(id_of[i], p): r for (i, p), (_q, r) in stock.items()}, sets, made_of, recs,
-	                               {i: current_price(prices.get((r["item"], "mrp"), []), today()) or 0 for i, r in recs.items()}, {i: gst[i] / n for i, n in qty.items() if n})
+	                               _in_force(prices, "mrp", recs), {i: gst[i] / n for i, n in qty.items() if n}, _in_force(prices, "basic", recs))
 	each = {(i, p): (rate, gst[i] / qty[i] if qty.get(i) else 0) for (item, p), (_q, rate) in stock.items() if (i := id_of.get(item))}
 	return page_of(lines, wrong, bought if money else [], money, open_goods(arrivals()["rows"], each if money else {}), _may_act(),
 	               sorted({p for (_i, p), (q, _r) in stock.items() if q > 0 and rules.use_of(p) not in rules.USES}), _ours(changes.places(company)), _names(company))
@@ -115,7 +133,7 @@ def page_of(lines, wrong, bought, money, still_open, may_act, elsewhere=(), plac
 		codes = {p["code"] for p in line["parts"]}
 		line["history"] = [b for b in bought if b["item"] in codes]
 		if not money:
-			for part in (*line["parts"], *line["places"].values()):
+			for part in (*line["parts"], *(h for p in line["parts"] for h in p.get("holds", ())), *line["places"].values()):
 				part.pop("cost", None)
 				part.pop("gst", None)
 	return {"lines": lines, "wrong": wrong, "open": still_open, "elsewhere": list(elsewhere), "money": int(money), "may_act": int(may_act), "places": list(places), "locations": list(locations), "for_sale": [p for p in places if rules.use_of(p) in rules.FOR_SALE]}

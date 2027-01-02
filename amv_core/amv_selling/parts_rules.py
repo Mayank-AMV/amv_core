@@ -6,11 +6,11 @@ Owner's rules (Lantav 15.6 Integrations Rule Book C8 b, 22-28 Dec 2026):
 - one number, one full name, the parts under it; a modular product has sections, each with its parts.
 
 A product (rec) is a dict: id, name, product, variant, colour, kind, size, needs, goes_with, optional, accessory_for, quote_name, words, note.
-Which parts fit is data from the feed, never written here: "A / B" = choose one, "+" = the next choice."""
+Which parts fit is data from the feed, never written here: "A / B" = choose one, "+" = the next choice, "B & C" = B and with it C."""
 
 import re
 
-from amv_core.amv_products.configuration import BLOCKED, PART, split_links
+from amv_core.amv_products.configuration import BLOCKED, PART, choices_of, linked_ids, split_links
 
 MODULAR = "Modular"
 MAIN, CHOSEN, ACCESSORY = "Main", "Part", "Accessory"
@@ -65,16 +65,28 @@ def part_word(rec):
 
 
 def steps(rec, accessories=()):
-	"""What is chosen after this product, in order: [{required, role, options}]. accessories = the products that may name this one."""
-	out = [{"required": True, "role": CHOSEN, "options": o} for o in split_links(rec.get("needs"))]
+	"""What is chosen after this product, in order: [{required, role, options, brings}]. accessories = the products that may name this one.
+	brings = {option: [parts that come with it]}: a 198 high door on a 258 high body needs the 60 high door above it, on a 198 high body it does not."""
+	said = lambda text, required: [{"required": required, "role": CHOSEN, "options": o, "brings": b} for o, b in choices_of(text)]
+	out = said(rec.get("needs"), True)
 	# a body needs its doors; a seat that is sold alone only MAY stand beside another one
-	out += [{"required": is_part(rec), "role": CHOSEN, "options": o} for o in split_links(rec.get("goes_with"))]
-	out += [{"required": False, "role": CHOSEN, "options": o} for o in split_links(rec.get("optional"))]
+	out += said(rec.get("goes_with"), is_part(rec))
+	out += said(rec.get("optional"), False)
 	by_variant = {}
 	for a in accessories:
 		if any(rec["id"] in choice for choice in split_links(a.get("accessory_for"))):
 			by_variant.setdefault(plain_variant(a), []).append(a["id"])
-	return out + [{"required": False, "role": ACCESSORY, "options": ids} for ids in by_variant.values()]
+	return out + [{"required": False, "role": ACCESSORY, "options": ids, "brings": {}} for ids in by_variant.values()]
+
+
+def brought(step, option):
+	"""The steps an option of this step brings with it, each with its one part."""
+	return [{"required": True, "role": CHOSEN, "options": [i], "brings": {}} for i in step["brings"].get(option, ())]
+
+
+def parts_of(step):
+	"""Every part this step can bring in."""
+	return [*step["options"], *(i for more in step["brings"].values() for i in more)]
 
 
 def label(options):
@@ -89,18 +101,30 @@ def label(options):
 	for name in names[1:]:
 		words = name.split(" ")
 		common = [w for w in common if w in words]
-	return " ".join(common).partition(",")[0].strip() or "Choose one"
+	said = " ".join(common).partition(",")[0].strip()
+	return said if said[:1].isalpha() else "Choose one"  # only the same width is no heading
 
 
-def option_text(option, options):
-	"""One option in its list: the colour when that is all that differs, else what it is (short, when the feed has a short name for all of them)."""
+def _apart(rec, others):
+	"""What the name of this part says and not all the others say: "198 cm high"."""
+	said = [plain_variant(o).split(", ") for o in others]
+	return ", ".join(w for w in plain_variant(rec).split(", ")[1:] if not all(w in s for s in said))
+
+
+def option_text(option, options, brings=()):
+	"""One option in its list: the colour when that is all that differs, else what it is (short, when the feed has a short name for all of them).
+	brings = the parts that come with it: "Magnolia, 198 cm high + 60 cm high"."""
 	words = option.get("words") or {}
 	if all((o.get("words") or {}).get("step") and (o.get("words") or {}).get("part") for o in options):
 		parts = {without_colour(o["words"]["part"], o.get("colour")) for o in options}
 		text = option["colour"] if len(parts) == 1 and option.get("colour") else words["part"]
 		return f"{text}, {words['turns']}" if words.get("turns") else text
 	names = {plain_variant(o) for o in options}
-	return option.get("colour") if len(names) == 1 and option.get("colour") else option["name"]
+	if len(names) == 1 and option.get("colour"):
+		return option["colour"]
+	if option.get("colour") and len({n.partition(", ")[0] for n in names}) == 1:  # the same doors in other heights, hung left or right
+		return " + ".join(filter(None, (", ".join(filter(None, (option["colour"], _apart(option, options)))), *(_apart(b, [option]) for b in brings))))
+	return option["name"]
 
 
 def arrange(ids, recs, accessories=(), alone=False):
@@ -114,8 +138,8 @@ def arrange(ids, recs, accessories=(), alone=False):
 	out = [(main["id"], MAIN)]
 	extras = []
 
-	def follow(rec):
-		for step in steps(rec, accessories):
+	def follow(rec, more=()):
+		for step in (*more, *steps(rec, accessories)):
 			hit = next((i for i in left if i in step["options"]), None)
 			if hit is None:
 				if step["required"]:
@@ -123,7 +147,7 @@ def arrange(ids, recs, accessories=(), alone=False):
 				continue
 			left.remove(hit)
 			(extras if step["role"] == ACCESSORY else out).append((hit, step["role"]))
-			follow(recs[hit])
+			follow(recs[hit], brought(step, hit))
 
 	follow(main)
 	if left:
@@ -333,6 +357,11 @@ def part_name(rec, section, recs, colour="", titled=False):
 	name = without_colour((rec.get("words") or {}).get("part"), colour)
 	said = f"{_words(section, recs).get('arm_name')}, "
 	rest = name.removeprefix(said) if titled else name
+	twins = [recs[i] for i, _role in section if i != rec["id"] and (recs[i].get("words") or {}).get("part") == (rec.get("words") or {}).get("part")]
+	apart = _apart(rec, twins) if twins and rest else ""  # two sets of doors one above the other: each says its height
+	if apart:
+		head, bracket, tail = rest.partition(" (")
+		rest = f"{head}, {apart}{bracket}{tail}"
 	return rest[:1].upper() + rest[1:]
 
 def _height(words, tops):

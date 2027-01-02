@@ -13,7 +13,7 @@ from frappe.utils import cint, flt, now_datetime, strip_html, today
 from frappe.utils.xlsxutils import build_xlsx_response
 
 from amv_core.amv_ai_approvals.ai_requests import ai_user
-from amv_core.amv_products import configuration, missing, notes, store
+from amv_core.amv_products import configuration, missing, notes, rules, store
 from amv_core.amv_products.questions import questions, remarks
 from amv_core.amv_products.rules import (
 	APPROVAL_OFF,
@@ -427,6 +427,27 @@ def hsn_from_bill(item, hsn, bill_no):
 	if doc.lantav_hsn_status == HSN_CONFIRMED and _hsn_now(doc) == hsn:
 		return None
 	return confirm_hsn(name, hsn, bill_no, replace=1)
+
+
+def piece_codes(items):
+	"""{item: [{code, name}] of its packages} for the items that stand in AMV Products."""
+	return {r.item: rules.pieces_in(r.lantav_piece_codes) for r in frappe.get_all(PRODUCT, filters={"item": ("in", list(items) or [""])}, fields=["item", "lantav_piece_codes"], limit_page_length=0)}
+
+
+def parts_by_item(items):
+	"""{item: [{code, name, qty}]} for the complete codes among them: the parts inside, by AMV Products."""
+	of = {r.item: rules.parts_inside({"made_of": r.lantav_made_of}) for r in frappe.get_all(PRODUCT, filters={"item": ("in", list(items) or [""]), "lantav_made_of": ("is", "set")}, fields=["item", "lantav_made_of"], limit_page_length=0)}
+	named = {r.name: r for r in frappe.get_all(PRODUCT, filters={"name": ("in", list({i for held in of.values() for i in held}) or [""])}, fields=["name", "item", "item_name"], limit_page_length=0)}
+	return {item: [{"code": named[i].item or "", "name": named[i].item_name, "qty": q} for i, q in held.items() if i in named] for item, held in of.items()}
+
+
+def pieces_from_bill(item, said, bill_no):
+	"""The owner approved a purchase bill: the piece codes its annexure gives for this item are kept with the product."""
+	name = frappe.db.get_value(PRODUCT, {"item": item}, "name")
+	new = name and rules.newer_pieces(piece_codes([item])[item], said)
+	if new:
+		frappe.db.set_value(PRODUCT, name, "lantav_piece_codes", rules.pieces_text(new))
+		notes.note("Piece codes", f"{', '.join(p['code'] for p in new)} - purchase bill {bill_no}", item, name)
 
 
 @frappe.whitelist(methods=["POST"])

@@ -259,6 +259,18 @@ class TestNames(unittest.TestCase):
 		self.assertEqual(rules.label([RECS["L1"], RECS["L2"]]), "Gas lift")
 		self.assertEqual(rules.option_text(RECS["D2"], [RECS["D2"], RECS["D2G"]]), "White")
 
+	def test_the_same_width_is_no_heading(self):
+		part = lambda variant: {"variant": f"part: {variant}", "words": {}}
+		self.assertEqual(rules.label([part("Hanging rod, 45 cm wide"), part("Shelf, 45 cm wide")]), "Choose one")
+
+	def test_doors_in_two_heights_say_their_height(self):
+		door = lambda i, variant: {"id": i, "name": variant, "variant": f"part: {variant}", "colour": "Oak", "words": {"part": "Door set (Oak)"}}
+		long, low, top = door("L", "Row unit, set of doors, 45 cm wide, 258 cm high, RH"), door("S", "Row unit, set of doors, 45 cm wide, 198 cm high"), door("T", "Row top unit, set of doors, 45 cm wide, 60 cm high")
+		self.assertEqual([rules.option_text(long, [long, low]), rules.option_text(low, [long, low], [top])], ["Oak, 258 cm high, RH", "Oak, 198 cm high + 60 cm high"])
+		both = {"S": low, "T": top}
+		self.assertEqual([rules.part_name(r, [("S", ""), ("T", "")], both) for r in (low, top)], ["Door set, 198 cm high (Oak)", "Door set, 60 cm high (Oak)"])
+		self.assertEqual(rules.part_name(long, [("L", "")], {"L": long}), "Door set (Oak)")
+
 
 def row(code, rate, qty=1, **more):
 	return {"item_code": code, "item_name": code, "rate": rate, "qty": qty, "amount": rate * qty, "cgst_rate": 9, "sgst_rate": 9,

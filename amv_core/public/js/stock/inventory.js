@@ -1,7 +1,7 @@
 // The page Inventory: what we can sell, under our own names. data = stock.inventory (without cost when the person may not see it); on = the buttons.
 window.amv_stock = window.amv_stock || {};
 window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
-	const { esc, inr, day, title, section, new_type, brand, pieces, place_options, spread, use, location, location_pick, kind_of, style } = window.amv_stock;
+	const { esc, inr, day, title, section, new_type, brand, pieces, place_options, spread, use, location, location_pick, kind_of, piece_codes, style } = window.amv_stock;
 	Object.assign(state, { place: "", location: "", pick: {}, open: {}, ranges: {}, history: {}, move: {}, todo: false, ...state });
 	const LISTS = [["brand", "All brands"], ["division", "All divisions"], ["category", "All categories"], ["type", "All types"], ["brand_range", "All ranges"]];
 	const money = !!data.money;
@@ -70,7 +70,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 		const here = [x, ...alone(x)].flatMap((l) => at(l).map(([p, v]) => [l, p, v]));
 		const places = here.map(([x, p, v], n) => `<tr><td>${spread([[p, v.qty]])}${data.for_sale.includes(p) ? "" : "<small>Not for sale</small>"}</td><td class="l"><b>${kind_of(x)}</b>${n && x.part ? `<small>${title(x)}</small>` : ""}</td><td>${v.qty}</td>${money ? `<td>${inr(v.cost)}</td><td>${inr(v.gst)}</td><td>${inr(v.cost + v.gst)}</td>` : ""}${data.may_act ? `<td>${moving(x, p, v)}</td>` : ""}</tr>${changing(x, p)}${split_table(`${x.key}|${p}`) && `<tr class="as-d"><td colspan="9">${split_table(`${x.key}|${p}`)}</td></tr>`}`).join("");
 		const cost = (p) => (money ? `<td>${inr(p.cost)}</td><td>${inr(p.gst)}</td><td>${inr(p.cost + p.gst)}</td>` : "");
-		const parts = x.parts.map((p) => `<tr><td>${esc(p.name)}<small>${esc(p.code)}${p.accessory ? " &middot; Accessory" : ""}</small></td><td>${p.qty}</td><td>${p.mrp ? inr(p.mrp) : ""}</td>${cost(p)}</tr>`).join("");
+		const parts = x.parts.map((p) => `<tr><td>${esc(p.name)}<small>${esc(p.code)}${p.accessory ? " &middot; Accessory" : ""}</small>${piece_codes(p)}</td><td>${p.qty}</td><td>${p.mrp ? inr(p.mrp) : ""}</td>${cost(p)}</tr>${p.holds.map((h) => `<tr class="as-i"><td>${title(h)}<small>${esc(h.code)}</small></td><td>${h.qty * p.qty}</td><td></td>${h.cost == null ? (money ? "<td></td><td></td><td></td>" : "") : cost({ cost: h.cost * p.qty, gst: (h.gst || 0) * p.qty })}</tr>`).join("")}`).join("");
 		const total = x.parts.length > 1 ? `<tr class="as-t"><td>Total for one</td><td></td><td>${x.mrp ? inr(x.mrp) : ""}</td>${cost({ cost: sum(x.parts, (p) => p.cost), gst: sum(x.parts, (p) => p.gst) })}</tr>` : "";
 		const history = money && state.history[x.key]
 			? `<table><thead><tr><th>Bill</th><th class="l">Item</th><th>In stock since</th><th>Pieces</th><th>Cost each</th><th>Cost</th><th>GST</th><th>With GST</th></tr></thead><tbody>${x.history

@@ -43,6 +43,60 @@ def left_in(line):
 	return {p["id"]: p["left"] for p in line["parts"] if p["left"]}
 
 
+class TestTwoDoors(unittest.TestCase):
+	"""owner 2 Jan 2027: 198, 258 and 60 are separate items; a 258 body takes one long door, or a 198 door with a 60 door above it"""
+	def setUp(self):
+		door = lambda i: rec(i, f"Tall {i}", kind="Modular", product="Tall", variant=f"part: {i}", words={"doors": "Oak"})
+		body = lambda i, fits, section: rec(i, f"Tall {i}", kind="Modular", product="Tall", variant=f"part: {i}", goes_with=fits, words={"section": section, "short": "45W", "body": "White"})
+		self.recs = {r["id"]: r for r in (body("body", "long / low & top", "Unit"), body("dresser", "mirror + top", "Dresser"), body("short", "low", "Low unit"), *map(door, ("long", "low", "top", "mirror")))}
+
+	def sections(self, free):
+		line = rules.suggest(free, self.recs)[0]
+		return sorted((m["made"]["sections"][0], m["check"]) for m in line["makes"]), left_in(line)
+
+	def test_the_unit_and_the_dresser_each_take_a_top_door(self):
+		self.assertEqual(self.sections({"body": 1, "low": 1, "top": 2, "dresser": 1, "mirror": 1}), ([(["body", "low", "top"], []), (["dresser", "mirror", "top"], [])], {}))
+
+	def test_one_long_door_is_taken_when_the_top_door_is_not_there(self):
+		self.assertEqual(self.sections({"body": 1, "low": 1, "long": 1})[0][0], (["body", "long"], []))
+
+	def test_the_low_door_alone_does_not_close_the_body(self):
+		slots = rules.slots(["body", "low"], {}, self.recs)
+		self.assertEqual([(s["required"], s["chosen"]) for s in slots], [(1, "low"), (1, "")])
+		with self.assertRaises(rules.parts.NotPossible):
+			rules.parts.arrange(["body", "low"], self.recs)
+
+	def test_on_a_low_body_the_same_door_needs_nothing_more(self):
+		self.assertEqual(len(rules.parts.arrange(["short", "low"], self.recs)), 2)
+		self.assertEqual([s["label"] for s in rules.slots(["short", "low"], {}, self.recs) if s["required"] and not s["chosen"]], [])
+
+
+class TestInside(unittest.TestCase):
+	"""owner 2 Jan 2027: "even when full product code is available we show part codes also, at all levels" """
+	FULL = {**RECS, "full": rec("full", "Ana chair", "Red", kind="Fixed", made_of="back-a + seat-r + legs", piece_codes="P1 Back\nP2"), "pair": rec("pair", "Seat pair", kind="Fixed", made_of="seat-r + seat-r + legs")}
+	PRICE = {"back-a": 4094, "seat-r": 1552, "legs": 1564}
+
+	def test_the_parts_share_what_was_paid_to_the_paisa(self):
+		self.assertEqual(rules.share(3970, [4094, 1552, 1564]), [2254.25, 854.57, 861.18])
+		self.assertEqual((rules.share(10, [1, 0]), rules.share(10, [])), (None, None))
+		for amount in (0.01, 99.99, 12345.67):
+			self.assertEqual(round(sum(rules.share(amount, [3, 3, 3])), 2), amount)
+
+	def test_a_complete_code_shows_its_parts_and_its_pieces(self):
+		got = rules.inside("full", self.FULL, self.PRICE, 3970, 714.6)
+		self.assertEqual((got["pieces"], [(h["code"], h["qty"], h["cost"]) for h in got["holds"]]), ([{"code": "P1", "name": "Back"}, {"code": "P2", "name": ""}], [("C-back-a", 1, 2254.25), ("C-seat-r", 1, 854.57), ("C-legs", 1, 861.18)]))
+		self.assertEqual([(h["code"], h["qty"]) for h in rules.inside("pair", self.FULL)["holds"]], [("C-seat-r", 2), ("C-legs", 1)])
+
+	def test_without_every_price_no_cost_is_guessed(self):
+		self.assertEqual([h["cost"] for h in rules.inside("full", self.FULL, {"back-a": 4094}, 3970)["holds"]], [None] * 3)
+		self.assertEqual([h["cost"] for h in rules.inside("full", {k: v for k, v in self.FULL.items() if k != "legs"}, self.PRICE, 3970)["holds"]], [None] * 2)
+
+	def test_stock_counts_the_complete_code_once(self):
+		lines, _wrong = rules.inventory({("full", D): 2}, {("full", D): 3970}, {}, {}, self.FULL, {}, {"full": 714.6}, self.PRICE)
+		self.assertEqual((len(lines), lines[0]["places"][D]["cost"], sum(h["cost"] for h in lines[0]["parts"][0]["holds"])), (1, 7940, 3970))
+		self.assertEqual([p["code"] for p in rules.suggest({"full": 1}, self.FULL)[0]["parts"][0]["pieces"]], ["P1", "P2"])
+
+
 class TestArrivals(unittest.TestCase):
 	def test_every_piece_stands_there_once(self):
 		for free in ({"bench": 2, "back-a": 2, "back-b": 1, "seat-r": 2, "seat-g": 1, "legs": 3, "swivel": 2}, {"back-a": 3, "back-b": 2, "seat-r": 2, "legs": 1, "tray": 1, "mirror": 2},

@@ -1,7 +1,7 @@
 // The page New arrivals: each line gets a place, or Split = how many complete, how many as parts, and where. data = stock.arrivals; on = what the buttons do.
 window.amv_stock = window.amv_stock || {};
 window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
-	const { esc, title, section, new_type, brand, pieces, options, place_options, use, location, location_pick, style } = window.amv_stock;
+	const { esc, title, section, new_type, brand, pieces, options, place_options, use, location, location_pick, piece_codes, inr, style } = window.amv_stock;
 	Object.assign(state, { bill: "", location: "", open: {}, place: {}, split: {}, said: {}, ...state });
 	const id = (r) => `${r.at}|${r.key}`;
 	const shown = () => data.rows.filter((r) => (!state.bill || r.bills.includes(state.bill)) && (!state.location || location(r.at) === state.location));
@@ -60,8 +60,19 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		const open = r.parts.filter((p) => rest[p.id] > 0).map((p) => `${rest[p.id]} &times; ${esc(p.name)}${p.colour ? ` (${esc(p.colour)})` : ""}`);
 		return `<div class="as-x"><table><thead><tr><th>How many, and where</th>${data.places.map((p) => `<th>${location(p) ? `${esc(location(p))}<br>` : ""}${esc(use(p))}</th>`).join("")}<th>Pieces</th></tr></thead><tbody>${made}${single}</tbody></table></div><p class="as-m">Left to place: ${open.length ? open.join(", ") : "nothing"}</p>`;
 	};
-	const codes = (r) => `<table><thead><tr><th>${r.parts.length > 1 ? "Parts" : "Code"}</th><th class="l">Bill</th><th>Pieces</th></tr></thead><tbody>${r.parts
-		.map((p) => `<tr><td>${title(p)}<small>${esc(p.code)}</small></td><td class="l">${p.bills.map(esc).join("<br>")}</td><td>${p.have}</td></tr>`).join("")}</tbody></table>`;
+	// every code at its level: the product or section, its parts, and inside a code its own parts or pieces; the cost only where the server sent it
+	const codes = (r) => {
+		const money = r.parts.some((p) => "cost" in p), cost = (v) => (money ? `<td>${v == null ? "" : inr(v)}</td>` : ""), part = (i) => r.parts.find((p) => p.id === i);
+		const row = (p, n) => `<tr><td>${title(p)}<small>${esc(p.code)}</small>${piece_codes(p)}</td><td class="l">${p.bills.map(esc).join("<br>")}</td><td>${n}</td>${cost(p.cost * n)}</tr>${p.holds.map((h) => `<tr class="as-i"><td>${title(h)}<small>${esc(h.code)}</small></td><td></td><td>${h.qty * n}</td>${cost(h.cost == null ? null : h.cost * n)}</tr>`).join("")}`;
+		const made = r.makes.filter((m) => m.pieces).map((m) => {
+			const list = Object.entries(m.needs).map(([i, q]) => [part(i), q * m.pieces]);
+			const head = list.length > 1 ? `<tr class="as-h"><td>${make_name(r, m)}</td><td></td><td>${m.pieces}</td>${cost(sum(list.map(([p, n]) => p.cost * n)))}</tr>` : "";
+			return head + list.map(([p, n]) => row(p, n)).join("");
+		}).join("");
+		const single = r.parts.filter((p) => p.left).map((p) => row(p, p.left)).join("");
+		const total = money ? `<tr class="as-t"><td>Total</td><td></td><td>${sum(r.parts.map((p) => p.have))}</td>${cost(sum(r.parts.map((p) => p.cost * p.have)))}</tr>` : "";
+		return `<table><thead><tr><th>${r.parts.length > 1 ? "Parts" : "Code"}</th><th class="l">Bill</th><th>Pieces</th>${money ? "<th>Cost</th>" : ""}</tr></thead><tbody>${made}${single}${r.parts.length > 1 ? total : ""}</tbody></table>`;
+	};
 	const swaps = (r) => (splitting(r) ? "" : r.makes.filter((m) => m.check.length || Object.keys(m.choices).length).map((m) => `<div>${make_name(r, m)}${needs(r, m)}${check(m)}</div>`).join("<br>"));
 
 	const row = (r) => {

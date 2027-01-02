@@ -81,7 +81,7 @@ def _owners(ids):
 		return {}
 	ids, links = set(ids), ("lantav_needs", "lantav_goes_with", "lantav_optional")
 	rows = frappe.get_all(PRODUCT, or_filters=[[k, "is", "set"] for k in links], fields=["name", *links], limit_page_length=0)
-	return choose.records_by_id([r.name for r in rows if any(ids & set(options) for k in links for options in rules.parts.split_links(r[k]))])
+	return choose.records_by_id([r.name for r in rows if any(ids & set(rules.parts.linked_ids(r[k])) for k in links)])
 
 
 def products_of(items=(), ids=(), linked=False):
@@ -97,7 +97,7 @@ def products_of(items=(), ids=(), linked=False):
 		mine = list(recs.values())
 		recs = choose.with_all_links({**_owners([r["id"] for r in mine if rules.parts.is_part(r)]), **recs})
 		named = {i for r in mine for options in rules.parts.split_links(r["accessory_for"]) for i in options}
-		recs = {**choose.records_by_id(named - set(recs)), **recs}
+		recs = {**choose.records_by_id((named | {i for r in mine for i in rules.parts_inside(r)}) - set(recs)), **recs}
 	return _with_place(recs)
 
 

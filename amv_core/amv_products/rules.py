@@ -16,6 +16,7 @@ import binascii
 import hashlib
 import json
 import re
+from collections import Counter
 from datetime import date
 
 HSN_ESTIMATED, HSN_PROVISIONAL, HSN_CONFIRMED, HSN_BY_HAND = "Estimated", "Provisional", "Confirmed", "Set by hand"
@@ -149,21 +150,47 @@ def clean_facts(payload):
 # without the "+" between two choices, so they are sent here from the file itself)
 FITS = ("lantav_size", "lantav_needs", "lantav_goes_with", "lantav_optional", "lantav_accessory_for", "quote_name", "quote_words", "lantav_note")
 LINKS = ("lantav_needs", "lantav_goes_with", "lantav_optional", "lantav_accessory_for")
+# the codes inside one code; only changed when they are sent, because a purchase bill brings piece codes too
+INSIDE = {"lantav_made_of": r"[A-Za-z0-9-]+( \+ [A-Za-z0-9-]+)*", "lantav_piece_codes": r"[A-Za-z0-9-]+( [^<>\n]+)?(\n[A-Za-z0-9-]+( [^<>\n]+)?)*"}
+
+
+def parts_inside(rec):
+	"""{id: pieces}: the parts a complete code is made of; empty for a code that is a part itself."""
+	return Counter(i for i in (rec.get("made_of") or "").split(" + ") if i)
+
+
+def pieces_in(text):
+	"""One line per package, "CODE" or "CODE what is in it" -> [{code, name}]. The name stands only where the brand's annexure says what the package holds."""
+	return [{"code": line.split()[0], "name": " ".join(line.split()[1:])} for line in (text or "").splitlines() if line.strip()]
+
+
+def pieces_text(pieces):
+	return "\n".join(f"{p['code']} {p['name']}".strip() for p in pieces)
+
+
+def newer_pieces(now, said):
+	"""The pieces after this bill, None when it says nothing new. A bill without names never takes away a name that is known."""
+	known = {p["code"]: p["name"] for p in now}
+	new = [{"code": p["code"], "name": p["name"] or known.get(p["code"], "")} for p in said]
+	return new if new and new != now else None
 
 
 def clean_fits(payload):
-	"""(own ID, fields). Every field may be empty; a link field holds nothing but own IDs, "/" and "+"."""
-	if not isinstance(payload, dict) or set(payload) - {"lantav_id", *FITS}:
-		raise FeedError("fits: only lantav_id, " + ", ".join(FITS))
+	"""(own ID, fields). Every field may be empty; a link field holds nothing but own IDs, "/", "+" and "&"."""
+	if not isinstance(payload, dict) or set(payload) - {"lantav_id", *FITS, *INSIDE}:
+		raise FeedError("fits: only lantav_id, " + ", ".join((*FITS, *INSIDE)))
 	fields = {}
-	for key in ("lantav_id", *FITS):
+	for key in ("lantav_id", *FITS, *(k for k in INSIDE if k in payload)):
 		value = payload.get(key) or ""
 		if not isinstance(value, str) or len(value) > 20000:
 			raise FeedError(f"{key}: text expected")
-		fields[key] = re.sub(r"\s+", " ", value).strip()
+		fields[key] = pieces_text(pieces_in(value)) if key == "lantav_piece_codes" else re.sub(r"\s+", " ", value).strip()
 	for key in LINKS:
-		if fields[key] and not re.fullmatch(r"[A-Za-z0-9-]+( [/+] [A-Za-z0-9-]+)*", fields[key]):
+		if fields[key] and not re.fullmatch(r"[A-Za-z0-9-]+( [/+&] [A-Za-z0-9-]+)*", fields[key]):
 			raise FeedError(f"{key}: not a list of own IDs")
+	for key, pattern in INSIDE.items():
+		if fields.get(key) and not re.fullmatch(pattern, fields[key]):
+			raise FeedError(f"{key}: not a list of codes")
 	if fields["quote_words"]:
 		try:
 			words = json.loads(fields["quote_words"])

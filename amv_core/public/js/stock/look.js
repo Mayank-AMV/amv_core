@@ -17,6 +17,8 @@ Object.assign(window.amv_stock, {
 	// what stands in a place, in one word; and what was done, for the message after saving
 	kind_of: (x) => ((x.fits || []).length ? "Accessory" : x.part ? "Part" : x.range ? "Complete section" : "Complete product"),
 	done_text: (rows, name) => (rows.length && rows.length < 7 ? rows.filter((r) => r.to).map((r) => `${r.to}: ${r.pieces} &times; ${amv_stock.esc(r.what)}`).join("<br>") : `${rows.length} lines`) + `<br><small>${amv_stock.esc(name)}</small>`,
+	// the brand's codes of the pieces in the packages of one code: small lines under it, without a price
+	piece_codes: (p) => (p.pieces || []).map((c, n) => `<small>Piece ${n + 1} of ${p.pieces.length} &middot; ${c.name ? `${amv_stock.esc(c.name)} &middot; ` : ""}${amv_stock.esc(c.code)}</small>`).join(""),
 	pieces: (n) => `${n} ${n === 1 ? "piece" : "pieces"}`,
 	options: (list, chosen, first) =>
 		(first ? `<option value="">${amv_stock.esc(first)}</option>` : "") +
@@ -82,7 +84,9 @@ Object.assign(window.amv_stock, {
 		.as .as-pill { border: 1px solid var(--border-color, #e7e5e1); border-radius: 99px; padding: 5px 15px; color: var(--text-muted, #6f6f6f); }
 		.as .as-pill[aria-pressed=true] { background: var(--text-color, #1c1c1c); border-color: var(--text-color, #1c1c1c); color: var(--bg-color, #fff); }
 		.as tr.as-g td { border: 0; font-size: 12px; color: var(--text-muted, #6f6f6f); padding: 24px 0 6px; }
-		.as tr.as-t td { font-weight: 600; }
+		.as tr.as-t td, .as tr.as-h td { font-weight: 600; }
+		.as tr.as-i td { border-top: 0; padding-top: 0; }
+		.as tr.as-i td:first-child { padding-left: 22px; }
 		.as .as-av { font-weight: 600; }
 		.as .as-foot { display: flex; flex-wrap: wrap; gap: 10px 36px; margin-top: 30px; border-top: 1px solid var(--text-color, #1c1c1c); padding-top: 14px; }
 		.as .as-foot span { display: block; font-size: 12px; color: var(--text-muted, #6f6f6f); }

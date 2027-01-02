@@ -12,6 +12,9 @@ modules use live in a shared module. One version number for the whole app (the G
   in one line and draw on the same parts; the page shows how many can still be made and refuses more than arrived. What is not placed stays. A missing part is named, in short ("missing: Set of doors"): a part's name says the product first, then a comma and the part.
 - **Inventory**: what we can sell, one line per product and colour, by location, brand, division, category, type and range; **Move** (to one place, or Split over several, where a product with parts can also send single parts elsewhere; a modular range moves its sections together in one table) and **Change**, parts with their codes. Cost, GST and
   purchase history only for the owner and accounts; they do not leave the server for anyone else. Samples are not for sale. Single parts and accessories stand in a group of their own.
+- **Every code at every level**: a line shows its codes, and inside a complete code its parts (AMV Products field "Made of"), each with its share of the cost by list price, to the paisa; the
+  accounts keep the billed code. The codes of the packages ("Piece codes", with a short name) have no cost. Buying shows the same codes, without dividing the cost.
+- **An option may bring a second part** (" & " in a link field): a 258 high Kreation body takes one long door, or a 198 high door with the 60 high door above it, in Stock and in Selling.
 - **Change**: one choice per part, the main part included, of what fits and lies in the same place. It swaps doors or a backrest (the name follows), fits or removes an accessory, makes a product
   from single parts, or takes one apart (None). What a product no longer holds is a single part in the same place. Cost and count by code stay as they are.
 - **Three kinds, as on the quotation**: a fixed product is one code; a product with parts holds its codes; of a modular range Inventory shows one line, in it its sections, in them

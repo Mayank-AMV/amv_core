@@ -175,12 +175,13 @@
 		// the choices below one product, also those of a chosen part (a lift-up base asks for its gas lift)
 		steps_of(section) {
 			const out = [];
-			const walk = (id, path) =>
-				(this.data.recs[id]?.steps || []).forEach((step, n) => {
+			// an option may bring a part of its own with it: a 198 high door on a 258 high body the 60 high door above it
+			const walk = (id, path, brings = []) =>
+				[...brings, ...(this.data.recs[id]?.steps || [])].forEach((step, n) => {
 					const key = path ? `${path}.${n}` : String(n);
 					if (step.required && step.options.length === 1) section.picks[key] = step.options[0].id;
 					out.push({ ...step, key, pick: section.picks[key] });
-					if (section.picks[key]) walk(section.picks[key], key);
+					if (section.picks[key]) walk(section.picks[key], key, step.options.find((o) => o.id === section.picks[key])?.brings);
 				});
 			if (section.main) walk(section.main, "");
 			return out;

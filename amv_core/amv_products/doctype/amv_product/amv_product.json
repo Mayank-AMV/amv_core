@@ -2,7 +2,7 @@
  "actions": [],
  "autoname": "field:lantav_id",
  "creation": "2026-12-21 23:00:00.000000",
- "modified": "2027-01-01 18:00:00.000000",
+ "modified": "2027-01-02 18:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "description": "One sellable line from the PIM. It waits here, also without HSN or price; the ERPNext item is made when the owner approves.",
@@ -52,6 +52,10 @@
   "quote_name",
   "quote_words",
   "lantav_note",
+  "inside_section",
+  "lantav_made_of",
+  "column_break_inside",
+  "lantav_piece_codes",
   "sources_section",
   "list_words",
   "list_name",
@@ -342,6 +346,29 @@
    "fieldtype": "Small Text",
    "label": "Note",
    "read_only": 1
+  },
+  {
+   "fieldname": "inside_section",
+   "fieldtype": "Section Break",
+   "label": "Codes inside this code"
+  },
+  {
+   "fieldname": "lantav_made_of",
+   "fieldtype": "Small Text",
+   "label": "Made of",
+   "read_only": 1,
+   "description": "For a complete code: the codes of its parts, as our own IDs with + between them."
+  },
+  {
+   "fieldname": "column_break_inside",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "lantav_piece_codes",
+   "fieldtype": "Small Text",
+   "label": "Piece codes",
+   "read_only": 1,
+   "description": "One line per package: the brand's code, and what is in it where the bill says so. They have no price of their own."
   },
   {
    "fieldname": "sources_section",

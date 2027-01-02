@@ -1,6 +1,7 @@
 """What goes together: the links between products that come from the feed (5.2 ERP feed, "product configuration"). Pure Python: no database, no Frappe.
 
-A link field holds our own IDs: "A / B" = choose one of these, " + " = the next choice. The quotation page (amv_selling/parts_rules.py) puts
+A link field holds our own IDs: "A / B" = choose one of these, " + " = the next choice, "A / B & C" = A alone, or B and with it C (a 258 high body takes
+one long door, or a 198 high door with a 60 high door above it). The quotation page (amv_selling/parts_rules.py) puts
 products together by them; the page Product configuration shows them, so a gap is seen before a quotation is made."""
 
 from amv_core.amv_products.rules import FITS, line_state
@@ -12,9 +13,24 @@ MUST, MAY, BELONGS, USED = "Must have", "Can have", "Belongs to", "Chosen with"
 READY, NOT_READY = "Ready", "Needs a look"
 
 
+def choices_of(text):
+	"""'A / B & C + D' -> [(['A', 'B'], {'B': ['C']}), (['D'], {})]: the options of each choice, and what an option brings with it."""
+	out = []
+	for choice in (text or "").split(" + "):
+		options = [o.split(" & ") for o in choice.split(" / ") if o]
+		if options:
+			out.append((list(dict.fromkeys(o[0] for o in options)), {o[0]: o[1:] for o in options if len(o) > 1}))
+	return out
+
+
 def split_links(text):
-	"""'A / B + C' -> [['A', 'B'], ['C']]"""
-	return [list(dict.fromkeys(choice.split(" / "))) for choice in (text or "").split(" + ") if choice]
+	"""'A / B & C + D' -> [['A', 'B'], ['D']]: what is chosen; what an option brings with it is not chosen by itself."""
+	return [options for options, _brings in choices_of(text)]
+
+
+def linked_ids(text):
+	"""Every ID a link field names, also what an option brings with it."""
+	return [i for options, brings in choices_of(text) for i in (*options, *(x for more in brings.values() for x in more))]
 
 
 def _choices(row):
@@ -22,7 +38,7 @@ def _choices(row):
 	part = (row.get("lantav_variant") or "").startswith(PART)
 	out = []
 	for what, key in ((MUST, "lantav_needs"), (MUST if part else MAY, "lantav_goes_with"), (MAY, "lantav_optional"), (BELONGS, "lantav_accessory_for")):
-		out += [(what, ids) for ids in split_links(row.get(key))]
+		out += [(what, list(dict.fromkeys([*options, *(x for more in brings.values() for x in more)]))) for options, brings in choices_of(row.get(key))]
 	return out
 
 

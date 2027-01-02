@@ -10,7 +10,8 @@ from amv_core.amv_ai_approvals.ai_requests import ai_user
 from amv_core.amv_buying import bill_rules as rules
 from amv_core.amv_buying.bill_fields import BILL, NEW_ARRIVALS, receiving_place
 from amv_core.amv_buying.bill_view import NO_PDF, view
-from amv_core.amv_products.products import hsn_from_bill
+from amv_core.amv_products.products import hsn_from_bill, parts_by_item, piece_codes, pieces_from_bill
+from amv_core.amv_products.rules import newer_pieces, pieces_in
 from amv_core.amv_products.store import PRODUCT, price_rows
 
 PRINTED = ("cost", *rules.GST, "total")
@@ -168,6 +169,15 @@ def confirm_hsn(doc, method=None):
 		return
 	for code, hsn in {r.item_code: r.lantav_bill_hsn for r in doc.items}.items():
 		hsn_from_bill(code, hsn, doc.bill_no)
+	for code, _name, _now, pieces in _new_pieces(doc):
+		pieces_from_bill(code, pieces, doc.bill_no)
+
+
+def _new_pieces(doc):
+	"""[(item, name, its piece codes now, those of the bill)] where the bill says something else than AMV Products."""
+	now = piece_codes({r.item_code for r in doc.items})
+	said = {r.item_code: (r.item_name, pieces_in(r.lantav_packet_codes)) for r in doc.items}
+	return [(code, name, now[code], pieces) for code, (name, pieces) in said.items() if code in now and newer_pieces(now[code], pieces)]
 
 
 def keep_from_ai(doc, method=None, *args):
@@ -290,7 +300,7 @@ def bill_view(name):
 	draft = not doc.docstatus
 	may_decide = "System Manager" in frappe.get_roles() and not by_ai()
 	shown = view(doc.as_dict(), [r.as_dict() for r in doc.items], sum(flt(a.unallocated_amount) for a in advances), older, _hsn_changes(doc) if draft else (),
-	             _other_terms(doc) if draft else (), [a.paid_to for a in advances if flt(a.unallocated_amount)], [] if draft else _paid_by(doc), _colours(doc))
+	             _other_terms(doc) if draft else (), [a.paid_to for a in advances if flt(a.unallocated_amount)], [] if draft else _paid_by(doc), _colours(doc), [x[1:] for x in _new_pieces(doc)] if draft else (), parts_by_item({r.item_code for r in doc.items}))
 	return {**shown, "may_decide": may_decide, "modified": str(doc.modified),
 	        "pay": _pay_choices(doc.company) if may_decide and doc.docstatus < 2 and shown["foot"]["total"] and (draft or shown["foot"]["to_pay"] > 0) else None}
 

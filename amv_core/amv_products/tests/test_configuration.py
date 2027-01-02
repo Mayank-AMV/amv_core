@@ -2,7 +2,7 @@
 
 from frappe.tests import UnitTestCase
 
-from amv_core.amv_products.configuration import split_links, what_goes_together
+from amv_core.amv_products.configuration import choices_of, linked_ids, split_links, what_goes_together
 
 
 def product(name, variant="", state="Approved", **links):
@@ -22,6 +22,11 @@ class TestConfiguration(UnitTestCase):
 	def test_links(self):
 		self.assertEqual(split_links("A / B + C"), [["A", "B"], ["C"]])
 		self.assertEqual(split_links(None), [])
+
+	def test_an_option_may_bring_another_part(self):
+		text = "LONG / LOW & TOP + FRONT"
+		self.assertEqual((split_links(text), linked_ids(text)), ([["LONG", "LOW"], ["FRONT"]], ["LONG", "LOW", "TOP", "FRONT"]))
+		self.assertEqual(choices_of(text)[0][1], {"LOW": ["TOP"]})
 
 	def test_bed_with_lift_and_drawer(self):
 		out = lines(DRAWER, LIFT_1, LIFT_2, BED, product("CHAIR"))

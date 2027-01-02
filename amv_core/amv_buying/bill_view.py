@@ -3,17 +3,19 @@
 from decimal import Decimal
 
 from amv_core.amv_buying.bill_rules import GST, WAITING, dec, inr, paisa, percent_off
+from amv_core.amv_products.rules import pieces_in
 
 NO_PDF = "PDF missing: no approval"
 
 
-def line_view(row, colour=""):
-	"""item = our own name, its colour below it; bill_name = what the supplier calls it on this bill, seen in Buying only (owner 2 Jan 2027)."""
+def line_view(row, colour="", parts=()):
+	"""item = our own name, its colour below it; bill_name = what the supplier calls it on this bill, seen in Buying only (owner 2 Jan 2027). parts = the codes inside a
+	complete code: shown without a cost, the cost is divided in Stock only."""
 	tax = sum(dec(row.get(f"lantav_bill_{t}")) for t in GST)
 	qty = dec(row["qty"])
 	return {
 		"item": row["item_name"].removesuffix(f" ({colour})"), "colour": colour or "", "bill_name": row.get("lantav_bill_words") or "", "code": row["item_code"], "hsn": row.get("lantav_bill_hsn") or "", "order": row.get("lantav_order_no") or "",
-		"packets": int(row.get("lantav_packets") or 0), "packet_codes": (row.get("lantav_packet_codes") or "").split(),
+		"packets": int(row.get("lantav_packets") or 0), "packet_codes": pieces_in(row.get("lantav_packet_codes")), "parts": list(parts),
 		"role": row.get("lantav_role") or "", "belongs": row.get("lantav_belongs") or "",
 		"mrp": float(row.get("lantav_mrp") or 0), "cpl": float(row.get("lantav_cpl") or 0),
 		"kind": row.get("lantav_discount_kind") or "", "dealer_price": float(row.get("lantav_dealer_price") or 0),
@@ -61,7 +63,7 @@ def accounts(bill, rows, advance_accounts=()):
 	}
 
 
-def effects(pieces, cost, taxes, total, paid, before, dues, hsn_changes, book):
+def effects(pieces, cost, taxes, total, paid, before, dues, hsn_changes, book, new_pieces=()):
 	"""What the approval does, by kind: [[group, [[what, now, after]]]]. book = the account names of accounts()."""
 	payment = [[book["Advance"] + book["Supplier"], inr(before), inr(dec(before) - dec(paid))]] if before or paid else []
 	payment += [[book["Payable"] + (f" · due {day(d)}" if d else "") + book["Supplier"], "–", inr(amount)] for d, amount in dues]
@@ -71,15 +73,16 @@ def effects(pieces, cost, taxes, total, paid, before, dues, hsn_changes, book):
 		["Stock", [["Items", "–", f"+ {pieces:g}"], [book["Stock"], "–", f"+ {inr(cost)}"]]],
 		["GST", gst], ["Total", [["Stock + GST", "–", inr(total)]]],
 		["Payment", payment],
-		["Product", [[f"HSN · {item}", now or "None", new] for item, now, new in hsn_changes]],
+		["Product", [[f"HSN · {item}", now or "None", new] for item, now, new in hsn_changes] + [[f"Piece codes · {item}", len(now) or "None", len(new)] for item, now, new in new_pieces]],
 	]
 	return [g for g in groups if g[1]]
 
 
-def view(bill, rows, free=0, older=0, hsn_changes=(), notes=(), advance_accounts=(), paid_by=(), colours=None):
+def view(bill, rows, free=0, older=0, hsn_changes=(), notes=(), advance_accounts=(), paid_by=(), colours=None, new_pieces=(), parts=None):
 	"""bill and rows: the fields of the record. free = what is left of the advances; hsn_changes = [(item, HSN now, HSN on the bill)]; notes = more to look at;
-	advance_accounts = where the advances stand; paid_by = the payments after the approval: [{"name", "account", "amount"}]; colours = {item code: its colour}."""
-	lines = [line_view(r, (colours or {}).get(r["item_code"]) or "") for r in rows]
+	advance_accounts = where the advances stand; paid_by = the payments after the approval: [{"name", "account", "amount"}]; colours = {item code: its colour};
+	new_pieces = [(item, its piece codes now, those on the bill)]; parts = {item code: [{"code", "name", "qty"}] inside it}."""
+	lines = [line_view(r, (colours or {}).get(r["item_code"]) or "", (parts or {}).get(r["item_code"]) or ()) for r in rows]
 	draft = not bill.get("docstatus")
 	total = bill["lantav_bill_total"]
 	from_advance = bool(bill.get("allocate_advances_automatically", 1))
@@ -118,5 +121,5 @@ def view(bill, rows, free=0, older=0, hsn_changes=(), notes=(), advance_accounts
 		"checks": ["lines", "total", "GST " + " / ".join(f"{r:g}%" for r in rates), "codes", "prices"],
 		"look": [*filter(None, (bill.get("lantav_gst_note") or "").split("\n")), *notes],
 		"stop": [] if bill.get("lantav_bill_pdf") else [NO_PDF],
-		"changes": effects(pieces, bill["lantav_bill_cost"], taxes, total, paid, paid + left, dues, hsn_changes, book) if waiting else [],
+		"changes": effects(pieces, bill["lantav_bill_cost"], taxes, total, paid, paid + left, dues, hsn_changes, book, new_pieces) if waiting else [],
 	}
