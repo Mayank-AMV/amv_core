@@ -181,7 +181,7 @@ window.amv_bill_page = (() => {
 				${fact("IRN", v.irn ? `<span title="${esc(v.irn)}">${esc(v.irn.slice(0, 12))}…</span>` : none)}${fact("Received", received)}</div>
 			<div class="wide"><table class="lines"><thead><tr><th>Item</th><th>Item name on bill</th><th>Product / part of</th><th>MRP</th><th>CPL</th><th>Dealer<br>price</th>
 				<th>Discount</th><th>Qty</th><th>Cost</th><th>GST</th><th>Total</th></tr></thead><tbody>${v.lines.map(line).join("")}</tbody></table></div>
-			<div class="end">${group("Stock", fact("Items", short(f.pieces)) + fact("Packages", f.packages) + (f.weight ? fact("Weight", `${short(f.weight)} kg`) : ""))}
+			<div class="end">${group("Stock", fact("Items", short(f.pieces)) + fact("Packages", f.packages))}
 				<table class="sum"><tbody>${f.list_price === null ? "" : `<tr><td>CPL</td><td>${money(f.list_price)}</td></tr><tr><td>Discount ${f.off_cpl.toFixed(2)}%</td><td>− ${money(f.off_amount)}</td></tr>`}
 				<tr class="cost"><td>Cost</td><td>${money(f.cost)}</td></tr>${f.taxes.map(([name, amount]) => `<tr><td>${esc(name)}${half}</td><td>${money(amount)}</td></tr>`).join("")}
 				<tr class="big"><td>Total</td><td>₹${money(f.total)}</td></tr></tbody></table></div>
