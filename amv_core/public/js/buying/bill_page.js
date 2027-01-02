@@ -76,8 +76,8 @@ window.amv_bill_page = (() => {
 		@container (max-width: 700px) { .amv-bill h3 { font-size: 17px; } .amv-bill .sum { width: 100%; } }`;
 
 	const packets = (x) => {
-		if (x.packets > x.qty && !x.packet_codes.length) return small("Package codes not on bill");
-		return x.packet_codes.map((c, n) => small(`${n + 1} &middot; ${esc(c.code)}`)).join("");
+		if (!x.packets) return small("No package");
+		return small(`${x.packets} package${x.packets > 1 ? "s" : ""}${x.packets > x.qty && !x.packet_codes.length ? ", codes not on bill" : ""}`) + x.packet_codes.map((c, n) => small(`${n + 1} &middot; ${esc(c.code)}`)).join("");
 	};
 
 	// every code of a line is shown; the cost stands only where the bill gives it, it is divided in Stock
@@ -96,10 +96,10 @@ window.amv_bill_page = (() => {
 
 	const line = (x) => `<tr>
 		<td>${esc(x.item)}${x.colour ? small(esc(x.colour)) : ""}${small(esc(x.code))}${parts(x)}${pieces(x)}</td>
-		<td>${x.bill_name ? esc(x.bill_name) : none}${small(`HSN ${esc(x.hsn)}`)}${x.order ? small(`Order ${esc(x.order)}`) : ""}${packets(x)}</td>
+		<td>${x.bill_name ? esc(x.bill_name) : none}${small(esc(x.code))}${small(`HSN ${esc(x.hsn)}`)}${x.order ? small(`Order ${esc(x.order)}`) : ""}${packets(x)}</td>
 		<td><span class="l${x.role === "You decide" ? " todo" : ""}">${esc(x.role)}</span>${esc(x.belongs)}</td>
 		<td>${x.mrp ? money(x.mrp) : none}</td><td>${x.cpl ? list_price(x.cpl) : none}</td><td>${x.dealer_price ? list_price(x.dealer_price) : none}</td>
-		<td>${discount(x)}</td><td>${short(x.qty)}${small(x.packets ? `${x.packets} package${x.packets > 1 ? "s" : ""}` : "No package")}</td>
+		<td>${discount(x)}</td><td>${short(x.qty)}</td><td>${x.packets || 0}</td>
 		<td class="cost">${money(x.cost)}${x.qty > 1 ? small(`${money(x.each)} each`) : ""}</td>
 		<td>${money(x.gst)}${small(percent(x.gst_rate))}</td><td>${money(x.total)}</td></tr>`;
 
@@ -179,7 +179,7 @@ window.amv_bill_page = (() => {
 			<div class="facts">${fact("Supplier", esc(v.supplier))}${fact("Bill date", day(v.bill_date))}${fact("Order", v.orders.map(esc).join(", ") || none)}${fact("Bill", pdf)}
 				${fact("IRN", v.irn ? `<span title="${esc(v.irn)}">${esc(v.irn.slice(0, 12))}…</span>` : none)}${fact("Received", received)}</div>
 			<div class="wide"><table class="lines"><thead><tr><th>Item</th><th>Item name on bill</th><th>Product / part of</th><th>MRP</th><th>CPL</th><th>Dealer<br>price</th>
-				<th>Discount</th><th>Qty /<br>packages</th><th>Cost</th><th>GST</th><th>Total</th></tr></thead><tbody>${v.lines.map(line).join("")}</tbody></table></div>
+				<th>Discount</th><th>Qty</th><th>Packages</th><th>Cost</th><th>GST</th><th>Total</th></tr></thead><tbody>${v.lines.map(line).join("")}</tbody></table></div>
 			<div class="end">${group("Stock", fact("Items", v.lines.length) + fact("Qty", short(f.pieces)) + fact("Packages", f.packages))}
 				<table class="sum"><tbody>${f.list_price === null ? "" : `<tr><td>CPL</td><td>${money(f.list_price)}</td></tr><tr><td>Discount ${f.off_cpl.toFixed(2)}%</td><td>− ${money(f.off_amount)}</td></tr>`}
 				<tr class="cost"><td>Cost</td><td>${money(f.cost)}</td></tr>${f.taxes.map(([name, amount]) => `<tr><td>${esc(name)}${half}</td><td>${money(amount)}</td></tr>`).join("")}
