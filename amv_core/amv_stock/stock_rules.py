@@ -172,7 +172,7 @@ def _step_label(step, recs, near):
 	said = parts.label(options)
 	if said != "Choose one" and set(said.split()) - set(f"{rec.get('product') or ''} {rec.get('brand_range') or ''}".split()):
 		return said
-	names = list(dict.fromkeys(parts.plain_variant(o).partition(",")[0].removeprefix(said).strip() for o in options))
+	names = list(dict.fromkeys(parts.part_word(o).partition(",")[0].removeprefix(said).strip() for o in options))
 	return " / ".join(names[:4]) + (" …" if len(names) > 4 else "")
 
 

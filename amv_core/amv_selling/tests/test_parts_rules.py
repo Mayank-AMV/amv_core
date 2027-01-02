@@ -237,6 +237,12 @@ class TestNames(unittest.TestCase):
 		legs = [part("L1", "legs", colour="Black", step="Legs", part="Legs (Black)"), part("L2", "legs", colour="Chrome", step="Legs", part="Legs (Chrome)")]
 		self.assertEqual((rules.label(legs), rules.option_text(legs[0], legs)), ("Legs", "Black"))
 
+	def test_a_part_is_called_without_the_product_it_belongs_to(self):
+		"""Names of 2 Jan 2027: the product first, a comma, then the part."""
+		doors = [part("D1", "Slimline 2 Door wardrobe, set of doors", colour="Dark Wood"), part("D2", "Slimline 2 Door wardrobe, set of doors", colour="Portabella")]
+		self.assertEqual(rules.label(doors), "Set of doors")
+		self.assertEqual(rules.part_word(part("X", "swivel mechanism")), "swivel mechanism")
+
 	def test_a_product_of_one_section_has_no_row_for_it(self):
 		one = {"lantav_set": "a", "lantav_set_name": "Sofa", "lantav_set_qty": 1, "lantav_section_name": "", "lantav_section_qty": 1}
 		out = arrange_rows([row("FRAME", 100, lantav_section="a-1", **one), row("BACK", 10, lantav_section="a-1", **one), row("LEFT", 5, lantav_section="a-2", **one)], {})

@@ -56,6 +56,13 @@ def plain_variant(rec):
 	return (rec.get("variant") or "").removeprefix(PART)
 
 
+def part_word(rec):
+	"""Only the part: "Slimline 2 Door wardrobe, set of doors" -> "Set of doors" (the feed says first what it belongs to, then the part)."""
+	said = plain_variant(rec)
+	part = said.partition(", ")[2] if is_part(rec) else ""
+	return part[:1].upper() + part[1:] or said
+
+
 def steps(rec, accessories=()):
 	"""What is chosen after this product, in order: [{required, role, options}]. accessories = the products that may name this one."""
 	out = [{"required": True, "role": CHOSEN, "options": o} for o in split_links(rec.get("needs"))]
@@ -74,7 +81,7 @@ def label(options):
 	said = {(o.get("words") or {}).get("step") for o in options}
 	if len(said) == 1 and None not in said:
 		return said.pop()
-	names = list(dict.fromkeys(plain_variant(o) for o in options))
+	names = list(dict.fromkeys(part_word(o) for o in options))
 	if len(names) == 1:
 		return names[0]
 	common = names[0].split(" ")
