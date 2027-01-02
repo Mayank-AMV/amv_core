@@ -103,10 +103,11 @@ def _set_approval(doc):
 
 
 def _check_dates_and_number(doc):
+	doc.bill_no = " ".join((doc.bill_no or "").split())
 	if not (doc.bill_no and doc.bill_date):
 		frappe.throw("The bill's number and date are missing.")
-	same = frappe.get_all(BILL, filters={"supplier": doc.supplier, "bill_no": doc.bill_no, "docstatus": ("<", 2), "name": ("!=", doc.name or "")}, fields=["name", "bill_date"])
-	for other in same:
+	same = frappe.get_all(BILL, filters={"supplier": doc.supplier, "docstatus": ("<", 2), "name": ("!=", doc.name or "")}, fields=["name", "bill_no", "bill_date"])
+	for other in (x for x in same if rules.same_number(x.bill_no, doc.bill_no)):
 		if not other.bill_date or rules.same_year(other.bill_date, getdate(doc.bill_date)):
 			frappe.throw(f"Bill {doc.bill_no} is entered already: {other.name}", title="Same bill twice")
 	doc.lantav_received_on = doc.lantav_received_on or doc.bill_date

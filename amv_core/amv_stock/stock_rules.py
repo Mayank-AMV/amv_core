@@ -415,8 +415,15 @@ class _Arrivals:
 		first = self.recs[(makes[0]["made"]["sections"][0] if makes else mine[0]["ids"])[0]]
 		rows = [{"id": i, "code": self.recs[i]["item"], **_called_alone(self.recs[i]), "have": n, "left": loose[i], **inside(i, self.recs), "bills": list(dict.fromkeys(bills.get(i, []))), **lacks.get(i, {})} for i, n in have.items()]
 		said = self._title(makes, rows, first, modular)
-		kinds = {self.recs[m["made"]["sections"][0][0]].get("category") for m in makes} or {first.get("category")}  # a range may hold dressers and wardrobes
-		return {"key": makes[0]["key"] if len(makes) == 1 and not modular and not loose else f"{first['id']} +", **said, **{k: first.get(k) or "" for k in ("brand", "division", "brand_range")}, "category": (kinds.pop() or "") if len(kinds) == 1 else "",
+		of = lambda i: self.recs[i].get("category") or ""
+		kinds = {of(m["made"]["sections"][0][0]) for m in makes} or {of(first["id"])}  # a range may hold dressers and wardrobes
+		split = Counter()  # its pieces in each of them, for the filter of the page
+		for m in makes:
+			split[of(m["made"]["sections"][0][0])] += sum(m["needs"].values()) * m["pieces"]
+		for i, n in loose.items():
+			split[of(i)] += n
+		return {"key": makes[0]["key"] if len(makes) == 1 and not modular and not loose else f"{first['id']} +", **said, **{k: first.get(k) or "" for k in ("brand", "division", "brand_range")}, "category": kinds.pop() if len(kinds) == 1 else "",
+		        "categories": {k: n for k, n in sorted(split.items()) if k and n} if len(kinds) > 1 else {},
 		        "bills": sorted({b for r in rows for b in r["bills"]}), "modular": int(modular), "whole": int(not loose), "makes": makes, "parts": rows,
 		        "pieces": sum(m["pieces"] for m in makes) + sum(loose.values()), "fits": fits_names(first["id"], self.recs) if is_extra(first["id"], self.recs) else []}
 

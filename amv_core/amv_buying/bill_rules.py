@@ -129,6 +129,12 @@ def status_after(by_ai, before):
 	return WAITING if by_ai else before or ""
 
 
+def same_number(one, other):
+	"""Two bill numbers as typed by hand: spaces and small or capital letters make no difference."""
+	one, other = ("".join(str(n or "").split()).casefold() for n in (one, other))
+	return one == other
+
+
 def same_year(one, other):
 	"""Two dates ('2026-11-28') in one Indian financial year: a supplier's bill number comes only once in it."""
 	def year(d):

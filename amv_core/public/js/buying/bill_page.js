@@ -74,6 +74,12 @@ window.amv_bill_page = (() => {
 		.amv-bill .decide .yes { background: var(--ink); border-color: var(--ink); color: #fff; }
 		.amv-bill .decide button:disabled { color: #a5a29c; background: #fff; border-color: #cfccc6; cursor: default; }
 		.amv-bill .decide input { flex: 1 1 220px; padding: 6px 10px; }
+		.amv-bill .also { display: none; }
+		@container (max-width: 1120px) { .amv-bill .lines .one { white-space: normal; } }
+		@container (max-width: 960px) { .amv-bill .lines { min-width: 0; font-size: 9.5px; } .amv-bill .lines :is(th, td) { padding-left: 4px; padding-right: 4px; } .amv-bill .lines :is(th, td):first-child { padding-left: 0; }
+			.amv-bill .lines :is(th, td):last-child { padding-right: 0; } .amv-bill .lines :is(th, td):nth-child(4) { display: none; } .amv-bill .also { display: block; } .amv-bill .lines td:nth-child(-n+3) { overflow-wrap: anywhere; } .amv-bill .lines .one { white-space: normal; } }
+		.amv-bill .under { display: none; }
+		@container (max-width: 750px) { .amv-bill .lines { min-width: 560px; } .amv-bill .lines :is(th, td):is(:nth-child(6), :nth-child(7), :nth-child(10)) { display: none; } .amv-bill .under { display: block; } }
 		@container (max-width: 700px) { .amv-bill h3 { font-size: 17px; } .amv-bill .sum { width: 100%; } }`;
 
 	const packets = (x) => {
@@ -96,10 +102,10 @@ window.amv_bill_page = (() => {
 	};
 
 	const line = (x, n) => `<tr><td>${n + 1}</td>
-		<td>${esc(x.item)}${x.colour ? small(esc(x.colour)) : ""}${small(esc(x.code))}${parts(x)}${pieces(x)}</td>
+		<td>${esc(x.item)}${x.colour ? small(esc(x.colour)) : ""}${small(esc(x.code))}${parts(x)}${pieces(x)}<span class="l also${x.role === "You decide" ? " todo" : ""}">${esc(x.role)}: ${esc(x.belongs)}</span></td>
 		<td>${x.bill_name ? esc(x.bill_name) : none}${small(esc(x.code))}${small(`HSN ${esc(x.hsn)}`)}${x.order ? small(`Order ${esc(x.order)}`) : ""}${packets(x)}</td>
 		<td><span class="l${x.role === "You decide" ? " todo" : ""}">${esc(x.role)}</span>${esc(x.belongs)}</td>
-		<td>${x.mrp ? money(x.mrp) : none}</td><td>${x.cpl ? list_price(x.cpl) : none}</td><td>${x.dealer_price ? list_price(x.dealer_price) : none}</td>
+		<td>${x.mrp ? money(x.mrp) : none}<span class="l under">${x.cpl ? `CPL ${list_price(x.cpl)}` : ""}${x.dealer_price ? `<br>Dealer ${list_price(x.dealer_price)}` : ""}</span></td><td>${x.cpl ? list_price(x.cpl) : none}</td><td>${x.dealer_price ? list_price(x.dealer_price) : none}</td>
 		<td>${discount(x)}</td><td>${short(x.qty)}</td><td>${x.packets || 0}</td>
 		<td class="cost">${money(x.cost)}${x.qty > 1 ? small(`${money(x.each)} each`) : ""}</td>
 		<td>${money(x.gst)}${small(percent(x.gst_rate))}</td><td>${money(x.total)}</td></tr>`;

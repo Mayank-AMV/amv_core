@@ -101,6 +101,11 @@ class TestApproval(unittest.TestCase):
 		self.assertTrue(rules.same_year("2026-04-01", "2027-03-31"))
 		self.assertFalse(rules.same_year("2026-03-31", "2026-04-01"))
 
+	def test_same_number(self):
+		for other in (" 10005JI11167877 ", "10005ji11167877", "10005JI 11167877"):
+			self.assertTrue(rules.same_number("10005JI11167877", other))
+		self.assertFalse(rules.same_number("10005JI11167877", "10005JI11167876"))
+
 	def test_what_waits_in_buying(self):
 		self.assertEqual([(w.doctype, w.mark) for w in BUYING.waiting], [("Purchase Invoice", ("lantav_approval", rules.WAITING))])
 

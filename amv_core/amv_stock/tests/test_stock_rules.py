@@ -184,6 +184,12 @@ class TestChanges(unittest.TestCase):
 		self.assertEqual(KEY, rules.key_of({"modular": 0, "sections": [["back-a", "legs", "seat-r"]]}))
 		self.assertEqual(rules.key_of(rules.single("bench")), "bench")
 
+	def test_a_range_names_its_pieces_in_each_category(self):
+		recs = {**RECS, "body-2": {**RECS["body-2"], "category": "Dressers"}, "door-2": {**RECS["door-2"], "category": "Dressers"}}
+		line = rules.suggest({"body-1": 1, "door-1": 1, "body-2": 2, "door-2": 1}, recs)[0]
+		self.assertEqual((line["category"], line["categories"]), ("", {"Dressers": 3, "Wardrobes": 2}))
+		self.assertEqual(rules.suggest({"bench": 1}, RECS)[0]["categories"], {})
+
 	def test_arrivals_need_their_parts(self):
 		have = {("back-a", A): 2, ("seat-r", A): 2, ("legs", A): 1}
 		self.assertEqual(self.problems(rules.ARRIVAL, [row(CHAIR, 1, A, W)], have), [])

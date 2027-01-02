@@ -12,7 +12,10 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 	const money = data.rows.some((r) => r.parts.some((p) => "cost" in p)), dash = `<span class="as-m">&ndash;</span>`;
 	// nothing complete can be made yet, and a part is missing: it waits below the others
 	const waits = (r) => !r.makes.some((m) => m.pieces) && r.parts.some((p) => p.missing);
-	const alone = (r) => r.view.options.length === 1; // one code that is only itself: one line, with the boxes in it
+	const alone = (r) => r.view.options.length === 1 && !waits(r); // one code that is only itself: one line, with the boxes in it
+	// a range with dressers and wardrobes stands under both in the filter, each with its own pieces
+	const has = (r, k, v) => (k === "category" && r.categories[v]) || (r[k] === v ? came(r) : 0);
+	const words_in = (r, k) => (k === "category" && Object.keys(r.categories).length ? Object.keys(r.categories) : [r[k]]);
 
 	// the rows of a product, kept while the person works: the complete products that are possible stand there from the start, empty
 	data.rows.forEach((r) => {
@@ -29,7 +32,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 	// the same search as in Inventory: every word stands somewhere in the line; a short number means that number itself
 	const words_of = (r) => (r.words = r.words || [r.name, r.colour, r.brand, r.division, r.category, r.brand_range, ...r.bills, ...r.makes.flatMap((m) => [m.name, m.full, m.colour, m.unit]), ...r.parts.flatMap((p) => [p.name, p.colour, p.code, ...p.holds.map((h) => h.code), ...(p.pieces || []).map((c) => c.code)])].filter(Boolean).join(" ").toLowerCase());
 	const found = (r) => state.search.toLowerCase().split(/\s+/).every((word) => (/^\d{1,3}$/.test(word) ? (words_of(r).match(/\d+/g) || []).includes(word) : words_of(r).includes(word)));
-	const fits = (r, upto = LISTS.length) => found(r) && (!state.bill || r.bills.includes(state.bill)) && (!state.location || location(r.at) === state.location) && LISTS.slice(0, upto).every(([k]) => !state.pick[k] || r[k] === state.pick[k]);
+	const fits = (r, upto = LISTS.length) => found(r) && (!state.bill || r.bills.includes(state.bill)) && (!state.location || location(r.at) === state.location) && LISTS.slice(0, upto).every(([k]) => !state.pick[k] || has(r, k, state.pick[k]));
 
 	const say_left = (n) => (n > 0 ? n : n ? `<span class="na-bad">${n}</span>` : `<span class="na-ok">0</span>`);
 	const boxes = (r, x, n) => USES.map((u, t) => `<td class="na-b${!t || u === USES[SALE.length] ? " na-e" : ""}" data-h="${esc(t < SALE.length ? u : u.replace("Display sample", "Sample").replace(" sample", ""))}"><input type="text" inputmode="numeric" maxlength="4" id="na-${data.rows.indexOf(r)}-${n}-${t}" data-r="${esc(id(r))}" data-n="${n}" data-u="${esc(u)}" value="${esc(x.at[u] ?? "")}" placeholder="0"${x.key && data.may_act ? "" : " disabled"} class="${!number(x.at[u]) ? "" : too_many(r, x) ? "na-over" : "na-on"}" aria-label="${esc(x.key ? r.view.things[x.key].name : "Pieces")}, ${esc(u)}"></td>`).join("");
@@ -85,10 +88,10 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		const was = document.activeElement && root.contains(document.activeElement) ? document.activeElement : null, focus = was && was.id, caret = was && /^(text|search)$/.test(was.type) ? was.selectionStart : null;
 		const bills = [...new Set(data.rows.flatMap((r) => r.bills))].sort();
 		if (state.bill && !bills.includes(state.bill)) state.bill = "";
-		LISTS.forEach(([k]) => state.pick[k] && !data.rows.some((r) => r[k] === state.pick[k]) && delete state.pick[k]); // everything of it has its place now
+		LISTS.forEach(([k]) => state.pick[k] && !data.rows.some((r) => has(r, k, state.pick[k])) && delete state.pick[k]); // everything of it has its place now
 		const lists = LISTS.map(([k, all], n) => {
-			const here = data.rows.filter((r) => fits(r, n)), values = [...new Set(here.map((r) => r[k]).filter(Boolean))].sort();
-			return values.length ? `<select data-pick="${k}" aria-label="${all}"><option value="">${all}</option>${values.map((v) => `<option value="${esc(v)}"${v === state.pick[k] ? " selected" : ""}>${esc(v)} (${sum(here.filter((r) => r[k] === v), came)})</option>`).join("")}</select>` : "";
+			const here = data.rows.filter((r) => fits(r, n)), values = [...new Set(here.flatMap((r) => words_in(r, k)).filter(Boolean))].sort();
+			return values.length ? `<select data-pick="${k}" aria-label="${all}"><option value="">${all}</option>${values.map((v) => `<option value="${esc(v)}"${v === state.pick[k] ? " selected" : ""}>${esc(v)} (${sum(here, (r) => has(r, k, v))})</option>`).join("")}</select>` : "";
 		}).join("");
 		const shown = data.rows.filter((r) => fits(r)), now = shown.filter((r) => !waits(r)), later = shown.filter(waits);
 		const [cost, gst] = ["cost", "gst"].map((w) => (money ? sum(data.rows, (r) => sum(r.parts, (p) => p[w] * p.have)) : 0));
@@ -125,7 +128,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 			});
 		}
 		if (d.rest) data.rows.filter((r) => fits(r) && !waits(r)).forEach((r) => rows_of(r).filter((x) => x.ready).forEach((x) => possible(r, x.key) && (x.at[d.rest] = String(number(x.at[d.rest]) + possible(r, x.key)))));
-		else if (d.add) rows_of(find(d.add)).push({ key: "", at: {} });
+		else if (d.add) rows_of(find(d.add)).push({ key: find(d.add).view.options.length === 1 ? find(d.add).view.options[0] : "", at: {} }); // only one thing it can be: chosen at once
 		else if (d.out) rows_of(find(d.r)).splice(Number(d.out), 1);
 		else if (d.packs) state.packs[d.packs] = !state.packs[d.packs];
 		else if (d.block) state.shut[d.block] = b.getAttribute("aria-expanded") === "true";
@@ -169,6 +172,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		.as .na thead tr:first-child th.na-o { width: calc(var(--n) * 78px); }
 		.as .na thead tr:first-child th:first-child { width: auto; }
 		.as .na thead tr:first-child th[rowspan]:not(:first-child) { width: 76px; }
+		.as .na thead tr:first-child th[rowspan]:nth-child(3) { width: 88px; }
 		.as .na th.na-o { text-align: center; color: var(--ink); font-weight: 500; padding-bottom: 0; }
 		.as .na .na-e { position: relative; }
 		.as .na th.na-e::before, .as .na .na-r .na-e::before { content: ""; position: absolute; left: 0; width: 1px; background: var(--tick); }
@@ -216,7 +220,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		@container stock (max-width: 900px) {
 			.as .na thead tr:first-child th.na-o { width: calc(var(--n) * 68px); }
 			.as .na thead tr:first-child th[rowspan]:not(:first-child) { width: 50px; }
-			.as .na thead tr:first-child th[rowspan]:nth-child(3) { width: 68px; }
+			.as .na thead tr:first-child th[rowspan]:nth-child(3) { width: 78px; }
 			.as .na th, .as .na td { padding-left: 4px; padding-right: 4px; }
 			.as .na th { font-size: 11.5px; }
 			.as .na input { width: 56px; }

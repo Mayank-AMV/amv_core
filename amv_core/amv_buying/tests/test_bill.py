@@ -123,6 +123,7 @@ class TestDraft(BillTest):
 	def test_same_bill_twice(self):
 		self.draft()
 		self.refused("entered already", self.draft)
+		self.refused("entered already", self.draft, bill_no=f" {NUMBER.lower()} ")
 
 	def test_received_before_the_bill(self):
 		self.refused("cannot be received before", self.draft, lantav_received_on="2026-11-27")
