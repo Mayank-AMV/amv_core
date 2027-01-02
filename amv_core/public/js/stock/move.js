@@ -57,7 +57,7 @@ window.amv_stock.open_move = (view, name, under, save) => {
 
 	// the Summary with samples: what leaves or returns to sale, in sentences. First whole products, then what is taken apart or assembled, then its parts
 	const story = (keys) => {
-		const at = (p) => esc(many ? p : use(p)), out = [], [free, need] = [{}, {}], alone = keys.length === 1;
+		const at = (p) => esc(many ? p : use(p)), out = [], [free, need, stay] = [{}, {}, {}], alone = keys.length === 1;
 		const pairs = (gone, come) => {
 			const found = [];
 			for (const b of Object.keys(come)) for (const a of Object.keys(gone)) {
@@ -80,9 +80,14 @@ window.amv_stock.open_move = (view, name, under, save) => {
 		});
 		Object.keys(need).forEach((id) => {
 			const [gone, come] = [free[id] || {}, need[id]];
-			Object.keys(come).forEach((p) => ((n) => n && ((gone[p] -= n), (come[p] -= n)))(Math.min(gone[p] || 0, come[p]))); // it lies there already
+			Object.keys(come).forEach((p) => {
+				const n = Math.min(gone[p] || 0, come[p]), part = Math.min(n, keys.includes(id) ? Math.max(0, will(id, p) - was(id, p)) : 0); // it lies there already; part = and stands alone now
+				if (n) [gone[p], come[p]] = [gone[p] - n, come[p] - n];
+				if (part) (stay[p] = stay[p] || []).push(`${part} &times; ${esc(things[id].name)}`);
+			});
 			pairs(gone, come).forEach(([a, b, n]) => tell(n, alone ? "" : things[id].name, a, b));
 		});
+		Object.keys(stay).forEach((p) => out.push(`Kept in ${at(p)} as parts: ${stay[p].join(" &middot; ")}`));
 		return out.map((x) => `<div>${x}</div>`).join("");
 	};
 	// a sample of something without an MRP cannot return to sale: nobody could quote it
