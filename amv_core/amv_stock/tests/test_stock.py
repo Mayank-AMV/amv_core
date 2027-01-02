@@ -68,7 +68,6 @@ class TestOwner(StockTest):
 		line = self.mine(stock.inventory()["lines"])
 		self.assertEqual({p: v["qty"] for p, v in line["places"].items()}, {rules.WAREHOUSE: 1, rules.DISPLAY: 1, rules.SAMPLES[0]: 1})
 		self.assertEqual((round(sum(v["cost"] for v in line["places"].values()), 2), round(sum(v["gst"] for v in line["places"].values()), 2), line["mrp"]), (251.10, 45.20, 118))
-		self.assertEqual([h["bill"] for h in line["history"]], ["ZZ-AMVTEST-BILL"])
 
 	def test_not_more_than_there_is(self):
 		self.refused("only 3", stock.place, json.dumps([{"made": MADE, "to": rules.DISPLAY, "pieces": 4}]))
@@ -84,7 +83,7 @@ class TestOwner(StockTest):
 
 	def test_cost_is_hidden_from_sales(self):
 		stock.place(json.dumps([{"made": MADE, "to": rules.DISPLAY, "pieces": 3}]))
-		lines = json.dumps(stock.page_of(stock.inventory()["lines"], [], [], False, [], False))
+		lines = json.dumps(stock.page_of(stock.inventory()["lines"], [], False, [], False))
 		self.assertNotIn('"cost"', lines)
 		self.assertNotIn('"gst"', lines)
 
@@ -183,6 +182,34 @@ class TestParts(StockTest):
 		self.assertEqual([(x["apart"], x["part"]) for x in stock.change_view(done["name"])["lines"]], [(1, 0), (0, 1)])
 		frappe.get_doc(changes.CHANGE, done["name"]).cancel()
 		self.assertEqual(here(rules.DISPLAY), before)
+
+	def test_the_window_move_takes_apart_and_puts_together(self):
+		made = made_here()
+		if not made:
+			self.skipTest("no product with parts in New arrivals on this site")
+		key, asked, W, D = rules.key_of(made), json.dumps([made]), rules.WAREHOUSE, rules.DISPLAY
+		here = lambda: {(x["key"], p): v["qty"] for x in stock.inventory()["lines"] for p, v in x["places"].items()}
+		side = lambda now: json.dumps([{"made": page["things"][k]["made"], "at": at} for k, at in now.items() if sum(at.values())])
+		page, start = stock.move_view(asked), here()
+		before = {x["key"]: dict(x["at"]) for x in page["now"]}
+		after = {k: dict(at) for k, at in before.items()}
+		after[key][D] -= 1
+		for n, (i, q) in enumerate(rules.pieces_of(made).items()):  # the first part to Warehouse, the others stay as single parts
+			at = after.setdefault(i, {})
+			at[D if n else W] = at.get(D if n else W, 0) + q
+		done = stock.arrange(side(before), side(after))
+		self.assertEqual(here().get((key, D), 0), start[(key, D)] - 1)
+		self.assertEqual([x["apart"] for x in stock.change_view(done["name"])["lines"]][:1], [1])
+		page = stock.move_view(asked if before[key].get(D, 0) + before[key].get(W, 0) > 1 else json.dumps([rules.single(made["sections"][0][0])]))
+		self.assertIn(key, page["options"])
+		done = stock.arrange(side(after), side(before))
+		self.assertEqual(here(), start)
+		self.assertEqual([(x["joined"], x["to"]) for x in stock.change_view(done["name"])["lines"]][-1], (1, [[D, 1]]))
+		self.assertEqual(stock.inventory()["wrong"], [])
+		self.refused("Nothing is changed", stock.arrange, side(before), side(before))
+		self.refused("changed while", stock.arrange, side(after), side(before))
+		frappe.get_doc(changes.CHANGE, done["name"]).cancel()
+		self.assertEqual(here().get((key, D), 0), start[(key, D)] - 1)
 
 	def test_made_complete_from_parts_in_two_places(self):
 		made = made_here()

@@ -147,7 +147,8 @@ def prepare(doc):
 			frappe.throw(f"Row {row.idx}: {e}", title="Stock")
 		said = rules.describe(made, recs)
 		row.update({"made": json.dumps(made, sort_keys=True), "line_key": rules.key_of(made), "product_name": said["name"][:140], "colour": said["colour"][:140]})
-	doc.title = f"{doc.kind} · {sum(cint(r.pieces) for r in doc.rows if not (r.from_place if doc.kind == rules.MADE else doc.kind in (rules.CHANGED, rules.MOVE) and not r.to_place))} pieces"
+	pieces = rules.pieces_changed(doc.kind, [{"made": json.loads(r.made), "pieces": cint(r.pieces), "from": r.from_place, "to": r.to_place} for r in doc.rows])
+	doc.title = f"{doc.kind} · {pieces} pieces"
 	if doc.docstatus < 2:
 		check(doc, recs)
 

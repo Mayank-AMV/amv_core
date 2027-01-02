@@ -27,10 +27,10 @@ def _sees_cost():
 def _bought(items, company):
 	"""The booked bills of these items, the oldest goods first."""
 	heads = {h.name: h for h in frappe.get_all("Purchase Invoice", filters={"docstatus": 1, "update_stock": 1, "is_return": 0, "company": company},
-	         fields=["name", "bill_no", "bill_date", "posting_date"], limit_page_length=0)}
+	         fields=["name", "bill_no", "posting_date"], limit_page_length=0)}
 	rows = frappe.get_all("Purchase Invoice Item", filters={"parenttype": "Purchase Invoice", "docstatus": 1, "item_code": ("in", list(items) or [""])},
 	                      fields=["parent", "item_code", "qty", "base_net_amount", "cgst_amount", "sgst_amount", "igst_amount", "lantav_order_no", "warehouse"], limit_page_length=0)
-	out = [{"item": r.item_code, "bill": h.bill_no or h.name, "entry": h.name, "date": str(h.bill_date or h.posting_date), "since": str(h.posting_date), "order": r.lantav_order_no or "", "warehouse": r.warehouse,
+	out = [{"item": r.item_code, "bill": h.bill_no or h.name, "since": str(h.posting_date), "order": r.lantav_order_no or "", "warehouse": r.warehouse,
 	        "qty": flt(r.qty), "cost": flt(r.base_net_amount), "gst": flt(r.cgst_amount) + flt(r.sgst_amount) + flt(r.igst_amount)} for r in rows if (h := heads.get(r.parent))]
 	return sorted(out, key=lambda x: (x["since"], x["bill"]))
 
@@ -116,22 +116,20 @@ def inventory():
 	id_of = {r["item"]: i for i, r in recs.items() if r["item"]}
 	codes = [*items, *(recs[i]["item"] for m in made_of.values() for i in rules.pieces_of(m))]
 	bought, prices = _bought(codes, company), price_rows([r["item"] for r in recs.values() if r["item"]])
-	qty, gst = {}, {}
-	for b in bought:
-		i = id_of[b["item"]]
-		qty[i], gst[i] = qty.get(i, 0) + b["qty"], gst.get(i, 0) + b["gst"]
+	there = {}
+	for (item, _place), (q, _rate) in stock.items():
+		there[id_of.get(item)] = there.get(id_of.get(item), 0) + q
+	gst = rules.gst_share([(id_of[b["item"]], b["qty"], b["cost"], b["gst"]) for b in bought], there)
 	lines, wrong = rules.inventory({(id_of[i], p): q for (i, p), (q, _r) in stock.items()}, {(id_of[i], p): r for (i, p), (_q, r) in stock.items()}, sets, made_of, recs,
-	                               _in_force(prices, "mrp", recs), {i: gst[i] / n for i, n in qty.items() if n}, _in_force(prices, "basic", recs))
-	each = {(i, p): (rate, gst[i] / qty[i] if qty.get(i) else 0) for (item, p), (_q, rate) in stock.items() if (i := id_of.get(item))}
-	return page_of(lines, wrong, bought if money else [], money, open_goods(arrivals()["rows"], each if money else {}), _may_act(),
+	                               _in_force(prices, "mrp", recs), gst, _in_force(prices, "basic", recs))
+	each = {(i, p): (rate, rate * gst.get(i, 0)) for (item, p), (_q, rate) in stock.items() if (i := id_of.get(item))}
+	return page_of(lines, wrong, money, open_goods(arrivals()["rows"], each if money else {}), _may_act(),
 	               sorted({p for (_i, p), (q, _r) in stock.items() if q > 0 and rules.use_of(p) not in rules.USES}), _ours(changes.places(company)), _names(company))
 
 
-def page_of(lines, wrong, bought, money, still_open, may_act, elsewhere=(), places=rules.PLACES, locations=()):
+def page_of(lines, wrong, money, still_open, may_act, elsewhere=(), places=rules.PLACES, locations=()):
 	"""What the page gets: without the right to see it, no cost leaves the server."""
 	for line in lines:
-		codes = {p["code"] for p in line["parts"]}
-		line["history"] = [b for b in bought if b["item"] in codes]
 		if not money:
 			for part in (*line["parts"], *(h for p in line["parts"] for h in p.get("holds", ())), *line["places"].values()):
 				part.pop("cost", None)
@@ -167,6 +165,38 @@ def move(rows):
 	"""Products, sections or parts to another place, several at once. rows = [{made, pieces, from, to}]; to = "" for a product that is
 	taken apart: the rows after it move its single parts, the others stay."""
 	return changes.record(rules.MOVE, _rows(rows))
+
+
+@frappe.whitelist()
+def move_view(made):
+	"""The window Move of Inventory for these products: how everything that belongs to them stands now, and what can be made of it. made = [product]."""
+	_may_read()
+	asked = frappe.parse_json(made)
+	return rules.move_view(asked, *_stand(ids={i for m in asked for i in rules.pieces_of(m)}))
+
+
+def _stand(ids=()):
+	"""(pieces by product and place, products made from parts, what they are made of, the product records, our places)"""
+	company = changes.company_of()
+	places = _ours(changes.places(company))
+	stock = {key: qty for key, (qty, _rate) in changes.bins(company).items() if key[1] in places}
+	sets, made_of = changes.sets_now(company)
+	recs = changes.products_of(items=list({item for item, _place in stock}), ids={*ids, *(i for m in made_of.values() for i in rules.pieces_of(m))}, linked=True)
+	id_of = {r["item"]: i for i, r in recs.items() if r["item"]}
+	return {(id_of[item], p): qty for (item, p), qty in stock.items() if item in id_of}, sets, made_of, recs, places
+
+
+@frappe.whitelist(methods=["POST"])
+def arrange(before, after):
+	"""Button Move of that window: from how it stood to how it should be, as one change. before / after = [{made, at: {place: pieces}}]."""
+	before, after = _rows(before), _rows(after)
+	have, sets, made_of, _recs, places = _stand()
+	try:
+		rules.check_now(before, after, have, sets, made_of, places)
+		rows = rules.arranging(before, after, places)
+	except rules.StockError as e:
+		frappe.throw(str(e), title="Stock")
+	return changes.record(rules.MOVE, rows)
 
 
 def _loose(made, source, everywhere):
@@ -253,16 +283,16 @@ def change_lines(kind, rows, recs):
 		new, used = next(r for r in rows if not r["from"]), [r for r in rows if r["from"]]
 		line = change_lines("", [{**new, "from": new["to"]}], recs)["lines"][0]
 		return {"kind": kind, "lines": [{**line, "now": [[recs[r["key"]]["name"], r["from"], r["pieces"]] for r in used]}]}
-	for r in rows:
+	for r in rows:  # a move may also put a product together: joined, from = ""
 		said = rules.describe(r["made"], recs)
-		line = out.setdefault((r["key"], r["from"]), {"name": said["name"], "colour": said["colour"], "sure": said["sure"], "set": int(not rules.is_single(r["made"])), "part": int(rules.is_part(r["made"], recs)), "pieces": 0, "apart": 0, "from": r["from"], "to": [],
+		line = out.setdefault((r["key"], r["from"]), {"name": said["name"], "colour": said["colour"], "sure": said["sure"], "set": int(not rules.is_single(r["made"])), "part": int(rules.is_part(r["made"], recs)), "pieces": 0, "apart": 0, "joined": int(not r["from"]), "from": r["from"], "to": [],
 		                      "parts": [{"code": recs[i]["item"], "name": recs[i]["name"], "qty": q} for i, q in rules.pieces_of(r["made"]).items()]})
 		line["pieces"] += r["pieces"]
 		if kind == rules.MOVE and not r["to"]:
 			line["apart"] += r["pieces"]
 		else:
 			line["to"].append([r["to"], r["pieces"]])
-	return {"kind": kind, "lines": list(out.values())}
+	return {"kind": kind, "lines": list(out.values()), **({"pieces": rules.pieces_changed(kind, rows)} if kind else {})}
 
 
 def _waiting_change(name, modified):

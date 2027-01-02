@@ -18,7 +18,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 	const left = (r) => Object.fromEntries(r.parts.map((p) => [p.id, p.have - sum(rows_of(r).map((row) => count(r, row) * (row.needs[p.id] || 0)))]));
 	const splitting = (r) => state.place[id(r)] === "Split";
 
-	const what = (r, row) => `${row.part ? "Part" : r.fits.length ? "Accessory" : r.modular ? "Complete section" : "Complete product"}: ${row.part ? row.part.name : r.modular ? row.make.section : row.make.name}`;
+	const what = (r, row) => `${row.part ? "Part" : r.fits.length ? "Accessory" : r.modular ? "Complete section" : "Complete product"}: ${row.part ? row.part.name : r.modular ? row.make.full : row.make.name}`;
 	// what is sent: one line per product or part and place
 	const lines = (r) => {
 		const at = state.place[id(r)];
@@ -37,7 +37,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		if (!others) return esc(text(part));
 		return `<select data-swap="${esc(id(r))}" data-main="${esc(m.made.sections[0][0])}" data-from="${esc(i)}" aria-label="Part">${others.map((o) => `<option value="${esc(o.id)}"${o.id === i ? " selected" : ""}>${esc(text(o))}</option>`).join("")}</select>`;
 	};
-	const make_name = (r, m) => (r.modular ? section(m, m.section) : title(m));
+	const make_name = (r, m) => (r.modular ? section(m, m.full) : title(m));
 	const needs = (r, m) => (Object.keys(m.needs).length > 1 ? `<small>${Object.entries(m.needs).map(([i, q]) => `${q} &times; ${part_name(r, m, i)}`).join("<br>")}</small>` : "");
 	const check = (m) => (m.check.length ? `<small class="as-note">Please check: by the product records these parts do not belong here: ${m.check.map(esc).join(", ")}</small>` : "");
 	const missing = (p) => (p.missing ? ` &middot; missing: ${p.missing.map(esc).join(", ")}` : "");

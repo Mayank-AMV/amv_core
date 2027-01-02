@@ -99,7 +99,7 @@ class TestInside(unittest.TestCase):
 		self.assertEqual([h["cost"] for h in rules.inside("full", {k: v for k, v in self.FULL.items() if k != "legs"}, self.PRICE, 3970)["holds"]], [None] * 2)
 
 	def test_stock_counts_the_complete_code_once(self):
-		lines, _wrong = rules.inventory({("full", D): 2}, {("full", D): 3970}, {}, {}, self.FULL, {}, {"full": 714.6}, self.PRICE)
+		lines, _wrong = rules.inventory({("full", D): 2}, {("full", D): 3970}, {}, {}, self.FULL, {}, {"full": 0.18}, self.PRICE)
 		self.assertEqual((len(lines), lines[0]["places"][D]["cost"], sum(h["cost"] for h in lines[0]["parts"][0]["holds"])), (1, 7940, 3970))
 		self.assertEqual([p["code"] for p in rules.suggest({"full": 1}, self.FULL)[0]["parts"][0]["pieces"]], ["P1", "P2"])
 
@@ -345,10 +345,100 @@ class TestParts(unittest.TestCase):
 		self.assertEqual(rules.sets_after(rows), {(KEY, D): 1, (rules.key_of(new), D): 1})
 
 
+SWIVEL = {"modular": 0, "sections": [["back-a", "seat-r", "legs", "swivel"]]}
+
+
+class TestMove(unittest.TestCase):
+	"""Inventory, button Move: now and new (owner 2 Jan 2027: every part has its place again before it is moved)."""
+	HAVE = {**{(i, W): 5 for i in ("back-a", "seat-r", "legs")}, **{(i, D): 1 for i in ("back-a", "seat-r", "legs")}, ("swivel", W): 2, ("bench", W): 4, ("back-b", W): 1}
+	SETS = {(KEY, W): 5, (KEY, D): 1}
+	MADE_OF = {KEY: CHAIR, rules.key_of(SWIVEL): SWIVEL}
+
+	def view(self, *asked, have=None, sets=None):
+		return rules.move_view(list(asked), have or self.HAVE, self.SETS if sets is None else sets, self.MADE_OF, RECS, rules.PLACES)
+
+	def steps(self, before, after, have=None, sets=None):
+		side = lambda rows: [{"made": made, "at": at} for made, at in rows]
+		rows = [{**r, "key": rules.key_of(r["made"])} for r in rules.arranging(side(before), side(after), rules.PLACES)]
+		made = {**self.MADE_OF, **{r["key"]: r["made"] for r in rows}}
+		names = {**{i: r["name"] for i, r in RECS.items()}, **{k: rules.describe(m, RECS)["name"] for k, m in made.items()}}
+		have, sets = have or self.HAVE, self.SETS if sets is None else sets
+		return rows, rules.change_problems(rules.MOVE, rows, have, sets, made, names, {}, RECS)
+
+	def test_only_what_belongs_to_it_and_can_be_made(self):
+		page = self.view(CHAIR)
+		self.assertEqual([(x["key"], x["at"]) for x in page["now"]], [(KEY, {W: 5, D: 1}), ("swivel", {W: 2})])  # no bench, no Bea back
+		self.assertEqual([page["things"][k]["name"] for k in page["options"]], ["Ana chair", "Ana chair with swivel", "Ana back", "Legs", "Seat", "Swivel"])
+		self.assertEqual((page["places"], [(p["id"], p["code"], p["qty"]) for p in page["things"][KEY]["parts"]]), ([W, D], [("back-a", "C-back-a", 1), ("seat-r", "C-seat-r", 1), ("legs", "C-legs", 1)]))
+
+	def test_a_product_of_one_code_has_only_itself(self):
+		page = self.view(rules.single("bench"), have={("bench", W): 4, ("legs", W): 1}, sets={})
+		self.assertEqual((page["options"], len(page["now"])), (["bench"], 1))
+		page = self.view(rules.single("bench"), have={("bench", rules.SAMPLES[1]): 1, ("mirror", W): 1}, sets={})
+		self.assertEqual(([page["things"][k]["name"] for k in page["options"]], page["places"]), (["Bench", "Bench with mirror", "Bench mirror"], [W, D, rules.SAMPLES[1]]))
+
+	def test_a_part_finds_the_products_it_completes(self):
+		have = {("back-a", W): 1, ("back-b", D): 1, ("seat-g", W): 1, ("legs", D): 1}
+		page = self.view(rules.single("seat-g"), have=have, sets={})
+		self.assertEqual({page["things"][k]["name"] for k in page["options"] if not page["things"][k]["part"]}, {"Ana chair", "Bea chair"})
+		self.assertEqual(len(self.view(rules.single("back-a"), have={("back-a", W): 1}, sets={})["options"]), 1)  # nothing complete without its seat
+
+	def test_the_sections_of_a_range(self):
+		one, two = ({"modular": 1, "sections": [[f"body-{n}", f"door-{n}"]]} for n in (1, 2))
+		have = {(i, W): 1 for i in ("body-1", "door-1", "body-2", "door-2", "tray")}
+		page = rules.move_view([one, two], have, {(rules.key_of(one), W): 1, (rules.key_of(two), W): 1}, {rules.key_of(m): m for m in (one, two)}, RECS, rules.PLACES)
+		self.assertEqual([page["things"][k]["name"] for k in page["options"] if not page["things"][k]["part"]][:2], ["Row wardrobe, low unit", "Row wardrobe, unit"])
+		self.assertEqual(len([k for k in page["options"] if page["things"][k]["set"]]), 3)  # also the unit with its tray
+
+	def test_everything_in_one_go(self):
+		"""2 chairs get a swivel in Display, one is taken apart: its back to Display, its seat and legs stay"""
+		rows, bad = self.steps([(CHAIR, {W: 5, D: 1}), (rules.single("swivel"), {W: 2})],
+		                       [(CHAIR, {W: 2, D: 1}), (SWIVEL, {D: 2}), (rules.single("back-a"), {D: 1}), (rules.single("seat-r"), {W: 1}), (rules.single("legs"), {W: 1})])
+		self.assertEqual(bad, [])
+		self.assertEqual([(r["key"], r["pieces"], r["from"], r["to"]) for r in rows],
+		                 [(KEY, 3, W, ""), ("back-a", 3, W, D), ("seat-r", 2, W, D), ("legs", 2, W, D), ("swivel", 2, W, D), (rules.key_of(SWIVEL), 2, "", D)])
+		self.assertEqual(rules.sets_after(rows, self.SETS), {(KEY, W): 2, (KEY, D): 1, (rules.key_of(SWIVEL), D): 2})
+		self.assertEqual(rules.pieces_changed(rules.MOVE, rows), 3)  # 2 chairs and a back
+
+	def test_a_plain_move_is_one_step(self):
+		rows, bad = self.steps([(CHAIR, {W: 5, D: 1})], [(CHAIR, {W: 4, D: 2})])
+		self.assertEqual((bad, [(r["pieces"], r["from"], r["to"]) for r in rows]), ([], [(1, W, D)]))
+
+	def test_put_together_and_taken_apart_in_its_place(self):
+		rows, bad = self.steps([(CHAIR, {W: 5}), (rules.single("swivel"), {W: 2})], [(CHAIR, {W: 4}), (SWIVEL, {W: 1}), (rules.single("swivel"), {W: 1})])
+		self.assertEqual((bad, [(r["from"], r["to"]) for r in rows]), ([], [(W, ""), ("", W)]))
+		rows, bad = self.steps([(CHAIR, {D: 1})], [(rules.single(i), {D: 1}) for i in ("back-a", "seat-r", "legs")])
+		self.assertEqual((bad, len(rows)), ([], 1))
+
+	def test_what_is_refused(self):
+		for after in ([(CHAIR, {W: 4})], [(CHAIR, {W: 6, D: 1})], [(CHAIR, {W: 5, D: 1})], [(CHAIR, {W: 5, "Shop": 1})], [(CHAIR, {W: 5, A: 1})], [(CHAIR, {W: 7, D: -1})], [("no", {W: 6})]):
+			with self.assertRaises(rules.StockError):
+				self.steps([(CHAIR, {W: 5, D: 1})], after)
+		bare = {"modular": 0, "sections": [["back-a", "legs"]]}
+		with self.assertRaises(rules.StockError):
+			self.steps([(CHAIR, {W: 1})], [(bare, {W: 1}), (rules.single("seat-r"), {W: 1})])
+		rows = [{"key": KEY, "made": CHAIR, "pieces": 1, "from": "", "to": D}]  # out of nothing
+		self.assertEqual(len(rules.change_problems(rules.MOVE, rows, {}, {}, {KEY: CHAIR}, NAMES, {}, RECS)), 3)
+		side = lambda w, d: [{"made": CHAIR, "at": {W: w, D: d}}]  # somebody was quicker while the window was open
+		rules.check_now(side(5, 1), side(4, 2), self.HAVE, self.SETS, self.MADE_OF, rules.PLACES)
+		with self.assertRaisesRegex(rules.StockError, "changed while"):
+			rules.check_now(side(4, 2), side(3, 3), self.HAVE, self.SETS, self.MADE_OF, rules.PLACES)
+		_rows, bad = self.steps([(CHAIR, {W: 5})], [(CHAIR, {W: 4, D: 1})], sets={(KEY, W): 0})
+		self.assertEqual(len(bad), 1)
+
+
 class TestInventory(unittest.TestCase):
 	def lines(self, have, sets):
 		rates = {k: 10 for k in have}
-		return rules.inventory(have, rates, sets, {KEY: CHAIR}, RECS, {i: 20 for i in RECS}, {i: 1.8 for i in RECS})
+		return rules.inventory(have, rates, sets, {KEY: CHAIR}, RECS, {i: 20 for i in RECS}, {i: 0.18 for i in RECS})
+
+	def test_gst_follows_the_cost_of_what_is_there_now(self):
+		bought = [("legs", 6, 12000, 2160), ("legs", 3, 6900, 828), ("seat-r", 2, 0, 0)]  # the older goods with 18 %, the newer with 12 %
+		self.assertEqual({i: round(v, 4) for i, v in rules.gst_share(bought, {"legs": 3}).items()}, {"legs": 0.12, "seat-r": 0})  # the first 6 are sold
+		self.assertEqual(round(rules.gst_share(bought, {"legs": 9})["legs"], 4), round(2988 / 18900, 4))
+		self.assertEqual(rules.gst_share(bought, {})["legs"], 0.12)
+		lines, _wrong = rules.inventory({("legs", W): 1, ("legs", D): 2}, {("legs", W): 2300, ("legs", D): 2000}, {}, {}, RECS, {}, {"legs": 0.18})
+		self.assertEqual({p: round(v["gst"], 2) for p, v in lines[0]["places"].items()}, {W: 414, D: 720})  # each place with its own average cost
 
 	def test_one_line_per_product_over_its_places(self):
 		have = {("back-a", W): 2, ("seat-r", W): 2, ("legs", W): 3, ("back-a", D): 1, ("seat-r", D): 1, ("legs", D): 1, ("bench", A): 5}
@@ -360,7 +450,19 @@ class TestInventory(unittest.TestCase):
 
 	def test_a_section_says_only_what_the_products_say(self):
 		one = {"s": rec("s", "Seat", kind="Modular", product="Up Sofas", category="Sofas and recliners", words={"range": "Up sofa", "section": "2 seater"})}
-		self.assertEqual(rules.about_section(rules.single("s"), one), {"section": "2 seater", "section_type": "", "unit": ""})
+		self.assertEqual(rules.about_section(rules.single("s"), one), {"section": "2 seater", "full": "Up sofa, 2 seater", "section_type": "", "unit": ""})
+
+	def test_what_else_an_item_is_stands_apart_from_its_name(self):
+		said = lambda i, name: tuple(rules._tagged(rules.single(i), RECS, name).values())
+		self.assertEqual([said("bench", "Bench (long)"), said("legs", "Legs"), said("legs", "Legs (replacement part)"), said("mirror", "Mirror (bought separately)")],
+		                 [("Bench (long)", ""), ("Legs", "Part"), ("Legs", "Replacement part"), ("Mirror", "Accessory, bought separately")])
+		self.assertEqual(rules._tagged({"modular": 1, "sections": [["body-2", "door-2"]]}, RECS, "Row, low unit"), {"name": "Row, low unit", "tag": "Add-on"})
+
+	def test_a_section_has_its_full_name(self):
+		for product, words, section, full in (("Row X3 Dresser", {"whole": "Row X3"}, "Dresser 1, 45W", "Row X3 Dresser 1, 45W"), ("Row X3", {"range": "Row X3 wardrobe"}, "Hinged door unit, 45W", "Row X3 wardrobe, hinged door unit, 45W"),
+		                                      ("Up Sofas", {"range": "Up sofa"}, "LH arm", "Up sofa, LH arm"), ("Row", {}, "Unit", "Row, unit"), ("Dresser", {}, "Dresser 1", "Dresser, dresser 1")):
+			self.assertEqual(rules._full_name({"name": "", "colour": "", "product": product, "words": words}, section), full)
+		self.assertEqual(rules._full_name({"name": "Up sofa, connector", "colour": "", "product": "Up Sofas", "words": {}}, "Connector"), "Up sofa, connector")
 
 	def test_sections_stand_under_their_category(self):
 		made = [{"modular": 1, "sections": [[f"body-{n}", f"door-{n}"]]} for n in (2, 1)]

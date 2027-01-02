@@ -129,9 +129,22 @@ def _word(rec, key):
 
 
 def about_section(made, recs):
-	"""{section, section_type, unit} in the words of AMV Products: its name, its own category, and is it a main unit (stands alone) or an add-on."""
+	"""{section, full, section_type, unit} in the words of AMV Products: its name under its range, its full name, its own category, and is it a main unit (stands
+	alone) or an add-on."""
 	first = recs[made["sections"][0][0]]
-	return {"section": section_of(made, recs), "section_type": _word(first, "category"), "unit": _word(first, "unit")}
+	name = section_of(made, recs)
+	return {"section": name, "full": _full_name(first, name), "section_type": _word(first, "category"), "unit": _word(first, "unit")}
+
+
+def _full_name(rec, section):
+	"""A section by its full name: "Upmods sofa, 2 seater XL"; where the section says the last word of its range itself, that word is said once:
+	"Kreation X3 Dresser" and "Dresser 1" = "Kreation X3 Dresser 1"."""
+	before, _space, last = (rec["product"] or "").rpartition(" ")
+	if before and last.lower() == section.split(",")[0].split(" ")[0].lower():
+		return f"{before} {section}"
+	own, _comma, last = _called_alone(rec)["name"].rpartition(", ")  # a connector: its own name says both, "Upmods sofa, connector"
+	whole = _word(rec, "range") or (own if last.lower() == section.lower() else "") or parts.called(rec)
+	return f"{whole}, {section[:1].lower() if section[1:2].islower() else section[:1]}{section[1:]}" if whole else section
 
 
 def _in_range(rec, about):
@@ -482,6 +495,197 @@ def _missing(found):
 	return [] if any(s.get("check") for s in found) else [s["label"] for s in found if s["required"] and not s["chosen"]]
 
 
+# ---------- Inventory, button Move: everything that belongs to it, as it is now and as it should be ----------
+
+MOST = 60  # so many products at most are offered for one main part
+
+
+def _reach(main, recs, near):
+	"""Every part that can stand in a product that starts with this one."""
+	seen, todo = set(), [main]
+	while todo:
+		for step in _steps(recs[todo.pop()], near):
+			more = {i for i in parts.parts_of(step) if i in recs} - seen
+			seen |= more
+			todo += more
+	return seen
+
+
+def is_whole(made, recs):
+	"""Nothing it must have is missing, and every part belongs to it by the product records."""
+	ids = made["sections"][0]
+	return _rows(ids, recs, True)[1] and not _missing(slots(ids, {}, recs))
+
+
+def makeable(main, pool, recs):
+	"""[made]: every complete product that starts with this part and can be made from these pieces. pool = {id: pieces}."""
+	found = {}
+
+	def grow(ids, skipped):
+		if len(found) >= MOST:
+			return
+		chosen = slots(ids, pool, recs)
+		word = lambda s: (s["label"], frozenset(o["id"] for o in s["options"]))
+		step = next((s for s in chosen if not s["chosen"] and s["options"] and word(s) not in skipped), None)
+		if not step:
+			made = made_from(ids, recs)
+			if not _missing(chosen) and is_whole(made, recs):
+				found.setdefault(key_of(made), made)
+			return
+		if not step["required"]:
+			grow(ids, {*skipped, word(step)})
+		for o in step["options"]:
+			grow([*ids, o["id"]], skipped)
+
+	grow([main], frozenset())
+	return list(found.values())
+
+
+def _word_of(rec):
+	"""A part inside its product: "Backrest", and its colour."""
+	return {"word": parts.without_colour(parts.part_word(rec), rec["colour"]), "colour": rec["colour"] or ""}
+
+
+def _tagged(made, recs, name):
+	"""{name, tag}: the full name, and what a page says small in brackets after it: Main or Add-on of a section; Part or Accessory, with the words the name
+	itself has in brackets at its end: "Auraline mirror" and "Accessory, bought separately"."""
+	first = recs[made["sections"][0][0]]
+	if not is_part(made, recs):
+		return {"name": name, "tag": _word(first, "unit") if first["kind"] == parts.MODULAR else ""}
+	kind, (head, _space, own) = "Accessory" if is_extra(first["id"], recs) else "Part", name.rpartition(" (")
+	if not head or not own.endswith(")"):
+		return {"name": name, "tag": kind}
+	own = own[:-1]
+	return {"name": head, "tag": own[:1].upper() + own[1:] if kind.lower() in own.lower() else f"{kind}, {own}"}
+
+
+def _thing(made, recs):
+	"""One product, section or part as the window shows it: its name, and its parts each with its word, colour and code."""
+	said, part = describe(made, recs), is_part(made, recs)
+	if recs[made["sections"][0][0]]["kind"] == parts.MODULAR and not part:
+		said["name"] = about_section(made, recs)["full"]
+	return {"made": made, **_tagged(made, recs, said["name"]), "colour": said["colour"], "set": int(not is_single(made)), "part": int(part),
+	        "parts": [{"id": i, **_word_of(recs[i]), "code": recs[i]["item"], "qty": q} for i, q in pieces_of(made).items()]}
+
+
+def move_view(asked, have, sets, made_of, recs, places):
+	"""The window Move for these products or parts: {asked: [key], things: {key: see _thing}, now: [{key, at: {place: pieces}}], options: [key], places}.
+	now = they themselves, the other products that start with the same part, and the single parts that fit them. options = only what can be made from
+	what stands in now, and its single parts. A place for samples is shown only when something of it stands there."""
+	whole, free, _wrong = standing(have, sets, made_of)
+	stands = {}
+	for (key, place), n in (*sorted(whole.items()), *sorted(free.items())):
+		stands.setdefault(key, {})[place] = int(n)
+	near, mains, reach = [r for r in recs.values() if parts.is_accessory(r)], [], set()
+	for made in asked:
+		first = made["sections"][0][0]
+		if not is_single(made) or _steps(recs[first], near):
+			mains.append(first)
+		elif not is_extra(first, recs):  # a part: the products it can complete with what lies alone
+			mains += [i for i in stands if i in recs and _required(recs[i]) and first in _reach(i, recs, near)]
+	mains = list(dict.fromkeys(mains))
+	for i in mains:
+		reach |= _reach(i, recs, near)
+	every = {**{i: single(i) for i in stands if i in recs}, **{k: made_of[k] for k in stands if k in made_of}}
+	mine = [key_of(made) for made in asked]
+	keys = [k for k in dict.fromkeys((*mine, *(k for k, made in every.items() if (k in reach or made["sections"][0][0] in mains)))) if k in stands]
+	pool = Counter()
+	for k in keys:
+		for i, q in pieces_of(every[k]).items():
+			pool[i] += q * sum(stands[k].values())
+	made = {**{k: every[k] for k in keys}, **{key_of(m): m for i in mains if pool[i] for m in makeable(i, pool, recs)}, **{i: single(i) for i in pool}}
+	things = {k: _thing(m, recs) for k, m in made.items()}
+	return {"asked": mine, "things": things, "now": [{"key": k, "at": stands[k]} for k in keys],
+	        "options": sorted(things, key=lambda k: (things[k]["part"], k not in mine, things[k]["name"], things[k]["colour"])),
+	        "places": [p for p in places if use_of(p) in FOR_SALE or any(p in stands[k] for k in keys)]}
+
+
+def _read_side(rows, places):
+	out, made = Counter(), {}
+	try:
+		for r in rows:
+			key = key_of(r["made"])
+			made[key] = r["made"]
+			for place, n in r["at"].items():
+				if place not in places or n != int(n) or n < 0:
+					raise ValueError
+				out[(key, place)] += int(n)
+	except (KeyError, TypeError, ValueError, IndexError, AttributeError) as e:
+		raise StockError("It is not said how many stand where.") from e
+	return out, made
+
+
+def check_now(before, after, have, sets, made_of, places):
+	"""The window shows how it stood when it was opened. Somebody else may have moved the same goods since: then nothing is done, else the result would not
+	be what the summary said."""
+	(was, old), (_new, now) = _read_side(before, places), _read_side(after, places)
+	whole, free, _wrong = standing(have, sets, made_of)
+	if any(was[(key, p)] != whole.get((key, p), free.get((key, p), 0)) for key in {**old, **now} for p in places):
+		raise StockError("The stock changed while this window was open. Close it and press Move again.")
+
+
+def _from_to(gone, come):
+	"""[(from, to, pieces)] for two {place: pieces}, which then hold what is over."""
+	out = []
+	for target in come:
+		for source in gone:
+			n = min(gone[source], come[target])
+			if n:
+				out.append((source, target, n))
+				gone[source] -= n
+				come[target] -= n
+	return out
+
+
+def arranging(before, after, places):
+	"""The steps from now to new, as the rows of one change: whole products move, others are taken apart (to = ""), single parts move, products are put
+	together (from = ""). before / after = [{made, at: {place: pieces}}]. Every piece must have its place again: nothing is lost, nothing counted twice."""
+	(was, old), (new, now) = _read_side(before, places), _read_side(after, places)
+	made, moved, apart, joined, left, lack = {**old, **now}, [], [], [], {}, {}
+	for key in made:
+		gone, come = ({p: n for p in places if (n := a[(key, p)] - b[(key, p)]) > 0} for a, b in ((was, new), (new, was)))
+		if not key.startswith(SET):
+			for side, more in ((left, gone), (lack, come)):
+				side.setdefault(key, Counter()).update(more)
+			continue
+		moved += [{"made": made[key], "pieces": n, "from": a, "to": b} for a, b, n in _from_to(gone, come)]
+		apart += [{"made": made[key], "pieces": n, "from": p, "to": ""} for p, n in gone.items() if n]
+		joined += [{"made": made[key], "pieces": n, "from": "", "to": p} for p, n in come.items() if n]
+		for i, q in pieces_of(made[key]).items():
+			for side, more in ((left, gone), (lack, come)):
+				side.setdefault(i, Counter()).update({p: q * n for p, n in more.items()})
+	singles = []
+	for i in dict.fromkeys((*left, *lack)):
+		gone, come = left.get(i, Counter()), lack.get(i, Counter())
+		if gone.total() != come.total():
+			raise StockError("Not every part has its place. Nothing was moved.")
+		for p in [p for p in come if p in gone]:  # it lies there already
+			n = min(gone[p], come[p])
+			gone[p] -= n
+			come[p] -= n
+		singles += [{"made": single(i), "pieces": n, "from": a, "to": b} for a, b, n in _from_to(gone, come)]
+	if not (moved or apart or singles or joined):
+		raise StockError("Nothing is changed.")
+	return [*moved, *apart, *singles, *joined]
+
+
+def pieces_changed(kind, rows):
+	"""How many pieces a change is about: a product counts once, not again by its parts that went along to be put together."""
+	if kind == MADE:
+		return sum(r["pieces"] for r in rows if not r["from"])
+	if kind not in (MOVE, CHANGED):
+		return sum(r["pieces"] for r in rows)
+	used, singles, out = Counter(), Counter(), 0
+	for r in rows:
+		if not r["from"]:
+			used.update({(i, r["to"]): q * r["pieces"] for i, q in pieces_of(r["made"]).items()})
+		if r["from"] and r["to"] and is_single(r["made"]):
+			singles[(r["made"]["sections"][0][0], r["to"])] += r["pieces"]
+		elif r["to"]:
+			out += r["pieces"]
+	return out + (singles - used).total()
+
+
 def _takes(main, ids, recs):
 	"""Can this one stand in the place of the main part, with all the other parts as they are?"""
 	rec = recs[main]
@@ -596,10 +800,19 @@ def change_problems(kind, rows, have, sets, made_of, names, states=None, recs=No
 		return _make_problems(rows, have, sets, made_of, names, recs)
 	off = lambda f, t: use_of(f) in PLACES and not t
 	allowed = {ARRIVAL: lambda f, t: use_of(f) == NEW_ARRIVALS and use_of(t) in PLACES, MOVE: lambda f, t: use_of(f) in PLACES and use_of(t) in PLACES and f != t, OFF: off, SOLD: off}[kind]
+	def short(r, there, place):
+		"""The parts of this row that are not in this place, each said."""
+		return [f"{names[r['key']]}: only {max(int(there[(i, place)]), 0)} of {names.get(i, i)} in {place}." for i, q in pieces_of(r["made"]).items() if there[(i, place)] < q * r["pieces"]]
+
 	for r in rows:
 		name, a_set = names[r["key"]], r["key"].startswith(SET)
 		if r["pieces"] != int(r["pieces"]) or r["pieces"] < 1:
 			out.append(f"{name}: how many pieces?")
+			continue
+		if kind == MOVE and a_set and not r["from"] and use_of(r["to"]) in PLACES:  # put together from the single parts that lie there by now
+			lacks = short(r, unbound(have, sets, made_of), r["to"]) if is_whole(r["made"], recs) else [f"{name}: these parts do not make it complete."]
+			out += lacks
+			sets = sets_after([] if lacks else [r], sets)
 			continue
 		apart = kind == MOVE and a_set and not r["to"] and use_of(r["from"]) in PLACES  # taken apart where it stands; the rows after it move its parts
 		if not (apart or allowed(r["from"], r["to"])) or (kind in (OFF, SOLD) and not a_set):
@@ -616,10 +829,8 @@ def change_problems(kind, rows, have, sets, made_of, names, states=None, recs=No
 				continue
 		if kind not in (OFF, SOLD) and not apart:
 			loose = unbound(have, sets, made_of)  # parts of other products in this place are not free
+			out += short(r, have if a_set and use_of(r["from"]) != NEW_ARRIVALS else loose, r["from"])
 			for i, q in pieces_of(r["made"]).items():
-				free = (have if a_set and use_of(r["from"]) != NEW_ARRIVALS else loose)[(i, r["from"])]
-				if free < q * r["pieces"]:
-					out.append(f"{name}: only {max(int(free), 0)} of {names.get(i, i)} in {r['from']}.")
 				have[(i, r["from"])] -= q * r["pieces"]
 				have[(i, r["to"])] += q * r["pieces"]
 		sets = sets_after([r], sets)
@@ -628,18 +839,45 @@ def change_problems(kind, rows, have, sets, made_of, names, states=None, recs=No
 
 # ---------- Inventory ----------
 
+def standing(have, sets, made_of):
+	"""({(key, place): complete products}, {(id, place): single pieces}, [(key, place, products whose parts are no longer all there)]), New arrivals left out."""
+	free, whole, wrong = Counter({k: n for k, n in have.items() if use_of(k[1]) in PLACES and n > 0}), {}, []
+	for (key, place), n in sorted(sets.items()):
+		needs = pieces_of(made_of[key])
+		there = max(min([n, *(int(free[(i, place)] // q) for i, q in needs.items())]), 0) if n > 0 else 0
+		for i, q in needs.items():
+			free[(i, place)] -= q * there
+		if there:
+			whole[(key, place)] = there
+		if there != n:
+			wrong.append((key, place, n - there))
+	return whole, {k: n for k, n in sorted(free.items()) if n > 0}, wrong
+
+
+def gst_share(bought, have):
+	"""{id: GST as a share of the cost (0.18)}. bought = [(id, pieces, cost, GST)], the oldest first; have = {id: pieces there now}: only the newest purchases
+	that cover these pieces count, so goods sold long ago say nothing about what lies here."""
+	pieces, costs, gsts = {}, {}, {}
+	for i, n, cost, gst in reversed(bought):
+		if pieces.get(i, 0) < (have.get(i) or 0) or i not in pieces:
+			pieces[i], costs[i], gsts[i] = pieces.get(i, 0) + n, costs.get(i, 0) + cost, gsts.get(i, 0) + gst
+	return {i: gsts[i] / costs[i] if costs[i] else 0 for i in pieces}
+
+
 def inventory(have, rates, sets, made_of, recs, mrp, gst, cpl=None):
-	"""(lines, not matching): one line per product and colour. have / rates = {(id, place): pieces / average cost of ERPNext}; mrp, gst, cpl (price list) = {id: each}.
+	"""(lines, not matching): one line per product and colour. have / rates = {(id, place): pieces / average cost of ERPNext}; mrp, cpl (price list) = {id: each}; gst = {id: share of the cost}.
 	A product whose parts are no longer all there (sold or moved in ERPNext itself) is not counted, but said."""
-	free, lines, wrong = Counter({k: n for k, n in have.items() if use_of(k[1]) in PLACES and n > 0}), {}, []
+	whole, free, gone = standing(have, sets, made_of)
+	lines = {}
 
 	def add(made, place, n):
 		key = key_of(made)
 		line = lines.get(key)
 		if not line:
 			first = recs[made["sections"][0][0]]
-			line = lines[key] = {"key": key, "made": made, **describe(made, recs), **{k: first.get(k) or "" for k in ("brand", "division", "category", "brand_range", "type")},
+			line = lines[key] = {"key": key, "made": made, **describe(made, recs), **{k: first.get(k) or "" for k in ("brand", "division", "category", "brand_range", "type", "product")},
 			                     "set": int(not is_single(made)), "part": int(is_part(made, recs)), "range": "", "places": {}, "mrp": 0, "parts": []}
+			line.update(_tagged(made, recs, line["name"]))
 			if first["kind"] == parts.MODULAR and not line["part"]:
 				line.update({"range": first["product"], **about_section(made, recs)})
 			fitted = extras_in(made, recs)
@@ -648,30 +886,26 @@ def inventory(have, rates, sets, made_of, recs, mrp, gst, cpl=None):
 			line["of"] = len(made["sections"][0]) - len(fitted) + len(line["missing"])
 			line["change"] = int(len(made["sections"][0]) > 1 or bool(_steps(first, [r for r in recs.values() if parts.is_accessory(r)])))
 			line["fits"] = fits_names(first["id"], recs) if is_single(made) and is_extra(first["id"], recs) else []
-			line["parts"] = [{"id": i, "accessory": int(i in fitted), "code": recs[i]["item"], "name": recs[i]["name"], "qty": q, "mrp": (mrp.get(i) or 0) * q, "value": 0, "gst": (gst.get(i) or 0) * q} for i, q in pieces_of(made).items()]
+			line["parts"] = [{"id": i, "accessory": int(i in fitted), "code": recs[i]["item"], "name": recs[i]["name"], **_word_of(recs[i]), "qty": q, "mrp": (mrp.get(i) or 0) * q, "value": 0} for i, q in pieces_of(made).items()]
 			line["mrp"] = sum(p["mrp"] for p in line["parts"]) if all(mrp.get(i) for i in pieces_of(made)) else 0
-		cost = 0
+		cost = tax = 0
 		for p in line["parts"]:
-			value = p["qty"] * (rates.get((p["id"], place)) or 0)
-			p["value"] += value * n
-			cost += value * n
-			free[(p["id"], place)] -= p["qty"] * n
-		line["places"][place] = {"qty": n, "cost": cost, "gst": n * sum(p["gst"] for p in line["parts"])}
+			value = p["qty"] * (rates.get((p["id"], place)) or 0) * n
+			p["value"] += value
+			cost += value
+			tax += value * (gst.get(p["id"]) or 0)
+		line["places"][place] = {"qty": n, "cost": cost, "gst": tax}
 
-	for (key, place), n in sorted(sets.items()):
-		made = made_of[key]
-		whole = max(min([n, *(int(free[(i, place)] // q) for i, q in pieces_of(made).items())]), 0) if n > 0 else 0
-		if whole:
-			add(made, place, whole)
-		if whole != n:
-			wrong.append({"key": key, "place": place, "pieces": n - whole, **describe(made, recs)})
-	for (i, place), n in sorted(free.items()):
-		if n > 0:
-			add(single(i), place, int(n) if n == int(n) else n)
+	for (key, place), n in whole.items():
+		add(made_of[key], place, n)
+	for (i, place), n in free.items():
+		add(single(i), place, int(n) if n == int(n) else n)
+	wrong = [{"key": key, "place": place, "pieces": n, **describe(made_of[key], recs)} for key, place, n in gone]
 	for line in lines.values():
 		held = sum(p["qty"] for p in line["places"].values())
 		for p in line["parts"]:
 			p["cost"] = p.pop("value") / held
+			p["gst"] = p["cost"] * (gst.get(p["id"]) or 0)
 			p.update(inside(p["id"], recs, cpl, p["cost"] / p["qty"], p["gst"] / p["qty"]))
 	order = lambda x: (x["part"], x["division"], x["category"], x["type"], x["range"] or x["name"], *(_in_range(recs[x["made"]["sections"][0][0]], x) if x["range"] else ()), x["name"], x["colour"])
 	return sorted(lines.values(), key=order), wrong
