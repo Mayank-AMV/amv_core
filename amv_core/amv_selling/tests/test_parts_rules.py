@@ -50,6 +50,23 @@ class TestWhatFits(unittest.TestCase):
 		self.assertEqual(ids("HEAD", "TAIL", "BASE", "L1"), ["HEAD", "BASE", "L1", "TAIL"])
 		self.assertEqual(ids("HEAD", "BOX", "TAIL"), ["HEAD", "BOX", "TAIL"])
 
+	def test_the_door_above_may_have_another_colour(self):
+		door = lambda i, colour: rec(i, "Tall door", "part: door", colour=colour)
+		recs = {r["id"]: r for r in (rec("BODY", "Tall body", "part: body", goes_with="LONG / LOW-A & TOP-A / LOW-B & TOP-B"), door("LONG", "A"), *(door(f"{k}-{c}", c) for k in ("LOW", "TOP") for c in "AB"))}
+		step = rules.steps(recs["BODY"])[0]
+		self.assertEqual([(s["options"], s["usual"]) for s in rules.brought(step, "LOW-B")], [(["TOP-A", "TOP-B"], "TOP-B")])
+		self.assertEqual(rules.brought(step, "LONG"), [])
+		for top in ("TOP-A", "TOP-B"):
+			self.assertEqual([i for i, _role in rules.arrange(["BODY", "LOW-A", top], recs)], ["BODY", "LOW-A", top])
+		for wrong in (["BODY", "LOW-A"], ["BODY", "LONG", "TOP-A"], ["BODY", "LOW-A", "TOP-A", "TOP-B"]):
+			with self.assertRaises(NotPossible):
+				rules.arrange(wrong, recs)
+
+	def test_one_body_with_doors_in_two_colours_names_both(self):
+		recs = {i: {"words": w} for i, w in (("B", {"body": "White"}), ("C", {"body": "White"}), ("L", {"doors": "Oak"}), ("T", {"doors": "Red"}))}
+		say = lambda *names: rules.colours([(i, "Part") for i in names], recs)
+		self.assertEqual((say("B", "L", "T"), say("B", "L"), say("B", "L", "C", "T")), ("Oak and Red doors, White body", "Oak doors, White body", ""))
+
 	def test_what_does_not_fit_is_refused(self):
 		for names in (["BED", "L1", "L2"], ["BED", "L1", "D2"], ["HEAD", "BOX", "TAIL", "L1"]):
 			with self.assertRaises(NotPossible):
@@ -269,6 +286,8 @@ class TestNames(unittest.TestCase):
 		self.assertEqual([rules.option_text(long, [long, low]), rules.option_text(low, [long, low], [top])], ["Oak, 258 cm high, RH", "Oak, 198 cm high + 60 cm high"])
 		both = {"S": low, "T": top}
 		self.assertEqual([rules.part_name(r, [("S", ""), ("T", "")], both) for r in (low, top)], ["Door set, 198 cm high (Oak)", "Door set, 60 cm high (Oak)"])
+		both["T"] = {**top, "colour": "Red", "words": {"part": "Door set (Red)"}}
+		self.assertEqual([rules.part_name(r, [("S", ""), ("T", "")], both) for r in both.values()], ["Door set, 198 cm high (Oak)", "Door set, 60 cm high (Red)"])
 		self.assertEqual(rules.part_name(long, [("L", "")], {"L": long}), "Door set (Oak)")
 
 

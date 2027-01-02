@@ -1,7 +1,7 @@
 """What goes together: the links between products that come from the feed (5.2 ERP feed, "product configuration"). Pure Python: no database, no Frappe.
 
 A link field holds our own IDs: "A / B" = choose one of these, " + " = the next choice, "A / B & C" = A alone, or B and with it C (a 258 high body takes
-one long door, or a 198 high door with a 60 high door above it). The quotation page (amv_selling/parts_rules.py) puts
+one long door, or a 198 high door with a 60 high door above it; the C of another option may be taken in its place). The quotation page (amv_selling/parts_rules.py) puts
 products together by them; the page Product configuration shows them, so a gap is seen before a quotation is made."""
 
 from amv_core.amv_products.rules import FITS, line_state

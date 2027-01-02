@@ -66,6 +66,13 @@ class TestTwoDoors(unittest.TestCase):
 		with self.assertRaises(rules.parts.NotPossible):
 			rules.parts.arrange(["body", "low"], self.recs)
 
+	def test_the_same_colour_first_then_the_colour_that_is_there(self):
+		door = lambda i, colour: rec(i, f"Tall {i}", colour, kind="Modular", product="Tall", variant=f"part: {i}", words={"doors": colour})
+		self.recs = {"body": {**self.recs["body"], "goes_with": "low-a & top-a / low-b & top-b"}, **{f"{k}-{c}": door(f"{k}-{c}", c) for k in ("low", "top") for c in "ab"}}
+		self.assertEqual(self.sections({"body": 1, "low-b": 1, "top-a": 1, "top-b": 1})[0], [(["body", "low-b", "top-b"], [])])
+		self.assertEqual(self.sections({"body": 1, "low-b": 1, "top-a": 1})[0], [(["body", "low-b", "top-a"], [])])
+		self.assertEqual([o["id"] for o in rules.slots(["body", "low-b", "top-b"], {"body": 1, "low-b": 1, "top-b": 1, "top-a": 1}, self.recs)[1]["options"]], ["top-a", "top-b"])
+
 	def test_on_a_low_body_the_same_door_needs_nothing_more(self):
 		self.assertEqual(len(rules.parts.arrange(["short", "low"], self.recs)), 2)
 		self.assertEqual([s["label"] for s in rules.slots(["short", "low"], {}, self.recs) if s["required"] and not s["chosen"]], [])

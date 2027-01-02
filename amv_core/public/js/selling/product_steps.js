@@ -169,7 +169,7 @@
 			this.draw();
 		}
 		section(main) {
-			return { qty: 1, main, picks: {} };
+			return { qty: 1, main, picks: {}, mixed: {} }; // mixed: where "Same colour" is not ticked
 		}
 
 		// the choices below one product, also those of a chosen part (a lift-up base asks for its gas lift)
@@ -180,6 +180,7 @@
 				[...brings, ...(this.data.recs[id]?.steps || [])].forEach((step, n) => {
 					const key = path ? `${path}.${n}` : String(n);
 					if (step.required && step.options.length === 1) section.picks[key] = step.options[0].id;
+					else if (step.same && !(section.mixed[key] && section.picks[key])) section.picks[key] = step.same;
 					out.push({ ...step, key, pick: section.picks[key] });
 					if (section.picks[key]) walk(section.picks[key], key, step.options.find((o) => o.id === section.picks[key])?.brings);
 				});
@@ -208,9 +209,16 @@
 					<label><input type="checkbox" data-sec="${n}" data-key="${step.key}" value="${esc(o.id)}" ${step.pick ? "checked" : ""}>
 					${esc(step.label)}${price(o.id)}</label>${missing}</div>`;
 			}
+			// what comes with the option before it: its colour, unless the tick is taken away
+			const ticked = step.same && !this.sections[n].mixed[step.key];
+			const tick = step.same && step.options.length > 1 ? `<label><input type="checkbox" data-sec="${n}" data-same="${step.key}" ${ticked ? "checked" : ""}> ${__("Same colour")}</label>` : "";
+			if (ticked) {
+				const o = step.options.find((x) => x.id === step.pick);
+				return `<div class="form-group"><label class="control-label">${esc(step.label)}</label><div>${esc(o.text)}${price(o.id)}</div>${tick}</div>`;
+			}
 			return `<div class="form-group"><label class="control-label ${step.required ? "reqd" : ""}">${esc(step.label)}${step.required ? "" : ` (${__("optional")})`}</label>
 				<select class="form-control" data-sec="${n}" data-key="${step.key}"><option value="">${step.required ? __("Choose") : __("None")}</option>
-				${step.options.map((o) => `<option value="${esc(o.id)}" ${o.id === step.pick ? "selected" : ""}>${esc(o.text)}${price(o.id)}</option>`).join("")}</select>${missing}</div>`;
+				${step.options.map((o) => `<option value="${esc(o.id)}" ${o.id === step.pick ? "selected" : ""}>${esc(o.text)}${price(o.id)}</option>`).join("")}</select>${tick}${missing}</div>`;
 		}
 
 		section_html(section, n) {
@@ -279,11 +287,15 @@
 				if (value) s.picks[el.dataset.key] = value;
 				else delete s.picks[el.dataset.key];
 			}));
+			on("[data-same]", "change", again((el, s) => {
+				s.mixed[el.dataset.same] = !el.checked;
+				if (el.checked) delete s.picks[el.dataset.same];
+			}));
 			on("[data-kind]", "change", again((el, s) => {
 				const same = Object.keys(this.data.recs).filter((id) => this.data.recs[id].variant === el.value);
-				Object.assign(s, { kind: el.value, main: same.length === 1 ? same[0] : "", picks: {} });
+				Object.assign(s, { kind: el.value, main: same.length === 1 ? same[0] : "", picks: {}, mixed: {} });
 			}));
-			on("[data-main]", "change", again((el, s) => Object.assign(s, { main: el.value, picks: {} })));
+			on("[data-main]", "change", again((el, s) => Object.assign(s, { main: el.value, picks: {}, mixed: {} })));
 			on("[data-qty]", "change", again((el, s) => (s.qty = Math.max(1, parseInt(el.value) || 1))));
 			on("[data-remove]", "click", again((el) => this.sections.splice(el.dataset.remove, 1)));
 			on(".more", "click", again(() => this.sections.push(this.section(""))));

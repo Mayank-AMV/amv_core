@@ -139,10 +139,11 @@ def _belongs_to(search):
 	return out
 
 def _step(step, recs, on):
-	"""One choice for the window. An option that brings another part with it is offered only when that part can be sold too."""
+	"""One choice for the window. An option that brings another part with it is offered only when such a part can be sold too. same = the part in the colour
+	of the option that brings it: the window takes it by itself as long as "Same colour" is ticked."""
 	known = [recs[o] for o in step["options"] if o in recs]
-	here = [o for o in known if o["id"] in on and all(i in on for i in step["brings"].get(o["id"], ()))]
-	return {"required": step["required"], "label": rules.label(known) if known else "", "missing": len(step["options"]) - len(here),
+	here = [o for o in known if o["id"] in on and all(on & set(s["options"]) for s in rules.brought(step, o["id"]))]
+	return {"required": step["required"], "same": step["usual"] if step.get("usual") in on else "", "label": rules.label(known) if known else "", "missing": len(step["options"]) - len(here),
 	        "options": [{"id": o["id"], "text": rules.option_text(o, known, [recs[i] for i in step["brings"].get(o["id"], ())]), "brings": [_step(s, recs, on) for s in rules.brought(step, o["id"])]} for o in here]}
 
 

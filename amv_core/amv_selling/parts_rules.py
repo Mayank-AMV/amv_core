@@ -80,8 +80,11 @@ def steps(rec, accessories=()):
 
 
 def brought(step, option):
-	"""The steps an option of this step brings with it, each with its one part."""
-	return [{"required": True, "role": CHOSEN, "options": [i], "brings": {}} for i in step["brings"].get(option, ())]
+	"""The steps an option of this step brings with it. usual = the part the feed names beside it, in its own colour; the part another option brings to the
+	same place may be taken instead: a Walnut door with an Alpine White one above it (owner 2 Jan 2027)."""
+	every = step["brings"].values()
+	return [{"required": True, "role": CHOSEN, "options": list(dict.fromkeys(more[n] for more in every if len(more) > n)), "brings": {}, "usual": usual}
+	        for n, usual in enumerate(step["brings"].get(option, ()))]
 
 
 def parts_of(step):
@@ -194,8 +197,11 @@ def _one(values):
 
 
 def colours(rows, recs):
-	"""The colour of the whole: only what is the same all over, else "" - then each row under the name shows its own."""
+	"""The colour of the whole: only what is the same all over, else "" - then each row under the name shows its own. One body with doors in two colours
+	names both, the lower door first."""
 	doors, body, whole = (_one(_values(rows, recs, key)) for key in ("doors", "body", "colour"))
+	if doors == "" and len(_values(rows, recs, "body")) == 1:
+		doors = _joined(list(dict.fromkeys(_values(rows, recs, "doors"))))
 	if "" in (doors, body):
 		return ""
 	if doors and body and doors != body:
@@ -357,7 +363,8 @@ def part_name(rec, section, recs, colour="", titled=False):
 	name = without_colour((rec.get("words") or {}).get("part"), colour)
 	said = f"{_words(section, recs).get('arm_name')}, "
 	rest = name.removeprefix(said) if titled else name
-	twins = [recs[i] for i, _role in section if i != rec["id"] and (recs[i].get("words") or {}).get("part") == (rec.get("words") or {}).get("part")]
+	what = lambda r: without_colour((r.get("words") or {}).get("part"), r.get("colour"))
+	twins = [recs[i] for i, _role in section if i != rec["id"] and what(recs[i]) == what(rec)]
 	apart = _apart(rec, twins) if twins and rest else ""  # two sets of doors one above the other: each says its height
 	if apart:
 		head, bracket, tail = rest.partition(" (")
