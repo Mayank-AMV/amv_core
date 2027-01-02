@@ -206,7 +206,7 @@ class TestChanges(unittest.TestCase):
 		for kind, r in ((rules.MOVE, row(CHAIR, 1, W, W)), (rules.MOVE, row(CHAIR, 1, W, A)), (rules.MOVE, row(rules.single("legs"), 1, W, A)), (rules.OFF, row(rules.single("bench"), 1, W, "")), (rules.ARRIVAL, row(CHAIR, 1, W, D)), (rules.MOVE, row(CHAIR, 1, W, "Shop"))):
 			self.assertEqual(len(self.problems(kind, [r], have, sets)), 1, (kind, r))
 		self.assertEqual(self.problems(rules.OFF, [row(CHAIR, 1, W, "")], {}, sets), [])  # its parts are gone: only the list changes
-		self.assertEqual(self.problems(rules.MOVE, [row(CHAIR, 0, W, D)], have, sets), ["Ana chair: how many pieces?"])
+		self.assertEqual(self.problems(rules.MOVE, [row(CHAIR, 0, W, D)], have, sets), ["Ana chair: enter a valid quantity."])
 
 	def test_a_second_location(self):
 		here, there = "Karnal · ", "Panipat · "

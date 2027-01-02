@@ -19,7 +19,7 @@ Object.assign(window.amv_stock, {
 	kind_of: (x) => ((x.fits || []).length ? "Accessory" : x.part ? "Part" : x.range ? "Complete section" : "Complete product"),
 	done_text: (rows, name) => (rows.length && rows.length < 7 ? rows.filter((r) => r.to).map((r) => `${r.to}: ${r.pieces} &times; ${amv_stock.esc(r.what)}`).join("<br>") : `${rows.length} lines`) + `<br><small>${amv_stock.esc(name)}</small>`,
 	// the brand's codes of the pieces in the packages of one code: small lines under it, without a price
-	piece_codes: (p) => (p.pieces || []).map((c, n) => `<small>Piece ${n + 1} of ${p.pieces.length} &middot; ${c.name ? `${amv_stock.esc(c.name)} &middot; ` : ""}${amv_stock.esc(c.code)}</small>`).join(""),
+	piece_codes: (p) => (p.pieces || []).map((c, n) => `<small>Package ${n + 1} of ${p.pieces.length} &middot; ${c.name ? `${amv_stock.esc(c.name)} &middot; ` : ""}${amv_stock.esc(c.code)}</small>`).join(""),
 	// a code with the GST rate as it was paid on its bills
 	coded: (code, p) => `<span class="as-m">${amv_stock.esc(code)}${p.cost && p.gst != null ? ` &middot; GST&nbsp;${+((p.gst / p.cost) * 100).toFixed(1)}&nbsp;%` : ""}</span>`,
 	// the headings stay at the top while the list scrolls: below the title bar of ERPNext; a table wider than the window scrolls in its own frame, with the headings at its top

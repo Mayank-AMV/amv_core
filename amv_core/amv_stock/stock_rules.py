@@ -68,11 +68,11 @@ def read_made(value, recs):
 	"""What a page or the AI sent, checked: known products, and parts that go together."""
 	sections = (value or {}).get("sections") if isinstance(value, dict) else None
 	if not isinstance(sections, list) or not sections or not all(isinstance(s, list) and s and all(isinstance(i, str) for i in s) for s in sections):
-		raise StockError("It is not said which product this is.")
+		raise StockError("No product selected.")
 	made = {"modular": int(bool(value.get("modular"))), "sections": sections}
 	unknown = [i for i in pieces_of(made) if i not in recs]
 	if unknown:
-		raise StockError(f"{unknown[0]} is not known.")
+		raise StockError(f"{unknown[0]} is not in AMV Products.")
 	if made["modular"]:
 		if len({parts.system_of(recs[i]) for i in pieces_of(made)}) > 1 or any(recs[i]["kind"] != parts.MODULAR for i in pieces_of(made)):
 			raise StockError("Only sections of one modular range can be put together.")
@@ -479,7 +479,7 @@ def choose_parts(made, ids, free, recs):
 	now = made["sections"][0]
 	ids, free = list(ids or now), Counter(free) + Counter(now if len(now) > 1 else [])  # what it holds now may be chosen again
 	if any(i not in recs for i in ids):
-		raise StockError("A part is not known.")
+		raise StockError("A part is not in AMV Products.")
 	odd = {s["chosen"] for s in slots(now, {}, recs) if s.get("check")}
 	found = [s for s in slots(ids, free, recs) if not s.get("check") or s["chosen"] in odd]  # what the new choice has no place for stays behind
 	ids = [ids[0], *(s["chosen"] for s in found if s["chosen"])]
@@ -634,7 +634,7 @@ def _read_side(rows, places):
 					raise ValueError
 				out[(key, place)] += int(n)
 	except (KeyError, TypeError, ValueError, IndexError, AttributeError) as e:
-		raise StockError("It is not said how many stand where.") from e
+		raise StockError("Quantity or location is missing.") from e
 	return out, made
 
 
@@ -644,7 +644,7 @@ def check_now(before, after, have, sets, made_of, places):
 	(was, old), (_new, now) = _read_side(before, places), _read_side(after, places)
 	whole, free, _wrong = standing(have, sets, made_of)
 	if any(was[(key, p)] != whole.get((key, p), free.get((key, p), 0)) for key in {**old, **now} for p in places):
-		raise StockError("The stock changed while this window was open. Close it and press Move again.")
+		raise StockError("Stock changed while this window was open. Close it and select Move again.")
 
 
 def _from_to(gone, come):
@@ -681,14 +681,14 @@ def arranging(before, after, places):
 	for i in dict.fromkeys((*left, *lack)):
 		gone, come = left.get(i, Counter()), lack.get(i, Counter())
 		if gone.total() != come.total():
-			raise StockError("Not every part has its place. Nothing was moved.")
+			raise StockError("All parts must be assigned. No stock was moved.")
 		for p in [p for p in come if p in gone]:  # it lies there already
 			n = min(gone[p], come[p])
 			gone[p] -= n
 			come[p] -= n
 		singles += [{"made": single(i), "pieces": n, "from": a, "to": b} for a, b, n in _from_to(gone, come)]
 	if not (moved or apart or singles or joined):
-		raise StockError("Nothing is changed.")
+		raise StockError("No changes made.")
 	return [*moved, *apart, *singles, *joined]
 
 
@@ -830,7 +830,7 @@ def change_problems(kind, rows, have, sets, made_of, names, states=None, recs=No
 	for r in rows:
 		name, a_set = names[r["key"]], r["key"].startswith(SET)
 		if r["pieces"] != int(r["pieces"]) or r["pieces"] < 1:
-			out.append(f"{name}: how many pieces?")
+			out.append(f"{name}: enter a valid quantity.")
 			continue
 		if kind == MOVE and a_set and not r["from"] and use_of(r["to"]) in PLACES:  # put together from the single parts that lie there by now
 			lacks = short(r, unbound(have, sets, made_of), r["to"]) if is_whole(r["made"], recs) else [f"{name}: these parts do not make it complete."]
@@ -843,7 +843,7 @@ def change_problems(kind, rows, have, sets, made_of, names, states=None, recs=No
 			continue
 		there, here = ((states or {}).get(location_of(p)) for p in (r["to"], r["from"]))
 		if r["to"] and location_of(r["to"]) != location_of(r["from"]) and (not here or here != there):
-			out.append(f"{name}: a move to another location needs the same state on both, and the state is written on each location.")
+			out.append(f"{name}: a transfer between locations requires the same state on both. Set the state in each location.")
 			continue
 		if a_set and use_of(r["from"]) != NEW_ARRIVALS:
 			here = sets[(r["key"], r["from"])]

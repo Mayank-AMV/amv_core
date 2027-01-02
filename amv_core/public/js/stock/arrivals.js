@@ -31,27 +31,27 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 	const found = (r) => state.search.toLowerCase().split(/\s+/).every((word) => (/^\d{1,3}$/.test(word) ? (words_of(r).match(/\d+/g) || []).includes(word) : words_of(r).includes(word)));
 	const fits = (r, upto = LISTS.length) => found(r) && (!state.bill || r.bills.includes(state.bill)) && (!state.location || location(r.at) === state.location) && LISTS.slice(0, upto).every(([k]) => !state.pick[k] || r[k] === state.pick[k]);
 
-	const say_left = (n) => (n > 0 ? n : n ? `<span class="na-bad">${n}</span>` : `<span class="na-ok" title="All assigned">&#10003;</span>`);
+	const say_left = (n) => (n > 0 ? n : n ? `<span class="na-bad">${n}</span>` : `<span class="na-ok">0</span>`);
 	const boxes = (r, x, n) => USES.map((u, t) => `<td class="na-b${!t || u === USES[SALE.length] ? " na-e" : ""}" data-h="${esc(t < SALE.length ? u : u.replace("Display sample", "Sample").replace(" sample", ""))}"><input type="text" inputmode="numeric" maxlength="4" id="na-${data.rows.indexOf(r)}-${n}-${t}" data-r="${esc(id(r))}" data-n="${n}" data-u="${esc(u)}" value="${esc(x.at[u] ?? "")}" placeholder="0"${x.key && data.may_act ? "" : " disabled"} class="${!number(x.at[u]) ? "" : too_many(r, x) ? "na-over" : "na-on"}" aria-label="${esc(x.key ? r.view.things[x.key].name : "Pieces")}, ${esc(u)}"></td>`).join("");
 	const remarks = (p) => (p.missing && p.left ? `<small class="as-lacks">Missing: ${p.missing.map(esc).join(", ")}</small>` : "");
 	// the codes inside one code: they are not counted, so they stand here only when asked for
 	const inside = (r, p) => {
 		const key = `${id(r)}|${p.id}`, n = (p.pieces || []).length || p.holds.length, open = state.packs[key];
 		if (!n) return "";
-		return ` <button class="na-in" data-packs="${esc(key)}" aria-expanded="${!!open}">${n} ${(p.pieces || []).length ? "packages" : "codes inside"}</button>${open ? piece_codes(p) + p.holds.map((h) => `<small>${h.qty > 1 ? `${h.qty} &times; ` : ""}${esc(h.name)} &middot; ${esc(h.code)}</small>`).join("") : ""}`;
+		return ` <button class="na-in" data-packs="${esc(key)}" aria-expanded="${!!open}">${n} ${(p.pieces || []).length ? "packages" : "components"}</button>${open ? piece_codes(p) + p.holds.map((h) => `<small>${h.qty > 1 ? `${h.qty} &times; ` : ""}${esc(h.name)} &middot; ${esc(h.code)}</small>`).join("") : ""}`;
 	};
 	const code = (r, p) => `<span class="na-code">${esc(p.code)}</span>${inside(r, p)}`;
 	const what = (r, x, n) => {
 		const word = (k) => ((t) => `${t.name}${t.tag ? ` (${t.tag})` : ""}${t.colour ? ` \u00b7 ${t.colour}` : ""}`)(r.view.things[k]);
 		if (x.ready) return title(r.view.things[x.key]);
-		const free = fresh(r, x), group = (label, list) => (list.length ? `<optgroup label="${label}">${list.map((k) => `<option value="${esc(k)}"${k === x.key ? " selected" : ""}>${esc(word(k))}${k === x.key ? "" : ` (${possible(r, k)} possible)`}</option>`).join("")}</optgroup>` : "");
-		return `<div class="na-pick"><select data-row="${n}" data-r="${esc(id(r))}" id="na-${data.rows.indexOf(r)}-${n}" aria-label="Product or part">${x.key ? "" : `<option value="">Choose product or part</option>`}${group("Products", free.filter((k) => !r.view.things[k].part))}${group("Parts", free.filter((k) => r.view.things[k].part))}</select><button data-out="${n}" data-r="${esc(id(r))}" aria-label="Take this row out">&times;</button></div>`;
+		const free = fresh(r, x), group = (label, list) => (list.length ? `<optgroup label="${label}">${list.map((k) => `<option value="${esc(k)}"${k === x.key ? " selected" : ""}>${esc(word(k))}${k === x.key ? "" : ` (${possible(r, k)} available)`}</option>`).join("")}</optgroup>` : "");
+		return `<div class="na-pick"><select data-row="${n}" data-r="${esc(id(r))}" id="na-${data.rows.indexOf(r)}-${n}" aria-label="Product or part">${x.key ? "" : `<option value="">Select product or part</option>`}${group("Products", free.filter((k) => !r.view.things[k].part))}${group("Parts", free.filter((k) => r.view.things[k].part))}</select><button data-out="${n}" data-r="${esc(id(r))}" aria-label="Remove row">&times;</button></div>`;
 	};
 	const product = (r) => {
 		const name = `<b title="Bill ${r.bills.map(esc).join(", ")}">${esc(r.name)}</b>${r.fits.length ? ` <span class="as-tag">(Accessory)</span>` : ""} <span class="as-m">${esc(r.colour)}</span>`;
-		const check = [...new Set(r.makes.flatMap((m) => m.check))], note = check.length ? `<small class="as-lacks">Please check, these parts do not belong here by the product records: ${check.map(esc).join(", ")}</small>` : "";
+		const check = [...new Set(r.makes.flatMap((m) => m.check))], note = check.length ? `<small class="as-lacks">To verify, not matched in product records: ${check.map(esc).join(", ")}</small>` : "";
 		const mine = rows_of(r), lefts = sum(r.parts, (p) => left(r, p.id)), over = r.parts.find((p) => left(r, p.id) < 0);
-		const numbers = (a, b) => `<td class="na-n" data-h="Came">${a}</td><td class="na-n" data-h="Left">${say_left(b)}</td>`;
+		const numbers = (a, b) => `<td class="na-n" data-h="Arrived">${a}</td><td class="na-n" data-h="Unassigned">${say_left(b)}</td>`;
 		if (alone(r) && mine.length) return `<tr class="na-h na-r na-one"><td>${name}<small>${code(r, r.parts[0])}</small>${remarks(r.parts[0])}${note}</td>${numbers(came(r), lefts)}${boxes(r, mine[0], 0)}</tr>`;
 		const empty = `<td class="na-none" colspan="${USES.length}"></td>`;
 		return `<tr class="na-h"><td>${name}${note}</td>${numbers(came(r), over ? left(r, over.id) : lefts)}${empty}</tr>`
@@ -67,18 +67,18 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([word, mine]) => {
 			const k = `${key}|${word}`, closed = !state.search.trim() && state.shut[k];
 			if (!word || above.includes(word)) return level(mine, n + 1, k, above);
-			return `<tr class="na-c na-c${n}"><td style="--d:${above.length}"><button class="as-o" data-block="${esc(k)}" aria-expanded="${!closed}">${esc(word)}</button></td><td class="na-n" data-h="Came">${sum(mine, came)}</td><td class="na-n" data-h="Left">${say_left(sum(mine, (r) => sum(r.parts, (p) => left(r, p.id))))}</td><td class="na-none" colspan="${USES.length}"></td></tr>${closed ? "" : level(mine, n + 1, k, [...above, word])}`;
+			return `<tr class="na-c na-c${n}"><td style="--d:${above.length}"><button class="as-o" data-block="${esc(k)}" aria-expanded="${!closed}">${esc(word)}</button></td><td class="na-n" data-h="Arrived">${sum(mine, came)}</td><td class="na-n" data-h="Unassigned">${say_left(sum(mine, (r) => sum(r.parts, (p) => left(r, p.id))))}</td><td class="na-none" colspan="${USES.length}"></td></tr>${closed ? "" : level(mine, n + 1, k, [...above, word])}`;
 		}).join("");
 	};
-	const heads = () => `<thead><tr><th rowspan="2">Product and its parts</th><th rowspan="2">Came</th><th rowspan="2">Left</th><th class="na-o na-e" style="--n:${SALE.length}" colspan="${SALE.length}">Saleable</th>${USES.length > SALE.length ? `<th class="na-o na-e" style="--n:${USES.length - SALE.length}" colspan="${USES.length - SALE.length}">Samples</th>` : ""}</tr><tr>${USES.map((u, t) => `<th class="na-b${!t || t === SALE.length ? " na-e" : ""}">${esc(t < SALE.length ? u : u.replace(" sample", ""))}</th>`).join("")}</tr></thead>`;
+	const heads = () => `<thead><tr><th rowspan="2">Product / Part</th><th rowspan="2">Arrived</th><th rowspan="2">Unassigned</th><th class="na-o na-e" style="--n:${SALE.length}" colspan="${SALE.length}">Saleable</th>${USES.length > SALE.length ? `<th class="na-o na-e" style="--n:${USES.length - SALE.length}" colspan="${USES.length - SALE.length}">Samples</th>` : ""}</tr><tr>${USES.map((u, t) => `<th class="na-b${!t || t === SALE.length ? " na-e" : ""}">${esc(t < SALE.length ? u : u.replace(" sample", ""))}</th>`).join("")}</tr></thead>`;
 	const table = (list, key) => `<table class="na">${heads()}<tbody>${level(list, 0, key)}</tbody></table>`;
 
 	// everything that is typed, also in lines that the search hides: that is what Place will do
 	const typed = () => data.rows.flatMap((r) => rows_of(r).filter((x) => x.key).flatMap((x) => USES.filter((u) => number(x.at[u])).map((u) => ({ made: r.view.things[x.key].made, from: r.at, to: r.view.places.find((p) => use(p) === u), pieces: number(x.at[u]), what: r.view.things[x.key].name, use: u }))));
 	const foot = () => {
 		const rows = typed(), over = data.rows.flatMap((r) => r.parts.map((p) => [p, left(r, p.id)])).find(([, n]) => n < 0), rest = sum(data.rows, (r) => sum(r.parts, (p) => Math.max(0, left(r, p.id))));
-		const said = over ? `${esc(over[0].name)}: ${-over[1]} too many` : rows.length ? `${USES.filter((u) => rows.some((x) => x.use === u)).map((u) => `${esc(u)} <b>${sum(rows.filter((x) => x.use === u), (x) => x.pieces)}</b>`).join(" &middot; ")}${rest ? ` &middot; ${rest} left here` : ""}` : "Nothing assigned yet";
-		return `<div class="na-foot"><span role="status" class="${over ? "na-bad" : ""}">${said}</span><button class="as-b main" data-do="place" id="na-place"${!rows.length || over || state.saving ? " disabled" : ""}>Place</button></div>`;
+		const said = over ? `${esc(over[0].name)}: exceeds arrived quantity by ${-over[1]}` : rows.length ? `${USES.filter((u) => rows.some((x) => x.use === u)).map((u) => `${esc(u)} <b>${sum(rows.filter((x) => x.use === u), (x) => x.pieces)}</b>`).join(" &middot; ")}${rest ? ` &middot; ${rest} unassigned` : ""}` : "No items assigned";
+		return `<div class="na-foot"><span role="status" class="${over ? "na-bad" : ""}">${said}</span><button class="as-b main" data-do="place" id="na-place"${!rows.length || over || state.saving ? " disabled" : ""}>Assign</button></div>`;
 	};
 
 	const draw = () => {
@@ -93,13 +93,13 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		const shown = data.rows.filter((r) => fits(r)), now = shown.filter((r) => !waits(r)), later = shown.filter(waits);
 		const [cost, gst] = ["cost", "gst"].map((w) => (money ? sum(data.rows, (r) => sum(r.parts, (p) => p[w] * p.have)) : 0));
 		const waiting = data.waiting ? `<button class="as-b" data-do="waiting">${data.waiting} waiting for approval</button>` : "";
-		const rest = data.may_act && now.some((r) => rows_of(r).some((x) => x.ready && possible(r, x.key))) ? SALE.map((u) => `<button class="as-b" data-rest="${esc(u)}">Rest to ${esc(u)}</button>`).join("") : "";
+		const rest = data.may_act && now.some((r) => rows_of(r).some((x) => x.ready && possible(r, x.key))) ? SALE.map((u) => `<button class="as-b" data-rest="${esc(u)}">Assign all to ${esc(u)}</button>`).join("") : "";
 		const block = (name, list, more, key) => `<div class="as-top as-head"><h2>${name} <span class="as-m">${list.length ? pieces(sum(list, came)) : "None"}</span></h2>${more}</div>${list.length ? table(list, key) : ""}`;
 		root.innerHTML = `${style}${look}<div class="as">
-			${data.rows.length && money ? `<div class="as-own"><div class="as-sums"><div><span>Value to assign</span>${inr(cost)}</div><div><span>GST</span>${inr(gst)}</div><div><span>Total with GST</span>${inr(cost + gst)}</div></div></div>` : ""}
+			${data.rows.length && money ? `<div class="as-own"><div class="as-sums"><div><span>Unassigned value</span>${inr(cost)}</div><div><span>GST</span>${inr(gst)}</div><div><span>Total with GST</span>${inr(cost + gst)}</div></div></div>` : ""}
 			${data.rows.length ? `<input type="search" id="as-search" value="${esc(state.search)}" placeholder="Search product, colour, code or bill" aria-label="Search">
 			<div class="as-top as-picks">${location_pick(data.locations, state.location)}<select data-bill aria-label="Bill"><option value="">All bills</option>${options(bills, state.bill)}</select>${lists}</div>` : ""}
-			${!data.rows.length ? `${waiting}<p class="as-none">Everything is assigned.</p>` : !shown.length ? `<p class="as-none">Nothing found.</p>` : (now.length || waiting ? block("To assign", now, waiting + rest, "") : "") + (later.length ? block("Waiting for parts", later, "", "later") : "")}
+			${!data.rows.length ? `${waiting}<p class="as-none">All items are assigned.</p>` : !shown.length ? `<p class="as-none">No results.</p>` : (now.length || waiting ? block("Ready to assign", now, waiting + rest, "") : "") + (later.length ? block("Awaiting parts", later, "", "later") : "")}
 			${data.rows.length && data.may_act ? foot() : ""}
 		</div>`;
 		freeze(root);
@@ -168,7 +168,7 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		.as .na th[rowspan], .as .na thead tr:last-child th { border-bottom: 1px solid var(--line); }
 		.as .na thead tr:first-child th.na-o { width: calc(var(--n) * 78px); }
 		.as .na thead tr:first-child th:first-child { width: auto; }
-		.as .na thead tr:first-child th[rowspan]:not(:first-child) { width: 52px; }
+		.as .na thead tr:first-child th[rowspan]:not(:first-child) { width: 76px; }
 		.as .na th.na-o { text-align: center; color: var(--ink); font-weight: 500; padding-bottom: 0; }
 		.as .na .na-e { position: relative; }
 		.as .na th.na-e::before, .as .na .na-r .na-e::before { content: ""; position: absolute; left: 0; width: 1px; background: var(--tick); }
@@ -215,7 +215,8 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 		.as .na-foot .as-b { padding: 8px 22px; font-size: 13px; border-radius: 10px; }
 		@container stock (max-width: 900px) {
 			.as .na thead tr:first-child th.na-o { width: calc(var(--n) * 68px); }
-			.as .na thead tr:first-child th[rowspan]:not(:first-child) { width: 44px; }
+			.as .na thead tr:first-child th[rowspan]:not(:first-child) { width: 50px; }
+			.as .na thead tr:first-child th[rowspan]:nth-child(3) { width: 68px; }
 			.as .na th, .as .na td { padding-left: 4px; padding-right: 4px; }
 			.as .na th { font-size: 11.5px; }
 			.as .na input { width: 56px; }
@@ -226,9 +227,9 @@ window.amv_stock.draw_arrivals = (root, data, on, state = {}) => {
 			.as .na thead, .as .na .na-none { display: none; }
 			.as .na tr { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; align-items: baseline; }
 			.as .na tr > td:first-child { grid-column: 1 / -1; }
-			.as .na tr:is(.na-c, .na-h, .na-p) { grid-template-columns: 1fr 62px 44px; }
+			.as .na tr:is(.na-c, .na-h, .na-p) { grid-template-columns: 1fr 54px 72px; }
 			.as .na tr:is(.na-c, .na-h, .na-p) > td:first-child { grid-column: 1; }
-			.as .na .na-h .na-n::before { content: attr(data-h) " "; font-size: 11px; font-weight: 400; color: var(--soft); }
+			.as .na .na-h .na-n::before { content: attr(data-h); display: block; font-size: 11px; font-weight: 400; color: var(--soft); }
 			.as .na tr.na-one { grid-template-columns: 1fr 1fr 31px 31px 1fr 1fr; }
 			.as .na tr.na-one > td:first-child { grid-column: 1 / 5; }
 			.as .na tr.na-one > .na-n { border-top: 1px solid var(--line); }

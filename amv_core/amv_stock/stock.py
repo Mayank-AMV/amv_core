@@ -159,7 +159,7 @@ def page_of(lines, wrong, money, still_open, may_act, elsewhere=(), places=rules
 def _rows(rows):
 	rows = frappe.parse_json(rows)
 	if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
-		frappe.throw("Nothing chosen.", title="Stock")
+		frappe.throw("No items selected.", title="Stock")
 	return rows
 
 
@@ -310,9 +310,9 @@ def _waiting_change(name, modified):
 		frappe.throw("Only the owner decides here, never the AI.", frappe.PermissionError)
 	doc = frappe.get_doc(changes.CHANGE, name)
 	if doc.docstatus or doc.status != rules.WAITING:
-		frappe.throw(f"{doc.name} does not wait for approval any more.")
+		frappe.throw(f"{doc.name} is no longer waiting for approval.")
 	if str(doc.modified) != str(modified):
-		frappe.throw(f"{doc.name} was changed meanwhile. Reload it and look again.", title="Changed meanwhile")
+		frappe.throw(f"{doc.name} was modified in the meantime. Reload and review it again.", title="Modified")
 	return doc
 
 
@@ -325,7 +325,7 @@ def approve(name, modified):
 def send_back(name, modified, reason):
 	reason = (reason or "").strip()
 	if not reason:
-		frappe.throw("Write what should be corrected.")
+		frappe.throw("Enter the correction required.")
 	doc = _waiting_change(name, modified)
 	doc.db_set({"status": rules.SENT_BACK, "sent_back": reason})
 	doc.add_comment("Info", f"sent this change back: {frappe.utils.escape_html(reason)}")

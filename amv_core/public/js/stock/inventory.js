@@ -27,7 +27,7 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 	const none = `<span class="as-m">&ndash;</span>`, small = (text) => (text ? `<small>${text}</small>` : "");
 	// the plain view says the name and the colour; what a part still needs stands in its details; a remark stands here only when something is wrong
 	const lacks = (x) => (x.missing.length ? `<small class="as-lacks">Missing: ${x.missing.map(esc).join(", ")}</small>` : "");
-	const remark = (x) => (lone(x) ? "" : lacks(x)) + (x.check ? `<small class="as-lacks">Please check the parts</small>` : "");
+	const remark = (x) => (lone(x) ? "" : lacks(x)) + (x.check ? `<small class="as-lacks">Parts to verify</small>` : "");
 	// a column: its heading, and what it says for a line (x), several lines together (r), a group such as a category (g), and in the details, all in small: a part (p) and a code inside a part (h)
 	const count = (n, main) => (!n ? none : main ? `<b class="as-av">${n}</b>` : small(n)); // the sum is dark, what it is made of is small; a place seen alone is the sum itself
 	const number = (head, n, main = () => true) => ({ head, x: (x) => count(n(x), main()), r: (list) => count(sum(list, n), main()), g: (list) => count(sum(list, n), main()), p: (p, x) => count(n(x) * p.qty), h: (h, p, x) => count(n(x) * p.qty * h.qty) });
@@ -118,14 +118,14 @@ window.amv_stock.draw_inventory = (root, data, on, state = {}) => {
 
 	const todo = () => {
 		const words = [];
-		if (data.wrong.length) words.push(`${data.wrong.length} to check`);
-		if (data.elsewhere.length) words.push("goods in other warehouses");
+		if (data.wrong.length) words.push(`${data.wrong.length} to verify`);
+		if (data.elsewhere.length) words.push("stock in other warehouses");
 		if (!words.length) return "";
 		const inside = state.todo
-			? `<table><tbody>${data.wrong.map((w, n) => `<tr><td>${title(w)}<small>${pieces(w.pieces)} in ${esc(w.place)}: the parts are no longer all there by ERPNext's count</small></td><td>${data.may_act ? `<button class="as-b" data-do="off" data-n="${n}">Take off the list</button>` : ""}</td></tr>`).join("")}
-				${data.elsewhere.length ? `<tr><td>Goods in ${data.elsewhere.map(esc).join(", ")}<small>Move them in ERPNext to one of our places to see them here</small></td><td></td></tr>` : ""}</tbody></table>`
+			? `<table><tbody>${data.wrong.map((w, n) => `<tr><td>${title(w)}<small>${pieces(w.pieces)} in ${esc(w.place)}. Parts incomplete as per ERPNext stock</small></td><td>${data.may_act ? `<button class="as-b" data-do="off" data-n="${n}">Remove from list</button>` : ""}</td></tr>`).join("")}
+				${data.elsewhere.length ? `<tr><td>Stock in ${data.elsewhere.map(esc).join(", ")}<small>Transfer in ERPNext to a listed place to include it here</small></td><td></td></tr>` : ""}</tbody></table>`
 			: "";
-		return `<button class="as-o as-note" data-do="todo" aria-expanded="${state.todo}">To do: ${words.join(" &middot; ")}</button>${inside}`;
+		return `<button class="as-o as-note" data-do="todo" aria-expanded="${state.todo}">Action required: ${words.join(" &middot; ")}</button>${inside}`;
 	};
 
 	const frames = () => [...root.querySelectorAll(".as-x:has(> .as-v)")];

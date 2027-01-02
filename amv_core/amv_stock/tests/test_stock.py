@@ -206,7 +206,7 @@ class TestParts(StockTest):
 		self.assertEqual(here(), start)
 		self.assertEqual([(x["joined"], x["to"]) for x in stock.change_view(done["name"])["lines"]][-1], (1, [[D, 1]]))
 		self.assertEqual(stock.inventory()["wrong"], [])
-		self.refused("Nothing is changed", stock.arrange, side(before), side(before))
+		self.refused("No changes made", stock.arrange, side(before), side(before))
 		self.refused("changed while", stock.arrange, side(after), side(before))
 		frappe.get_doc(changes.CHANGE, done["name"]).cancel()
 		self.assertEqual(here().get((key, D), 0), start[(key, D)] - 1)
