@@ -69,7 +69,7 @@ def effects(cost, taxes, total, paid, before, dues, hsn_changes, book, new_piece
 	payment += [[book["Payable"] + (f" · due {day(d)}" if d else "") + book["Supplier"], "–", inr(amount)] for d, amount in dues]
 	gst = [*([book[tax], "–", inr(amount)] for tax, amount in taxes), ["Total ITC", "–", inr(sum(dec(amount) for _tax, amount in taxes))]]
 	groups = [
-		["Stock", [[book["Stock"], "–", f"+ {inr(cost)}"]]],  # no quantity: every line has it
+		["Stock", [[book["Stock"], "–", f"+ {inr(cost)}"]]],  # no quantity: the bill counts its own way, not as we count products
 		["GST", gst], ["Total", [["Stock + GST", "–", inr(total)]]],
 		["Payment", payment],
 		["Product", [[f"HSN · {item}", now or "None", new] for item, now, new in hsn_changes] + [[f"Piece codes · {item}", len(now) or "None", len(new)] for item, now, new in new_pieces]],
